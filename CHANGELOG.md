@@ -9,6 +9,14 @@ and this project uses [maintenance-based versioning](TOKENSAVE-VERSIONING.md), n
 
 ### Fixed
 
+- `tokensave doctor` no longer counts agents that tokensave was never installed in. It checks an agent in full only when the agent is registered or its configuration has the tokensave MCP server, or when tokensave content was left behind (a partial install or incomplete removal, which also gets one warning naming the repair and removal commands). Other agents are listed in a new **Agent integrations** summary, separated into detected and not installed, without adding issues or warnings. `doctor --agent ID` for an agent without tokensave prints one warning (Refs #1116).
+
+- `tokensave doctor` reports each GitHub Copilot client separately (VS Code, VS Code Insiders, Copilot CLI, JetBrains): not detected, detected but not configured, configured, or partially configured. A Copilot CLI-only setup is no longer reported as a broken VS Code installation. VS Code instructions without a `User/mcp.json` registration are reported as a registration removed after installation, with the commands to restore it, and doctor lists VS Code profiles that need their own registration (Refs #1117).
+
+- Codex sessions no longer lose the tokensave tools because the server needed more than Codex's 10-second MCP startup timeout, for example while building a first index or migrating the schema. `tokensave install --agent codex` now sets `startup_timeout_sec = 60` unless a timeout is already configured. `tokensave doctor --agent codex` checks `enabled`, that the command can be found, the startup timeout and `enabled_tools`/`disabled_tools`. From an indexed project it also starts the configured server once and compares the `initialize` and `tools/list` time with the timeout (Refs #587).
+
+- `tokensave discover` now counts Bash code searches such as `grep -n "const NAME" src/app.js` or `rg -n "fn parse" src` in a new **Bash grep** bucket. The command is classified at ingest with the Claude Code search hook's rules, and only the verdict is stored, never the command text. Searches it does not count are listed with the reason (`non_code_target`, `compound_command`, `mixed_with_other_tools` and others), in the text report and as `excluded_bash_searches` in `--json`. Bash turns ingested before this version stay uncounted (Refs #1118).
+
 - Grep hook denials suggest indexed definitions and preserve the original
   text-search pattern, paths, and filters in the fallback guidance. The hook
   no longer adds call syntax to bare identifiers such as constants (Refs #1115).

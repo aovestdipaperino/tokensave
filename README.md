@@ -728,7 +728,7 @@ Run a comprehensive health check of your tokensave installation:
 tokensave doctor
 ```
 
-Checks: binary location, project index, global DB, user config, agent integration (MCP server, hooks, permissions, prompt rules), and network connectivity. If any tool permissions are missing after an upgrade, it tells you to run `tokensave install`. Use `--agent` to check a specific agent only.
+Checks: binary location, project index, global DB, user config, agent integration (MCP server, hooks, permissions, prompt rules), and network connectivity. If any tool permissions are missing after an upgrade, it tells you to run `tokensave install`. Use `--agent` to check a specific agent only. Agents where tokensave was never installed are listed but not counted as issues; see [Troubleshooting](docs/guide/TROUBLESHOOTING.md#tokensave-doctor).
 
 Doctor also validates that each installed hook uses the correct tokensave subcommand and auto-repairs broken hooks.
 
@@ -978,6 +978,8 @@ The AI agent doesn't see tokensave tools.
 1. Ensure the agent config includes the tokensave MCP server (run `tokensave doctor`)
 2. Restart the agent completely
 3. Check that `tokensave` is in your PATH: `which tokensave`
+
+Codex CLI and GitHub Copilot have extra checks for startup timeouts, VS Code profiles and partly configured clients; see [MCP server not connecting](docs/guide/TROUBLESHOOTING.md#mcp-server-not-connecting).
 
 ### Missing symbols in search
 
