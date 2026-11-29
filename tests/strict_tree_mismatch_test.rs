@@ -107,13 +107,18 @@ async fn drifted_server(strict: bool) -> (TempDir, Arc<McpServer>) {
 #[tokio::test]
 async fn branch_changes_select_the_new_context_in_both_modes() {
     for strict in [false, true] {
-        let (_dir, server) = drifted_server(strict).await;
+        let (dir, server) = drifted_server(strict).await;
         assert!(
             server
                 .wait_for_startup_catch_up(std::time::Duration::from_secs(5))
                 .await
         );
-        let response = call(&server, "tokensave_search", json!({"query": "base"})).await;
+        let response = call(
+            &server,
+            "tokensave_search",
+            json!({"query": "base", "graph_root": dir.path()}),
+        )
+        .await;
         assert!(response.get("error").is_none(), "{response:?}");
         let status = call(&server, "tokensave_status", json!({})).await;
         assert!(status.get("error").is_none(), "{status:?}");

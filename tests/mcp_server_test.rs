@@ -1957,6 +1957,65 @@ async fn diagnostics_selectors_are_rejected_before_subprocess_or_target_creation
 }
 
 #[tokio::test]
+async fn redundant_scalar_graph_root_uses_the_local_graph() {
+    let (local_dir, local) = setup_named_project("local_only").await;
+    let server = McpServer::new(local, None).await;
+    let local_status = call_server(&server, 1, "tokensave_status", json!({})).await;
+    assert!(local_status["error"].is_null(), "{local_status}");
+    let expected = response_payload(&local_status);
+    assert!(expected["node_count"]
+        .as_u64()
+        .is_some_and(|count| count > 0));
+
+    let roots = [
+        local_dir.path().to_path_buf(),
+        local_dir.path().join("."),
+        local_dir.path().canonicalize().unwrap(),
+        #[cfg(windows)]
+        std::path::PathBuf::from(local_dir.path().to_string_lossy().replace('\\', "/")),
+    ];
+    for (index, root) in roots.iter().enumerate() {
+        let status = call_server(
+            &server,
+            2 + index as i64,
+            "tokensave_status",
+            json!({ "graph_root": root }),
+        )
+        .await;
+        assert!(status["error"].is_null(), "{status}");
+        assert!(status["result"]["_meta"]["tokensave"].is_null(), "{status}");
+        let actual = response_payload(&status);
+        for key in [
+            "project_root",
+            "node_count",
+            "edge_count",
+            "file_count",
+            "active_branch",
+        ] {
+            assert_eq!(actual[key], expected[key], "{key}: {status}");
+        }
+    }
+
+    let search = call_server(
+        &server,
+        10,
+        "tokensave_search",
+        json!({
+            "query": "local_only",
+            "graph_root": local_dir.path(),
+            "format": "json",
+            "ids": true
+        }),
+    )
+    .await;
+    assert!(search["error"].is_null(), "{search}");
+    assert!(search["result"]["_meta"]["tokensave"].is_null(), "{search}");
+    let ids = response_structured_ids(&search);
+    assert!(!ids.is_empty(), "{search}");
+    assert!(ids.iter().all(|id| !id.starts_with("graph:")), "{search}");
+}
+
+#[tokio::test]
 async fn selected_invalid_graph_selectors_return_invalid_params() {
     let (local_dir, local) = setup_named_project("local_only").await;
     let server = McpServer::new(local, None).await;
@@ -1976,12 +2035,12 @@ async fn selected_invalid_graph_selectors_return_invalid_params() {
             "initialized".to_string(),
         ),
         (
-            json!({ "graph_root": local_dir.path().display().to_string() }),
+            json!({ "graph_root": [local_dir.path().display().to_string()] }),
             "same project".to_string(),
         ),
         (
-            json!({ "graph_root": local_dir.path().display().to_string() }),
-            "omit graph_root to query it".to_string(),
+            json!({ "graph_root": local_dir.path().join("missing").display().to_string() }),
+            "canonicalized".to_string(),
         ),
         (
             json!({

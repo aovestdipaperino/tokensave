@@ -3550,6 +3550,7 @@ impl McpServer {
                     Ok(root) => root.map(|root| GraphSelection {
                         roots: vec![root],
                         branch: None,
+                        scalar: true,
                     }),
                     Err(reason) => {
                         roots_refusal = Some(reason);
@@ -3593,7 +3594,7 @@ impl McpServer {
                 .into_iter()
                 .next()
                 .unwrap_or_else(|| unreachable!("a selection always names at least one root"));
-            let selected = match select_graph(selector, self.served_root()).await {
+            match select_graph(selector, self.served_root(), selection.scalar).await {
                 Ok(selected) => selected,
                 Err(TokenSaveError::Config { message }) => {
                     return JsonRpcResponse::error(
@@ -3616,8 +3617,12 @@ impl McpServer {
                         format!("failed to open selected graph: {error}"),
                     );
                 }
-            };
-            if let Err(error) = decode_selected_inputs(&selected, &mut arguments) {
+            }
+        } else {
+            None
+        };
+        if let Some(selected) = &selected {
+            if let Err(error) = decode_selected_inputs(selected, &mut arguments) {
                 return JsonRpcResponse::error(
                     id,
                     ErrorCode::InvalidParams,
@@ -3637,7 +3642,6 @@ impl McpServer {
                     return JsonRpcResponse::error(id, ErrorCode::InvalidParams, reason);
                 }
             }
-            Some(selected)
         } else {
             if let Err(error) = validate_local_inputs(&arguments) {
                 return JsonRpcResponse::error(
@@ -3646,8 +3650,7 @@ impl McpServer {
                     format!("invalid local graph arguments: {error}"),
                 );
             }
-            None
-        };
+        }
 
         // A local operation holds its branch lease through dispatch. This
         // serializes transitions with concurrent calls without mutating handles

@@ -25,6 +25,7 @@ pub(crate) struct GraphSelector {
 pub(crate) struct GraphSelection {
     pub(crate) roots: Vec<PathBuf>,
     pub(crate) branch: Option<String>,
+    pub(crate) scalar: bool,
 }
 
 impl GraphSelection {
@@ -83,7 +84,11 @@ impl GraphSelector {
             _ => vec![PathBuf::from(required_string(&root, "graph_root")?)],
         };
 
-        Ok(Some(GraphSelection { roots, branch }))
+        Ok(Some(GraphSelection {
+            roots,
+            branch,
+            scalar: !root.is_array(),
+        }))
     }
 }
 
@@ -301,28 +306,40 @@ pub(crate) fn merge_federated_results(
 pub(crate) async fn select_graph(
     selector: GraphSelector,
     served_root: Option<&Path>,
-) -> Result<SelectedGraph> {
-    select_graph_impl(selector, served_root, false).await
+    scalar: bool,
+) -> Result<Option<SelectedGraph>> {
+    let (canonical_root, is_served) = canonicalize_root(&selector, served_root)?;
+    if is_served {
+        if scalar {
+            return Ok(None);
+        }
+        return Err(config_error(
+            "graph_root selects the same project already served by this MCP server; \
+             omit graph_root to query it",
+        ));
+    }
+    open_selected_graph(&canonical_root, selector.branch.as_deref())
+        .await
+        .map(Some)
 }
 
 /// Selects one member of a genuinely federated request.
 ///
-/// Unlike a scalar selector (or a one-element array), federation may include
-/// the project already served by this MCP server. It is opened read-only like
+/// The served project is opened read-only like
 /// the other members so every result follows the same qualification and merge
 /// pipeline. Selecting another branch of the served project remains invalid.
 pub(crate) async fn select_federated_graph(
     selector: GraphSelector,
     served_root: Option<&Path>,
 ) -> Result<SelectedGraph> {
-    select_graph_impl(selector, served_root, true).await
+    let (canonical_root, _) = canonicalize_root(&selector, served_root)?;
+    open_selected_graph(&canonical_root, selector.branch.as_deref()).await
 }
 
-async fn select_graph_impl(
-    selector: GraphSelector,
+fn canonicalize_root(
+    selector: &GraphSelector,
     served_root: Option<&Path>,
-    allow_served_root: bool,
-) -> Result<SelectedGraph> {
+) -> Result<(PathBuf, bool)> {
     if !selector.root.is_absolute() {
         return Err(config_error("graph_root must be an absolute path"));
     }
@@ -352,20 +369,18 @@ async fn select_graph_impl(
             })
         })
         .transpose()?;
-    if canonical_served_root.as_ref() == Some(&canonical_root)
-        && (!allow_served_root || selector.branch.is_some())
-    {
-        let remedy = if selector.branch.is_some() {
-            "; omit graph_root and graph_branch to query the currently served graph \
-             (selecting a different branch of the served project is not supported)"
-        } else {
-            "; omit graph_root to query it"
-        };
-        return Err(config_error(format!(
-            "graph_root selects the same project already served by this MCP server{remedy}"
-        )));
+    let is_served = canonical_served_root.as_ref() == Some(&canonical_root);
+    if is_served && selector.branch.is_some() {
+        return Err(config_error(
+            "graph_root selects the same project already served by this MCP server; \
+             omit graph_root and graph_branch to query the currently served graph \
+             (selecting a different branch of the served project is not supported)",
+        ));
     }
+    Ok((canonical_root, is_served))
+}
 
+async fn open_selected_graph(canonical_root: &Path, branch: Option<&str>) -> Result<SelectedGraph> {
     let canonical_utf8 = canonical_root.to_str().ok_or_else(|| {
         config_error(format!(
             "canonical graph_root '{}' is not valid UTF-8",
@@ -373,7 +388,7 @@ async fn select_graph_impl(
         ))
     })?;
     let provenance_root = normalize_provenance_path(canonical_utf8);
-    let cg = TokenSave::open_read_only(&canonical_root, selector.branch.as_deref()).await?;
+    let cg = TokenSave::open_read_only(canonical_root, branch).await?;
     let identity = GraphIdentity::new(&provenance_root, cg.serving_branch());
 
     Ok(SelectedGraph {
@@ -934,7 +949,10 @@ mod tests {
             root: graph.path().to_path_buf(),
             branch: None,
         };
-        let selected = select_graph(selector, Some(served.path())).await.unwrap();
+        let selected = select_graph(selector, Some(served.path()), true)
+            .await
+            .unwrap()
+            .unwrap();
         (served, graph, selected)
     }
 
@@ -982,7 +1000,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn selection_rejects_path_errors_and_served_root() {
+    async fn selection_rejects_invalid_paths() {
         let served = tempfile::tempdir().unwrap();
         let missing = served.path().join("missing");
         let file = served.path().join("file");
@@ -992,16 +1010,15 @@ mod tests {
             (Path::new("relative").to_path_buf(), "absolute"),
             (missing, "canonical"),
             (file, "directory"),
-            (served.path().to_path_buf(), "same"),
         ] {
             let selector = GraphSelector { root, branch: None };
-            let message = error_text(select_graph(selector, Some(served.path())).await);
+            let message = error_text(select_graph(selector, Some(served.path()), true).await);
             assert!(message.contains(needle), "{message}");
         }
     }
 
     #[tokio::test]
-    async fn same_root_rejection_guides_omission_and_branch_limits() {
+    async fn same_root_array_and_branch_rejections_guide_omission() {
         let served = tempfile::tempdir().unwrap();
 
         let message = error_text(
@@ -1011,6 +1028,7 @@ mod tests {
                     branch: None,
                 },
                 Some(served.path()),
+                false,
             )
             .await,
         );
@@ -1024,6 +1042,7 @@ mod tests {
                     branch: Some("feature".to_string()),
                 },
                 Some(served.path()),
+                true,
             )
             .await,
         );
@@ -1062,6 +1081,7 @@ mod tests {
                     branch: None,
                 },
                 Some(served.path()),
+                true,
             )
             .await,
         );
@@ -1080,6 +1100,7 @@ mod tests {
                     branch: None,
                 },
                 Some(served.path()),
+                true,
             )
             .await,
         );
@@ -1093,6 +1114,7 @@ mod tests {
                     branch: Some("feature".to_string()),
                 },
                 Some(served.path()),
+                true,
             )
             .await,
         );
