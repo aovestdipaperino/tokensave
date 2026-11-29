@@ -35,6 +35,17 @@ in the response. The symbols and project metadata are read per request.
 This operation uses indexed source paths and requires no schema migration
 or compiler invocation.
 
+## Adapter snapshots and graph traversal
+
+The build-context adapters produce a request-local snapshot of the selected
+configuration's source files and metadata coverage. CMake reads explicit
+translation units. MSBuild resolves statically supported compile membership.
+A scoped walk applies membership before following each graph hop, so an
+out-of-scope file cannot bridge two in-scope files. Both adapters reread
+metadata for each request. An explicit walk reports `traversal_truncated`
+when it stops at the per-request graph node budget. Ordinary indexing and
+its graph traversal keep their existing defaults.
+
 ## Local verification
 
 All 11 focused .NET tests passed on Windows. The fixtures cover SDK-style
