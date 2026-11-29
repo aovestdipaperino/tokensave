@@ -13,6 +13,7 @@ use crate::tokensave::TokenSave;
 pub(crate) mod constants;
 mod literals;
 mod resources;
+mod sql;
 pub use constants::DEFAULT_LIMIT;
 
 #[derive(Clone, Copy, Debug, Deserialize, clap::ValueEnum)]
@@ -23,6 +24,7 @@ pub enum Query {
     Attribute,
     Comparison,
     Strings,
+    Sql,
     Resources,
     MissingTranslations,
     UnusedResources,
@@ -158,6 +160,17 @@ pub async fn query(
         walk(tree.root_node(), |node| {
             if is_resources {
                 resources.reference(&file, &source, node);
+            } else if matches!(kind, Query::Sql) {
+                if let Some(candidate) = sql::candidate(node, &source).filter(|candidate| {
+                    name.is_none_or(|name| candidate.operation.eq_ignore_ascii_case(name))
+                }) {
+                    if matched >= offset && items.len() <= limit {
+                        let mut item = location(&file, &source, node, candidate.operation);
+                        item["sql"] = json!(candidate.analyze());
+                        items.push(item);
+                    }
+                    matched += 1;
+                }
             } else if matches!(kind, Query::Strings) {
                 if let Some(category) = literals::category(source.as_str(), node)
                     .filter(|category| name.is_none_or(|name| *category == name))
@@ -206,6 +219,8 @@ pub async fn query(
         "scan_truncated": truncated,
         "coverage": if is_resources {
             "Indexed RESX, appSettings, connectionStrings and common C# references. Dynamic and out-of-scope references may exist."
+        } else if matches!(kind, Query::Sql) {
+            "C# string expressions and generic/T-SQL syntax. References are syntax candidates without schema validation."
         } else {
             "Indexed C# syntax. Malformed, unreadable and oversized files are skipped."
         }
@@ -383,6 +398,61 @@ mod tests {
         )
         .await?;
         assert!(response.value.to_string().contains("assignment_expression"));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn embedded_sql_reports_ranges_and_redacts_literals() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let root = directory.path();
+        let mut config = crate::config::TokenSaveConfig::default();
+        config.exclude.push("Ignored.cs".to_owned());
+        crate::config::save_config(root, &config)?;
+        let project = TokenSave::init(root).await?;
+        let source = include_str!("../../tests/fixtures/dotnet/EmbeddedSql.cs");
+        std::fs::write(root.join("Queries.cs"), source)?;
+        std::fs::write(root.join("Ignored.cs"), source)?;
+        project.index_all().await?;
+
+        let result = crate::mcp::handle_tool_call(
+            &project,
+            constants::TOOL,
+            json!({"kind": "sql", "name": "select"}),
+            None,
+            None,
+        )
+        .await?;
+        let encoded = result.value["content"][0]["text"]
+            .as_str()
+            .ok_or_else(|| config_error("Missing MCP SQL payload"))?;
+        assert!(!encoded.contains("private-marker"));
+        let payload: Value =
+            serde_json::from_str(encoded).map_err(|error| config_error(error.to_string()))?;
+        let Some(items) = payload["items"].as_array() else {
+            panic!("SQL results should contain an items array");
+        };
+        assert_eq!(items.len(), 6, "{items:?}");
+        assert!(items.iter().all(|item| item["path"] == "Queries.cs"));
+        assert_eq!(items[0]["enclosing_symbol"], "Run");
+        assert_eq!(items[0]["start"][0], 4);
+        for (item, relation) in items
+            .iter()
+            .zip(["Customers", "Accounts", "Teams", "Orders"])
+        {
+            assert_eq!(item["sql"]["status"], "parsed", "{item:?}");
+            assert_eq!(item["sql"]["relations"], json!([relation]));
+        }
+        assert_eq!(items[0]["sql"]["columns"], json!(["Email", "Secret"]));
+        for item in &items[4..] {
+            assert_eq!(item["sql"]["status"], "dynamic");
+            assert_eq!(item["sql"]["relations"], json!([]));
+        }
+
+        let procedure = query(&project, Query::Sql, Some("Queries.cs"), Some("exec"), 0, 1).await?;
+        assert_eq!(
+            procedure["items"][0]["sql"]["procedures"],
+            json!(["dbo.RefreshCache"])
+        );
         Ok(())
     }
 

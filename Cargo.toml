@@ -176,6 +176,7 @@ tree-sitter-vhdl = { version = "1.4", optional = true }
 # asks for one.
 notify = "8"
 roxmltree = { version = "0.21", default-features = false, features = ["std", "positions"] }
+sqlparser = { version = "0.62", default-features = false, features = ["std", "visitor"] }
 
 [target.'cfg(target_os = "freebsd")'.dependencies]
 kqueue = "1.2"
