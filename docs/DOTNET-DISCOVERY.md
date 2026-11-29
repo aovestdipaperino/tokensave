@@ -58,3 +58,13 @@ transport, index I/O, and long-running memory measurements.
 
 See the [indexing guide](guide/INDEXING.md) for the supported query forms,
 coverage limits, and unsupported markup constructs.
+
+## Framework resolution dispatch
+
+The XAML resolver handles tagged framework references before generic name
+matching. Its dispatch result distinguishes evidence belonging to another
+adapter from evidence that was recognized but cannot name a unique target.
+Unresolved XAML evidence therefore stays unresolved. XAML continues to use
+indexed declarations, qualified-match provenance, and the existing incremental
+invalidation rules. The WPF fixtures exercise cross-file impact and updates
+without loading an application.
