@@ -10,8 +10,10 @@ use tree_sitter::Node;
 use crate::errors::{Result, TokenSaveError};
 use crate::tokensave::TokenSave;
 
+pub mod build_context;
 pub(crate) mod constants;
 mod literals;
+mod msbuild;
 mod resources;
 pub use constants::DEFAULT_LIMIT;
 
@@ -23,6 +25,8 @@ pub enum Query {
     Attribute,
     Comparison,
     Strings,
+    Msbuild,
+    MsbuildStrings,
     Resources,
     MissingTranslations,
     UnusedResources,
@@ -81,7 +85,44 @@ pub async fn query(
     let path = path
         .map(|path| path.trim_end_matches('/'))
         .filter(|path| !path.is_empty());
-    let files = project.db().dotnet_paths(path, is_resources).await?;
+    let mut membership = None;
+    if matches!(kind, Query::Msbuild | Query::MsbuildStrings) {
+        let path = path.ok_or_else(|| config_error("MSBuild discovery requires a .csproj path"))?;
+        if matches!(kind, Query::Msbuild) {
+            return msbuild::query(project.project_root(), path, name, offset, limit);
+        }
+        let scope = name.ok_or_else(|| {
+            config_error("MSBuild strings requires Configuration/TargetFramework")
+        })?;
+        membership = Some(msbuild::membership(project.project_root(), path, scope)?);
+    }
+    let path = if membership.is_some() { None } else { path };
+    let name = if membership.is_some() { None } else { name };
+    let files = if let Some(membership) = &membership {
+        let mut members: Vec<_> = membership
+            .iter()
+            .filter(|path| {
+                Path::new(path)
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case(SOURCE_EXT))
+            })
+            .collect();
+        members.sort_unstable();
+        if members.len() > MAX_FILES {
+            return Err(config_error(
+                "MSBuild scope exceeds the indexed source lookup limit",
+            ));
+        }
+        let mut indexed = Vec::new();
+        for member in members {
+            if project.db().get_file(member).await?.is_some() {
+                indexed.push(member.clone());
+            }
+        }
+        indexed
+    } else {
+        project.db().dotnet_paths(path, is_resources).await?
+    };
     if files.is_empty() && path.is_some() {
         return Err(config_error(
             "path is unsupported, excluded, or absent from the index",
@@ -158,7 +199,7 @@ pub async fn query(
         walk(tree.root_node(), |node| {
             if is_resources {
                 resources.reference(&file, &source, node);
-            } else if matches!(kind, Query::Strings) {
+            } else if matches!(kind, Query::Strings | Query::MsbuildStrings) {
                 if let Some(category) = literals::category(source.as_str(), node)
                     .filter(|category| name.is_none_or(|name| *category == name))
                 {
@@ -204,7 +245,9 @@ pub async fn query(
         "scanned_files": scanned,
         "skipped_files": skipped,
         "scan_truncated": truncated,
-        "coverage": if is_resources {
+        "coverage": if membership.is_some() {
+            "Indexed C# source in the explicit MSBuild compile set"
+        } else if is_resources {
             "Indexed RESX, appSettings, connectionStrings and common C# references. Dynamic and out-of-scope references may exist."
         } else {
             "Indexed C# syntax. Malformed, unreadable and oversized files are skipped."

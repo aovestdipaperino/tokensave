@@ -274,3 +274,22 @@ can use positional syntax or `Path=`, with the standard `Mode` and
 converters, indexers or runtime-only data contexts require manual inspection.
 Literal search remains available for these expressions. A full reindex picks
 up the new relationships in views that were already indexed.
+
+### Build configurations
+
+Use `tokensave dotnet msbuild --path src/App.csproj --name Debug/net8.0`
+to inspect static project declarations and local imports. Unknown conditions
+are reported separately from inactive conditions. Use `msbuild-strings`
+with the same project and scope to search indexed C# files in the explicit
+compile set. SDK implicit sources, glob expansion, property substitution,
+and preprocessor evaluation require external build information. The query
+rereads project files and imports on each request.
+
+Use `tokensave build-context --database build/compile_commands.json` to list
+translation units in an existing CMake compilation database. Select a separate
+database per build configuration. Pass `--node-id` to intersect direct indexed
+dependents with those translation units. Headers and transitive build
+dependencies need additional metadata. The command reads local files without
+running a build or executing compilation commands. For MSBuild, pass
+`--database src/App.csproj --scope Debug/net8.0` to list the explicit compile
+set or intersect it with direct indexed dependents.
