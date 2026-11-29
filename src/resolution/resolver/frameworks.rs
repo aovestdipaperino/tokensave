@@ -58,12 +58,12 @@ impl<'a> ReferenceResolver<'a> {
                 }
         });
         let target = matching.next()?;
-        return matching.next().is_none().then(|| ResolvedRef {
+        matching.next().is_none().then(|| ResolvedRef {
             original: uref.clone(),
             target_node_id: target.id.clone(),
             confidence: 0.95,
             resolved_by: ResolvedBy::QualifiedMatch.as_str().to_string(),
-        });
+        })
     }
 
     fn resolve_xaml_binding_path(
