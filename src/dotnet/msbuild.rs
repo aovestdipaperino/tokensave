@@ -38,11 +38,22 @@ pub(super) fn query(
         "scanned_files": scan.files,
         "scan_truncated": scan.truncated,
         "scope": scope,
+        "declared_symbols_known": scope.is_some() && !scan.incomplete_membership && !scan.truncated && scan.symbols.is_some(),
         "coverage": "Static declarations and explicit local imports. Scoped membership supports standard SDK defaults and literal compile items."
     }))
 }
 
 pub(super) fn membership(root: &Path, path: &str, scope: &str) -> Result<HashSet<String>> {
+    Ok(compile_scope(root, path, scope)?.members)
+}
+
+pub(super) struct CompileScope {
+    pub members: HashSet<String>,
+    pub symbols: Option<HashSet<String>>,
+    pub symbols_complete: bool,
+}
+
+pub(super) fn compile_scope(root: &Path, path: &str, scope: &str) -> Result<CompileScope> {
     let mut scan = load(root, path, Some(scope))?;
     scan.resolve_members();
     if scan.truncated || scan.incomplete_membership {
@@ -50,7 +61,11 @@ pub(super) fn membership(root: &Path, path: &str, scope: &str) -> Result<HashSet
             "MSBuild compile membership is incomplete for this scope",
         ));
     }
-    Ok(scan.members)
+    Ok(CompileScope {
+        members: scan.members,
+        symbols: scan.symbols,
+        symbols_complete: !scan.sdk_defaults,
+    })
 }
 
 fn load<'a>(root: &Path, path: &str, scope: Option<&'a str>) -> Result<Scan<'a>> {
@@ -76,6 +91,7 @@ fn load<'a>(root: &Path, path: &str, scope: Option<&'a str>) -> Result<Scan<'a>>
             .unwrap_or_else(|| Path::new(""))
             .to_path_buf(),
         members: HashSet::new(),
+        symbols: Some(HashSet::new()),
         compile_items: Vec::new(),
         sdk_defaults: false,
         default_items: Some(true),
@@ -100,6 +116,7 @@ struct Scan<'a> {
     root: PathBuf,
     project_dir: PathBuf,
     members: HashSet<String>,
+    symbols: Option<HashSet<String>>,
     compile_items: Vec<(bool, String)>,
     sdk_defaults: bool,
     default_items: Option<bool>,
@@ -375,6 +392,23 @@ impl Scan<'_> {
                     _ => None,
                 });
                 match kind {
+                    "DefineConstants" => {
+                        self.symbols = applicability.and_then(|_| {
+                            let mut symbols = HashSet::new();
+                            for token in value.unwrap_or_default().split([';', ',']).map(str::trim)
+                            {
+                                if token == super::constants::DEFINE_CONSTANTS_PROPERTY {
+                                    symbols.extend(self.symbols.as_ref()?.iter().cloned());
+                                } else if !token.is_empty() {
+                                    if !super::preprocessor::is_symbol(token) {
+                                        return None;
+                                    }
+                                    symbols.insert(token.to_owned());
+                                }
+                            }
+                            Some(symbols)
+                        });
+                    }
                     "EnableDefaultItems" => self.default_items = enabled,
                     "EnableDefaultCompileItems" => self.default_compile_items = enabled,
                     "DefaultItemExcludes"

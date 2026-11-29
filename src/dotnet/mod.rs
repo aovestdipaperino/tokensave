@@ -14,6 +14,7 @@ pub mod build_context;
 pub(crate) mod constants;
 mod literals;
 mod msbuild;
+mod preprocessor;
 mod resources;
 mod sql;
 pub use constants::DEFAULT_LIMIT;
@@ -96,12 +97,13 @@ pub async fn query(
         let scope = name.ok_or_else(|| {
             config_error("MSBuild strings requires Configuration/TargetFramework")
         })?;
-        membership = Some(msbuild::membership(project.project_root(), path, scope)?);
+        membership = Some(msbuild::compile_scope(project.project_root(), path, scope)?);
     }
     let path = if membership.is_some() { None } else { path };
     let name = if membership.is_some() { None } else { name };
     let files = if let Some(membership) = &membership {
         let mut members: Vec<_> = membership
+            .members
             .iter()
             .filter(|path| {
                 Path::new(path)
@@ -142,6 +144,7 @@ pub async fn query(
     let mut items = Vec::new();
     let mut matched = 0;
     let mut skipped = 0;
+    let mut unknown_conditional_matches = 0;
     let mut scanned = 0;
     let mut bytes = 0;
     let mut truncated = false;
@@ -198,6 +201,21 @@ pub async fn query(
             skipped += 1;
             continue;
         }
+        let symbols = membership.as_ref().map(|scope| {
+            let mut has_file_directives = false;
+            if source.contains('#') {
+                walk(tree.root_node(), |node| {
+                    has_file_directives |=
+                        matches!(node.kind(), "preproc_define" | "preproc_undef");
+                });
+            }
+            preprocessor::Symbols {
+                declared: (!has_file_directives)
+                    .then_some(scope.symbols.as_ref())
+                    .flatten(),
+                complete: scope.symbols_complete,
+            }
+        });
         walk(tree.root_node(), |node| {
             if is_resources {
                 resources.reference(&file, &source, node);
@@ -216,6 +234,16 @@ pub async fn query(
                 if let Some(category) = literals::category(source.as_str(), node)
                     .filter(|category| name.is_none_or(|name| *category == name))
                 {
+                    if let Some(symbols) = &symbols {
+                        match preprocessor::active(node, &source, symbols) {
+                            Some(true) => {}
+                            Some(false) => return,
+                            None => {
+                                unknown_conditional_matches += 1;
+                                return;
+                            }
+                        }
+                    }
                     if matched >= offset && items.len() <= limit {
                         let mut item = location(&file, &source, node, text(&source, node));
                         item["category"] = json!(category);
@@ -257,9 +285,10 @@ pub async fn query(
         "next_offset": next_offset,
         "scanned_files": scanned,
         "skipped_files": skipped,
+        "unknown_conditional_matches": membership.as_ref().map(|_| unknown_conditional_matches),
         "scan_truncated": truncated,
         "coverage": if membership.is_some() {
-            "Indexed C# source in the explicit MSBuild compile set"
+            "Indexed C# source in the MSBuild compile set, with statically known conditional branches"
         } else if is_resources {
             "Indexed RESX, appSettings, connectionStrings and common C# references. Dynamic and out-of-scope references may exist."
         } else if matches!(kind, Query::Sql) {
@@ -441,6 +470,64 @@ mod tests {
         )
         .await?;
         assert!(response.value.to_string().contains("assignment_expression"));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn msbuild_strings_evaluates_compiler_symbols_and_refreshes_imports() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let root = directory.path();
+        let project = TokenSave::init(root).await?;
+        let source = include_str!("../../tests/fixtures/dotnet/ConditionalStrings.cs");
+        std::fs::write(root.join("View.cs"), source)?;
+        std::fs::write(
+            root.join("App.csproj"),
+            r#"<Project>
+              <Import Project="Flags.props" />
+              <ItemGroup><Compile Include="View.cs" /></ItemGroup>
+            </Project>"#,
+        )?;
+        let props = root.join("Flags.props");
+        std::fs::write(
+            &props,
+            r#"<Project>
+              <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+                <DefineConstants>DEBUG_ONLY</DefineConstants>
+              </PropertyGroup>
+              <PropertyGroup Condition="'$(TargetFramework)' == 'net9.0'">
+                <DefineConstants>RELEASE_ONLY</DefineConstants>
+              </PropertyGroup>
+            </Project>"#,
+        )?;
+        project.index_all().await?;
+        for (scope, expected) in [
+            ("Debug/net8.0", "debug"),
+            ("Debug/net9.0", "release"),
+            ("Release/net8.0", "fallback"),
+        ] {
+            let response = query(
+                &project,
+                Query::MsbuildStrings,
+                Some("App.csproj"),
+                Some(scope),
+                0,
+                20,
+            )
+            .await?;
+            assert_eq!(response["items"].as_array().map(Vec::len), Some(1));
+            assert_eq!(response["items"][0]["target"], format!("\"{expected}\""));
+        }
+        std::fs::write(&props, "<Project />")?;
+        let response = query(
+            &project,
+            Query::MsbuildStrings,
+            Some("App.csproj"),
+            Some("Debug/net8.0"),
+            0,
+            20,
+        )
+        .await?;
+        assert_eq!(response["items"][0]["target"], "\"fallback\"");
         Ok(())
     }
 

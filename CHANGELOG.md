@@ -7,6 +7,10 @@ and this project uses [maintenance-based versioning](TOKENSAVE-VERSIONING.md), n
 
 ## [Unreleased]
 
+### Added
+
+- MSBuild-scoped C# string discovery filters conditional branches using statically declared compiler symbols (Refs #1148).
+
 ### Fixed
 
 - Coordinate shutdown and executable replacement for Windows Cargo upgrades through the repository upgrade helper (Refs #1203).
