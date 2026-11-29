@@ -26,6 +26,8 @@ pub(super) const SQL_OPERATIONS: [&str; 8] = [
 pub(super) const DEFINE_CONSTANTS_PROPERTY: &str = "$(DefineConstants)";
 pub(super) const MAX_PREPROCESSOR_DEPTH: usize = 64;
 pub(super) const MAX_IMPORT_DEPTH: usize = 16;
+/// Maximum supported depth for build-scoped impact.
+pub const MAX_BUILD_IMPACT_DEPTH: u8 = 8;
 pub(super) const STANDARD_DOTNET_SDK: &str = "Microsoft.NET.Sdk";
 pub(super) const DIRECTORY_BUILD_FILES: [&str; 2] =
     ["Directory.Build.props", "Directory.Build.targets"];

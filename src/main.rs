@@ -756,16 +756,18 @@ async fn run(cli: Cli) -> tokensave::errors::Result<()> {
             database,
             scope,
             node_id,
+            depth,
             offset,
         } => {
             let root = tokensave::config::resolve_path_with_discovery(project);
             let project = serve::ensure_initialized(&root).await?;
-            let result = tokensave::dotnet::build_context::query(
+            let result = tokensave::dotnet::build_context::query_with_depth(
                 &project,
                 &database,
                 scope.as_deref(),
                 node_id.as_deref(),
                 offset,
+                depth.unwrap_or(1),
             )
             .await?;
             println!("{result}");

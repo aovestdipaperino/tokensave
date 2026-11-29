@@ -46,6 +46,9 @@ pub enum Commands {
         /// Limit results to indexed dependents of this node
         #[arg(long)]
         node_id: Option<String>,
+        /// Maximum number of dependency hops within selected source files
+        #[arg(long, requires = "node_id", value_parser = clap::value_parser!(u8).range(1..=i64::from(tokensave::dotnet::build_context::MAX_BUILD_IMPACT_DEPTH)))]
+        depth: Option<u8>,
         #[arg(long, default_value_t = 0)]
         offset: usize,
     },
