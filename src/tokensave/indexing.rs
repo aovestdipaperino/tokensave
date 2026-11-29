@@ -2125,8 +2125,9 @@ impl TokenSave {
 
         // Resolve references (call edges, uses, etc.) across all files.
         // This must run after all files are indexed so cross-file references
-        // can find their targets.
-        if !to_index.is_empty() {
+        // can find their targets. A deletion alone can also remove an
+        // ambiguity and make a reference in an unchanged file resolvable.
+        if !to_index.is_empty() || touched.name_count() > 0 {
             on_progress(0, 0, "resolving references");
             let phase_start = Instant::now();
             let resolve_span = crate::profile::span(SyncPhase::Resolve);
