@@ -124,7 +124,9 @@ Search code with `tokensave_search`. By default it returns where a name is \
 defined, ranked, with its kind and signature. With `literal: true` it finds \
 exact text. For who calls or implements a name, search the text that construct \
 takes in the file's language, in every form the language allows. Grep when you \
-need a regex, or for the files a literal search reports as `unscanned`.\n\n\
+need a regex, or for the files a literal search reports as `unscanned`. \
+For a C# string literal inventory, use the `strings` query in `tokensave_dotnet`. \
+Filter by category and check for skipped files before drawing coverage conclusions.\n\n\
 ### Check freshness before relying on the graph\n\n\
 Call the `tokensave_status` MCP tool (not the `tokensave status` CLI, which \
 indexes a folder that has no index) to see when the index was last synced. Run \

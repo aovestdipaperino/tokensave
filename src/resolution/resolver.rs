@@ -172,7 +172,7 @@ pub fn simple_ref_name(name: &str) -> &str {
     after_path.rsplit('.').next().unwrap_or(after_path)
 }
 
-fn ruby_constant_name(node: &Node) -> &str {
+fn qualified_name_without_file_prefix(node: &Node) -> &str {
     let mut name = node.qualified_name.as_str();
     while let Some(unqualified) = name
         .strip_prefix(&node.file_path)
@@ -498,6 +498,15 @@ fn is_csharp_data_member(kind: &NodeKind) -> bool {
     matches!(kind, NodeKind::Field | NodeKind::CSharpProperty)
 }
 
+pub(super) fn xaml_reference_name<'a>(path: &str, reference: &'a str) -> Option<&'a str> {
+    let extension = Path::new(path).extension()?.to_str()?;
+    if extension.eq_ignore_ascii_case("xaml") || extension.eq_ignore_ascii_case("axaml") {
+        reference.strip_prefix("xaml::")
+    } else {
+        None
+    }
+}
+
 /// True for a C# type declaration a typed-receiver lookup can step into.
 fn is_csharp_type(node: &Node) -> bool {
     matches!(
@@ -820,7 +829,7 @@ impl<'a> ReferenceResolver<'a> {
                     NodeKind::Class | NodeKind::Module | NodeKind::Const
                 )
             {
-                let constant_name = ruby_constant_name(node);
+                let constant_name = qualified_name_without_file_prefix(node);
                 ruby_constant_bindings
                     .entry(constant_name)
                     .or_default()
@@ -928,39 +937,38 @@ impl<'a> ReferenceResolver<'a> {
         {
             return None;
         }
-        if matches!(
-            std::path::Path::new(&uref.file_path).extension().and_then(|ext| ext.to_str()),
-            Some(ext) if ext.eq_ignore_ascii_case("xaml") || ext.eq_ignore_ascii_case("axaml")
-        ) {
-            if let Some(name) = uref.reference_name.strip_prefix("xaml::") {
-                let (owner, member) = name
-                    .split_once("::")
-                    .map_or((name, None), |(owner, member)| (owner, Some(member)));
-                let short_name =
-                    member.unwrap_or_else(|| owner.rsplit('.').next().unwrap_or(owner));
-                let candidates = self.name_cache.get(short_name)?;
-                let owner = owner.replace('.', "::");
-                let qualified =
-                    member.map_or_else(|| owner.clone(), |member| format!("{owner}::{member}"));
-                let mut matching = candidates.iter().copied().filter(|node| {
-                    is_csharp(&node.file_path)
-                        && node.qualified_name.replace('.', "::") == qualified
-                        && match member {
-                            None => node.kind == NodeKind::Class,
-                            Some(_) if uref.reference_kind == EdgeKind::Calls => {
-                                is_csharp_callable(&node.kind)
-                            }
-                            Some(_) => is_csharp_data_member(&node.kind),
-                        }
-                });
-                let target = matching.next()?;
-                return matching.next().is_none().then(|| ResolvedRef {
-                    original: uref.clone(),
-                    target_node_id: target.id.clone(),
-                    confidence: 0.95,
-                    resolved_by: ResolvedBy::QualifiedMatch.as_str().to_string(),
-                });
+        if let Some(name) = xaml_reference_name(&uref.file_path, &uref.reference_name) {
+            let (owner, member) = name
+                .split_once("::")
+                .map_or((name, None), |(owner, member)| (owner, Some(member)));
+            if let Some(path) =
+                member.filter(|path| uref.reference_kind == EdgeKind::Uses && path.contains('.'))
+            {
+                return self.resolve_xaml_binding_path(uref, owner, path);
             }
+            let short_name = member.unwrap_or_else(|| owner.rsplit('.').next().unwrap_or(owner));
+            let candidates = self.name_cache.get(short_name)?;
+            let owner = owner.replace('.', "::");
+            let qualified =
+                member.map_or_else(|| owner.clone(), |member| format!("{owner}::{member}"));
+            let mut matching = candidates.iter().copied().filter(|node| {
+                is_csharp(&node.file_path)
+                    && qualified_name_without_file_prefix(node).replace('.', "::") == qualified
+                    && match member {
+                        None => node.kind == NodeKind::Class,
+                        Some(_) if uref.reference_kind == EdgeKind::Calls => {
+                            is_csharp_callable(&node.kind)
+                        }
+                        Some(_) => is_csharp_data_member(&node.kind),
+                    }
+            });
+            let target = matching.next()?;
+            return matching.next().is_none().then(|| ResolvedRef {
+                original: uref.clone(),
+                target_node_id: target.id.clone(),
+                confidence: 0.95,
+                resolved_by: ResolvedBy::QualifiedMatch.as_str().to_string(),
+            });
         }
         // Route dispatch needs exact public instance ownership and is rebuilt by its own pass.
         if self
@@ -1768,6 +1776,69 @@ impl<'a> ReferenceResolver<'a> {
         })
     }
 
+    fn resolve_xaml_binding_path(
+        &self,
+        reference: &UnresolvedRef,
+        owner: &str,
+        path: &str,
+    ) -> Option<ResolvedRef> {
+        let mut types = self.xaml_csharp_types(owner);
+        let mut steps = path.split('.').peekable();
+        while let Some(step) = steps.next() {
+            let members = self.csharp_members(&types, step, is_csharp_data_member);
+            let [member] = members.as_slice() else {
+                return None;
+            };
+            if steps.peek().is_none() {
+                return Some(ResolvedRef {
+                    original: reference.clone(),
+                    target_node_id: member.id.clone(),
+                    confidence: 0.95,
+                    resolved_by: ResolvedBy::QualifiedMatch.as_str().to_owned(),
+                });
+            }
+            let signature = member.signature.as_deref()?;
+            let declared = signature
+                .strip_suffix(member.name.as_str())
+                .filter(|prefix| prefix.ends_with(char::is_whitespace))
+                .and_then(preceding_type_token)
+                .or_else(|| csharp_declared_type(signature, &member.name))?;
+            let declared = declared.trim_end_matches('?');
+            let name = declared.strip_prefix("global::").unwrap_or(declared);
+            // Reject aliases, generic containers and arrays. Their element
+            // types do not identify the members exposed by the binding.
+            if !name
+                .split('.')
+                .all(|part| csharp_type_name(part) == Some(part))
+            {
+                return None;
+            }
+            let qualified = if name.contains('.') || name != declared {
+                name.to_owned()
+            } else if let Some(namespace) = qualified_name_without_file_prefix(member)
+                .rsplitn(3, "::")
+                .nth(2)
+            {
+                format!("{namespace}.{name}")
+            } else {
+                name.to_owned()
+            };
+            types = self.xaml_csharp_types(&qualified);
+        }
+        None
+    }
+
+    fn xaml_csharp_types(&self, qualified: &str) -> Vec<&'a Node> {
+        let name = qualified.rsplit(['.', ':']).next().unwrap_or(qualified);
+        let normalized = qualified.replace("::", ".");
+        self.csharp_types(name)
+            .into_iter()
+            .filter(|node| {
+                qualified_name_without_file_prefix(node).replace("::", ".") == normalized
+            })
+            .collect()
+    }
+
     /// The types a typed-receiver root stands for. A plain root is a class
     /// name. A simple-name root (`@Name`, #670) is first a field or property
     /// of the caller's own type or one it inherits, wherever declared, since
@@ -1989,7 +2060,7 @@ impl<'a> ReferenceResolver<'a> {
 
         while let Some(node) = scope {
             if matches!(node.kind, NodeKind::Class | NodeKind::Module) {
-                let scope_name = ruby_constant_name(node);
+                let scope_name = qualified_name_without_file_prefix(node);
                 let desired = format!("{scope_name}::{constant_path}");
                 if self.ruby_constant_bindings.contains_key(desired.as_str()) {
                     return self.ruby_constant_owners_at(&desired);

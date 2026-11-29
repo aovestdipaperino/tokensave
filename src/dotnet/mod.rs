@@ -34,6 +34,20 @@ fn config_error(message: impl Into<String>) -> TokenSaveError {
     }
 }
 
+/// Validate the optional source-language filter shared by both transports.
+pub fn validate_language(language: Option<&str>) -> Result<()> {
+    if language.is_some_and(|language| {
+        ![constants::LANGUAGE_FILTER, constants::LANGUAGE_LABEL]
+            .iter()
+            .any(|supported| language.eq_ignore_ascii_case(supported))
+    }) {
+        return Err(config_error(
+            ".NET source discovery currently supports C# only",
+        ));
+    }
+    Ok(())
+}
+
 /// Query currently indexed paths, parsing each selected file within a fixed budget.
 pub async fn query(
     project: &TokenSave,
@@ -151,7 +165,8 @@ pub async fn query(
                     if matched >= offset && items.len() <= limit {
                         let mut item = location(&file, &source, node, text(&source, node));
                         item["category"] = json!(category);
-                        item["language"] = json!("C#");
+                        item["language"] = json!(constants::LANGUAGE_LABEL);
+                        item["context"] = json!(node.parent().map(|parent| parent.kind()));
                         item["value_truncated"] =
                             json!(text(&source, node).chars().count() > constants::MAX_TEXT);
                         items.push(item);
@@ -313,7 +328,13 @@ mod tests {
         assert!(!tree.root_node().has_error());
         let mut matches = Vec::new();
         walk(tree.root_node(), |node| {
-            if let Some(name) = target(node, query, source) {
+            if matches!(query, Query::Strings) {
+                if let Some(category) = literals::category(source, node) {
+                    let mut item = location("View.cs", source, node, text(source, node));
+                    item["category"] = json!(category);
+                    matches.push(item);
+                }
+            } else if let Some(name) = target(node, query, source) {
                 matches.push(location("View.cs", source, node, name));
             }
         });
@@ -344,11 +365,29 @@ mod tests {
         assert_eq!(last["items"][0]["path"], "View.cs");
         assert!(last["next_offset"].is_null());
         assert_ne!(first["items"][0]["start"], last["items"][0]["start"]);
+        let strings = query(&project, Query::Strings, None, Some("ui"), 0, 1).await?;
+        assert_eq!(strings["items"][0]["target"], "\"first\"");
+        assert_eq!(strings["items"][0]["category"], "ui");
+        assert_eq!(strings["items"][0]["enclosing_symbol"], "Init");
+        assert_eq!(strings["items"][0]["context"], "assignment_expression");
+        assert_eq!(strings["next_offset"], 1);
+        let remaining = query(&project, Query::Strings, Some("View.cs"), Some("ui"), 1, 1).await?;
+        assert_eq!(remaining["items"][0]["target"], "\"second\"");
+        assert!(remaining["next_offset"].is_null());
+        let response = crate::mcp::handle_tool_call(
+            &project,
+            constants::TOOL,
+            json!({"kind": "strings", "language": "csharp", "category": "ui", "limit": 1}),
+            None,
+            None,
+        )
+        .await?;
+        assert!(response.value.to_string().contains("assignment_expression"));
         Ok(())
     }
 
     #[test]
-    fn compare_assignment_search_with_regex() -> std::result::Result<(), regex::Error> {
+    fn compare_string_literals_with_assignment_regex() -> std::result::Result<(), regex::Error> {
         let source = r#"
             class View {
                 void Init() {
@@ -369,19 +408,20 @@ mod tests {
         let regex_elapsed = start.elapsed();
         let start = std::time::Instant::now();
         for _ in 0..iterations {
-            std::hint::black_box(matches(source, Query::Assignment));
+            std::hint::black_box(matches(source, Query::Strings));
         }
         let syntax_elapsed = start.elapsed();
         let regex_context = source
             .lines()
             .filter(|line| pattern.is_match(line))
             .collect::<Vec<_>>();
-        let syntax_matches = matches(source, Query::Assignment);
+        let syntax_matches = matches(source, Query::Strings);
         assert_eq!(regex_context.len(), 2);
         assert!(regex_context[0].contains("//"));
         assert_eq!(syntax_matches.len(), 2);
+        assert!(syntax_matches.iter().all(|entry| entry["category"] == "ui"));
         assert_eq!(syntax_matches[0]["start"][0], 5);
-        assert_eq!(syntax_matches[1]["start"][0], 6);
+        assert_eq!(syntax_matches[1]["target"], "\"second\"");
         let regex_bytes = json!(regex_context
             .iter()
             .map(|line| line.trim())

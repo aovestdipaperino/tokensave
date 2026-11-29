@@ -238,13 +238,17 @@ findings directly. Common C# resource manager calls, generated property accesses
 Dynamic keys, custom class names that differ from the RESX stem, indirect references, other XML
 sections and external configuration files may require manual review.
 
-Run `tokensave dotnet strings --path src` to list C# string literal source text.
-Use the name filter to select a category such as `ui`, `dialog`, `exception`,
-`logging`, `configuration-key`, `path`, or `unknown`. Categories are based
-on syntax. Results include source ranges and indicate when the text is clipped.
+Run `tokensave dotnet strings --language csharp --path src --category ui` to
+list C# string literal source text. Omit the category to include every
+classification, or select one such as `ui`, `dialog`, `exception`,
+`logging`, `configuration-key`, `path`, `url` (HTTP or HTTPS), or `unknown`. Categories are
+based on syntax. Results include source ranges, the enclosing symbol and
+the parent syntax kind. Check `value_truncated` for clipped text and the
+scan summary for skipped files.
 
 MCP exposes the same modes through `tokensave_dotnet` in
-`tokensave_more` area `navigate`. Both interfaces accept an indexed
+`tokensave_more` area `navigate`. For string discovery, set `kind` to
+`strings` and optionally pass `language` and `category`. Both interfaces accept an indexed
 project-relative path with `/` separators and an exact name or key. Continue with the reported
 `next_offset` against the same query. Each request scans at most 256
 eligible indexed files and 8 MiB total, with a 512 KiB limit per file. Each page is also capped at 12 KiB of
@@ -257,7 +261,16 @@ checkout and requires its graph when branch indexes are present.
 ### XAML relationships
 
 XAML and AXAML views can link to a uniquely matched C# code-behind class
-and its event handlers using `x:Class`. Simple property and command bindings
-can link to a C# field or property when the same element declares
-`x:DataType` and its CLR namespace alias. Nested paths, inherited data contexts,
-and binding options require manual inspection.
+and its event handlers using `x:Class`. Property and command bindings
+can link to a C# field or property when an enclosing element declares
+`x:DataType` with an in-scope CLR namespace alias or supplies a plain
+project-defined object in a WPF `DataContext` property element. Other explicit
+data context overrides and template boundaries stop inheritance. Dotted
+paths can link to their final member when each step has a unique indexed
+C# declaration and the intermediate types can be identified. Binding paths
+can use positional syntax or `Path=`, with the standard `Mode` and
+`UpdateSourceTrigger` options. Named controls appear in symbol search through
+`x:Name` or `Name`. Bindings with source overrides such as `ElementName`,
+converters, indexers or runtime-only data contexts require manual inspection.
+Literal search remains available for these expressions. A full reindex picks
+up the new relationships in views that were already indexed.
