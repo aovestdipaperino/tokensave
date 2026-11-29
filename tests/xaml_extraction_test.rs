@@ -3,7 +3,7 @@
 
 use tokensave::extraction::LanguageExtractor;
 use tokensave::extraction::XamlExtractor;
-use tokensave::types::{EdgeKind, ExtractionResult, NodeKind};
+use tokensave::types::{EdgeKind, ExtractionResult, NodeKind, ResolvedBy};
 
 const AVALONIA_VIEW: &str = r#"<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -312,4 +312,62 @@ fn compare_typed_binding_extraction_with_untyped_markup() {
     assert!(extract(&untyped).unresolved_refs.is_empty());
     assert!(!extract(&typed).unresolved_refs.is_empty());
     eprintln!("{passes} extraction passes, untyped {baseline_time:?}, typed {typed_time:?}");
+}
+
+#[tokio::test]
+async fn avalonia_binding_rejects_ambiguous_targets_after_sync() -> tokensave::errors::Result<()> {
+    let root = tempfile::tempdir()?;
+    let view = "View.axaml";
+    std::fs::write(
+        root.path().join(view),
+        r#"<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:App.Models" x:DataType="vm:Main" x:Class="App.Views.MainView">
+             <TextBlock Text="{Binding Title}" />
+             <TextBlock Text="{Binding Title, ElementName=OtherControl}" />
+           </UserControl>"#,
+    )?;
+    let model = "namespace App.Models { public class Main { public string Title { get; set; } } }";
+    std::fs::write(root.path().join("Model.cs"), model)?;
+    let duplicate = root.path().join("Duplicate.cs");
+    let project = tokensave::tokensave::TokenSave::init(root.path()).await?;
+    project.index_all().await?;
+    let views = project.db().get_nodes_by_name("MainView").await?;
+    let view_node = views
+        .iter()
+        .find(|node| node.file_path == view)
+        .expect("Avalonia view should be indexed");
+    let edges = project
+        .db()
+        .get_outgoing_edges(&view_node.id, &[EdgeKind::Uses])
+        .await?;
+    let title = project.db().get_nodes_by_name("Title").await?;
+    let title = title.first().expect("C# property should be indexed");
+    let matching: Vec<_> = edges
+        .iter()
+        .filter(|edge| edge.target == title.id)
+        .collect();
+    assert_eq!(matching.len(), 1);
+    assert_eq!(matching[0].resolved_by, Some(ResolvedBy::QualifiedMatch));
+
+    std::fs::write(&duplicate, model)?;
+    project.sync().await?;
+    let edges = project
+        .db()
+        .get_outgoing_edges(&view_node.id, &[EdgeKind::Uses])
+        .await?;
+    let titles = project.db().get_nodes_by_name("Title").await?;
+    assert_eq!(titles.len(), 2);
+    assert!(edges
+        .iter()
+        .all(|edge| titles.iter().all(|title| edge.target != title.id)));
+
+    std::fs::remove_file(duplicate)?;
+    project.sync().await?;
+    let edges = project
+        .db()
+        .get_outgoing_edges(&view_node.id, &[EdgeKind::Uses])
+        .await?;
+    assert!(edges.iter().any(|edge| edge.target == title.id));
+    Ok(())
 }
