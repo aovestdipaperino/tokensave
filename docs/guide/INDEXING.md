@@ -334,9 +334,14 @@ tokensave build-context --database src/App.csproj --scope Debug/net8.0
 ```
 
 Add `--node-id <id>` to restrict either result to member files containing
-direct indexed dependents of the given symbol. Continue with `--offset`
+direct indexed dependents of the given symbol. Add `--depth` (1–8) to follow
+additional dependency hops. Each hop stays within the selected source
+membership. The starting symbol can be outside that membership, for example
+in a referenced project. The graph supplies the dependency edges, so the
+filter applies at file level and does not reevaluate edges inside conditional
+compilation branches. Continue with `--offset`
 using the returned `next_offset` until it is null. For compilation databases,
 `skipped_entries` counts paths the reader could not resolve as usable
 project-local paths. The command reads local files without running a build
-or executing compilation commands. Header and transitive dependency
-coverage requires additional metadata.
+or executing compilation commands. Headers and files from referenced
+projects need their own source membership metadata.
