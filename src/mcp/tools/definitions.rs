@@ -1321,6 +1321,8 @@ fn def_dotnet() -> ToolDefinition {
                 "kind": {"type": "string", "enum": ["assignment", "call", "attribute", "comparison", "strings", "resources", "missing-translations", "unused-resources"]},
                 "path": {"type": "string", "description": "Indexed project-relative file or directory prefix"},
                 "name": {"type": "string", "description": "Exact syntax target or key"},
+                "category": {"type": "string", "description": "Exact category for strings; overrides name"},
+                "language": {"type": "string", "description": "Source language filter (csharp)"},
                 "offset": {"type": "integer", "minimum": 0},
                 "limit": {"type": "integer", "minimum": 1, "maximum": crate::dotnet::constants::MAX_LIMIT}
             },

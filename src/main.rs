@@ -756,9 +756,11 @@ async fn run(cli: Cli) -> tokensave::errors::Result<()> {
             project,
             path,
             name,
+            language,
             offset,
             limit,
         } => {
+            tokensave::dotnet::validate_language(language.as_deref())?;
             let root = tokensave::config::resolve_path_with_discovery(project);
             let project = serve::ensure_initialized(&root).await?;
             let result = tokensave::dotnet::query(

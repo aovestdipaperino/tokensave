@@ -19,3 +19,42 @@ assignments and skipped the comment. The two matched regex lines took
 a compact JSON array with file, ranges, kind, target, and enclosing symbol.
 This is one fixture in memory, without CLI startup, index I/O, or MCP
 transport. It does not establish latency or memory use on large projects.
+
+## String and XAML follow-ups
+
+- [#1136](https://github.com/aovestdipaperino/tokensave/issues/1136) initially
+  added C# string discovery through the existing .NET CLI and MCP interfaces
+  in [PR #1201](https://github.com/aovestdipaperino/tokensave/pull/1201), merged
+  into `master`. This follow-up adds explicit language and category filters,
+  parent syntax context, URL classification, and agent guidance. Extraction
+  runs on demand against indexed paths. Results retain C# source spelling.
+- [#1147](https://github.com/aovestdipaperino/tokensave/issues/1147) initially
+  added explicit binding and code-behind references in
+  [PR #1202](https://github.com/aovestdipaperino/tokensave/pull/1202), merged
+  into `master`. This follow-up matches C# qualified names as stored in the
+  index and extends resolution to scoped contexts and dotted paths. It uses the
+  existing graph resolver. MSBuild evaluation remains tracked in #1148.
+
+Binding extraction retains tag ancestry and context identifiers for one
+source file. Descendants share the context identifier, and each declared
+type name is stored once per declaration. That temporary data is released
+at the end of extraction. Both changes reuse the existing file and scan
+limits. They add no database queries, background work or native calls.
+
+On Windows, 100 passes of the string inventory fixture took 56.92 ms for
+the AST and 4.12 ms for a precompiled assignment regex. The AST found
+both literals. The regex included a commented example and missed the
+multiline assignment. Compact JSON used 271 bytes for the AST records
+and 56 bytes for the matching regex lines, about 68 and 14 tokens using
+TokenSave's four-characters-per-token estimate.
+
+The XAML fixture repeated a dotted binding 128 times. Over 100 extraction
+passes, typed markup took 86.98 ms and equivalent untyped markup took
+62.68 ms. The integration test also verified impact from a C# property
+to its WPF view, invalidation after changing an intermediate C# type, and
+resolution after editing the binding. All 8 focused .NET tests and all
+11 XAML tests passed. These timings cover in-memory fixtures and exclude
+transport, index I/O, and long-running memory measurements.
+
+See the [indexing guide](guide/INDEXING.md) for the supported query forms,
+coverage limits, and unsupported markup constructs.

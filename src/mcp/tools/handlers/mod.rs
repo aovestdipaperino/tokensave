@@ -747,6 +747,7 @@ pub async fn handle_tool_call_with_session(
             info::handle_status(cg, server_stats, scope_prefix, selected_graph).await
         }
         crate::dotnet::constants::TOOL => {
+            crate::dotnet::validate_language(args["language"].as_str())?;
             let kind = serde_json::from_value(args["kind"].clone()).map_err(|error| {
                 crate::errors::TokenSaveError::Config {
                     message: format!("invalid .NET query kind: {error}"),
@@ -760,7 +761,7 @@ pub async fn handle_tool_call_with_session(
                 cg,
                 kind,
                 effective_path(&args, scope_prefix),
-                args["name"].as_str(),
+                args["category"].as_str().or_else(|| args["name"].as_str()),
                 usize::try_from(offset).unwrap_or(usize::MAX),
                 usize::try_from(limit).unwrap_or(usize::MAX),
             )

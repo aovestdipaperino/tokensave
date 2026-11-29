@@ -42,9 +42,12 @@ pub enum Commands {
         /// Indexed file or directory prefix within the project
         #[arg(long)]
         path: Option<String>,
-        /// Exact syntax target or resource key
-        #[arg(long)]
+        /// Exact syntax target, resource key, or string category
+        #[arg(long, visible_alias = "category")]
         name: Option<String>,
+        /// Source language filter (csharp)
+        #[arg(long)]
+        language: Option<String>,
         #[arg(long, default_value_t = 0)]
         offset: usize,
         #[arg(long, default_value_t = tokensave::dotnet::DEFAULT_LIMIT)]

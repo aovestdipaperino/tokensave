@@ -14,3 +14,6 @@ pub(super) const MAX_LOCATIONS: usize = 2;
 pub(super) const MAX_PATH_BYTES: usize = 384;
 pub(super) const DESIGNER_SUFFIX: &str = ".designer.cs";
 pub(super) const MAX_PAGE_BYTES: usize = 12 * 1024;
+pub(super) const URL_PREFIXES: [&str; 2] = ["https://", "http://"];
+pub(crate) const LANGUAGE_FILTER: &str = "csharp";
+pub(super) const LANGUAGE_LABEL: &str = "C#";

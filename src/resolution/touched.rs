@@ -119,6 +119,7 @@ pub fn index_keys(node: &TouchedNode, out: &mut HashSet<String>) {
 pub struct TouchedSet {
     files: HashSet<String>,
     names: HashSet<String>,
+    csharp_changed: bool,
 }
 
 impl TouchedSet {
@@ -131,6 +132,7 @@ impl TouchedSet {
     /// re-attempted, since the references themselves may have moved or changed.
     pub fn touch_file(&mut self, path: &str) {
         self.files.insert(path.to_string());
+        self.csharp_changed |= super::resolver::is_csharp(path);
     }
 
     /// Records nodes that were inserted or deleted this sync.
@@ -150,6 +152,8 @@ impl TouchedSet {
     /// `Factory::await Create()::Write`, #642) also depends on every class and
     /// member it steps through, so any of its segments being touched
     /// re-attempts it.
+    /// Dotted XAML bindings may also depend on types that do not appear in
+    /// the binding spelling. Re-attempt these when C# files change.
     ///
     /// A relative JS/TS import (`./hash.js`) resolves to a `File` node, whose
     /// name is its path, so it is re-attempted when any file it may name was
@@ -158,6 +162,10 @@ impl TouchedSet {
         self.files.contains(file_path)
             || self.names.contains(reference_name)
             || self.names.contains(super::simple_ref_name(reference_name))
+            || (self.csharp_changed
+                && super::resolver::xaml_reference_name(file_path, reference_name)
+                    .and_then(|name| name.split_once("::"))
+                    .is_some_and(|(_, member)| member.contains('.')))
             || (super::has_typed_receiver_refs(file_path)
                 && reference_name.contains("::")
                 && reference_name.split("::").any(|seg| {
