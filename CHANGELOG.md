@@ -10,6 +10,7 @@ and this project uses [maintenance-based versioning](TOKENSAVE-VERSIONING.md), n
 ### Added
 
 - MSBuild-scoped C# string discovery filters conditional branches using statically declared compiler symbols (Refs #1148).
+- Index conventional WinForms Designer event subscriptions as framework relationships (Refs #1102).
 
 ### Fixed
 

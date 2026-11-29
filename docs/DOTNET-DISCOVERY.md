@@ -68,3 +68,15 @@ Unresolved XAML evidence therefore stays unresolved. XAML continues to use
 indexed declarations, qualified-match provenance, and the existing incremental
 invalidation rules. The WPF fixtures exercise cross-file impact and updates
 without loading an application.
+
+The resolver registers adapters as a pair of functions. The claim function
+recognizes an adapter's tagged evidence. The resolve function uses the indexed
+declarations to select a unique target. Once claimed, the evidence skips
+generic matching even when no target resolves.
+
+WinForms Designer bindings use the existing `uses` relationship with
+`winforms-event` provenance. Extraction looks for a control explicitly
+constructed from `System.Windows.Forms` and a later subscription in
+`InitializeComponent`. The resolver matches the handler in the same
+qualified partial type and companion files. Overloads remain unresolved.
+Ordinary sync replaces evidence after a source edit.
