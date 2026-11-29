@@ -8,6 +8,13 @@ and this project uses [maintenance-based versioning](TOKENSAVE-VERSIONING.md), n
 ## [Unreleased]
 
 
+## [7.18.1] - 2026-11-29
+
+### Fixed
+
+- MCP calls that explicitly select the served project through a scalar `graph_root` preserve the local branch lease, node IDs, and accounting (#1219, #1220).
+- Deletion-only sync re-resolves references in unchanged files when deleting a definition can remove an ambiguity (#1219, #1220).
+
 ## [7.18.0] - 2026-11-28
 
 ### Added
@@ -2500,4 +2507,5 @@ tokensave sync --force           # re-index to pick up new language extractors
 [7.15.0]: https://github.com/aovestdipaperino/tokensave/releases/tag/v7.15.0
 [7.16.0]: https://github.com/aovestdipaperino/tokensave/releases/tag/v7.16.0
 [7.17.0]: https://github.com/aovestdipaperino/tokensave/releases/tag/v7.17.0
+[7.18.1]: https://github.com/aovestdipaperino/tokensave/releases/tag/v7.18.1
 [7.18.0]: https://github.com/aovestdipaperino/tokensave/releases/tag/v7.18.0

@@ -246,6 +246,28 @@ fn edits() -> Vec<Edit> {
     ]
 }
 
+#[tokio::test]
+async fn deletion_only_sync_runs_reference_resolution() {
+    let _env = env_guard().await;
+    let root = tempdir().expect("create project directory");
+    write_project(root.path());
+    let project = TokenSave::init(root.path()).await.expect("open project");
+    project.sync().await.expect("index project");
+
+    std::fs::remove_file(root.path().join("src").join("extra.rs"))
+        .expect("delete the only changed source file");
+    let resolved = std::cell::Cell::new(false);
+    project
+        .sync_with_progress(|_, _, phase| {
+            if phase == "resolving references" {
+                resolved.set(true);
+            }
+        })
+        .await
+        .expect("sync after deletion");
+    assert!(resolved.get(), "deletion-only sync must resolve references");
+}
+
 fn append(root: &Path, rel: &str, text: &str) {
     let path = root.join(rel);
     let mut current = std::fs::read_to_string(&path).unwrap();
