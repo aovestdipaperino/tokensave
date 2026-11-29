@@ -315,6 +315,15 @@ Custom default exclusions and implicit `Directory.Build.props` or
 expansion, property substitution and preprocessor evaluation require
 additional build information.
 
+Scoped string discovery evaluates C# `#if`, `#elif` and `#else` using
+literal `DefineConstants` from the project and supported local imports.
+Later active assignments replace earlier values. A standalone
+`$(DefineConstants)` entry preserves the previously declared symbols.
+SDK-injected symbols, unsupported property expressions and file-local
+`#define` or `#undef` can leave branches unknown. The response reports
+omitted unknown candidates in `unknown_conditional_matches`.
+Unscoped C# discovery keeps its existing behavior.
+
 Use the `build-context` CLI command to list source membership.
 Supply a project-relative compilation database for the desired CMake
 configuration, or supply a `.csproj` and an MSBuild scope.

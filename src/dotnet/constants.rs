@@ -23,6 +23,8 @@ pub(super) const MAX_SQL_REFERENCES: usize = 12;
 pub(super) const SQL_OPERATIONS: [&str; 8] = [
     "SELECT", "INSERT", "UPDATE", "DELETE", "WITH", "EXEC", "EXECUTE", "CALL",
 ];
+pub(super) const DEFINE_CONSTANTS_PROPERTY: &str = "$(DefineConstants)";
+pub(super) const MAX_PREPROCESSOR_DEPTH: usize = 64;
 pub(super) const MAX_IMPORT_DEPTH: usize = 16;
 pub(super) const STANDARD_DOTNET_SDK: &str = "Microsoft.NET.Sdk";
 pub(super) const DIRECTORY_BUILD_FILES: [&str; 2] =
