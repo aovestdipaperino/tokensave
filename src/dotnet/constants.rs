@@ -23,3 +23,4 @@ pub(super) const MAX_SQL_REFERENCES: usize = 12;
 pub(super) const SQL_OPERATIONS: [&str; 8] = [
     "SELECT", "INSERT", "UPDATE", "DELETE", "WITH", "EXEC", "EXECUTE", "CALL",
 ];
+pub(super) const MAX_IMPORT_DEPTH: usize = 16;

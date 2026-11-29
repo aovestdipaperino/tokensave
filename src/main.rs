@@ -751,6 +751,25 @@ async fn run(cli: Cli) -> tokensave::errors::Result<()> {
     }
 
     match command {
+        Commands::BuildContext {
+            project,
+            database,
+            scope,
+            node_id,
+            offset,
+        } => {
+            let root = tokensave::config::resolve_path_with_discovery(project);
+            let project = serve::ensure_initialized(&root).await?;
+            let result = tokensave::dotnet::build_context::query(
+                &project,
+                &database,
+                scope.as_deref(),
+                node_id.as_deref(),
+                offset,
+            )
+            .await?;
+            println!("{result}");
+        }
         Commands::Dotnet {
             kind,
             project,

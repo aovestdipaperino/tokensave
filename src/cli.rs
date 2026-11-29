@@ -32,6 +32,23 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Commands {
+    /// Inspect explicit source membership in a compilation database
+    BuildContext {
+        /// Indexed project root
+        #[arg(long)]
+        project: Option<String>,
+        /// Project-relative compilation database or .csproj path
+        #[arg(long)]
+        database: String,
+        /// MSBuild configuration and target framework, for example Debug/net8.0
+        #[arg(long)]
+        scope: Option<String>,
+        /// Limit results to indexed dependents of this node
+        #[arg(long)]
+        node_id: Option<String>,
+        #[arg(long, default_value_t = 0)]
+        offset: usize,
+    },
     /// Query indexed C# syntax, resources and configuration keys
     Dotnet {
         #[arg(value_enum)]

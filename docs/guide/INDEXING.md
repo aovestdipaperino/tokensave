@@ -248,8 +248,9 @@ scan summary for skipped files.
 
 MCP exposes the same modes through `tokensave_dotnet` in
 `tokensave_more` area `navigate`. For string discovery, set `kind` to
-`strings` and optionally pass `language` and `category`. Both interfaces accept an indexed
-project-relative path with `/` separators and an exact name or key. Continue with the reported
+`strings` and optionally pass `language` and `category`. For syntax and resource
+queries, use a project-relative indexed path with `/` separators and an exact
+name or key when filtering. Continue with the reported
 `next_offset` against the same query. Each request scans at most 256
 eligible indexed files and 8 MiB total, with a 512 KiB limit per file. Each page is also capped at 12 KiB of
 match data.
@@ -288,3 +289,39 @@ can use positional syntax or `Path=`, with the standard `Mode` and
 converters, indexers or runtime-only data contexts require manual inspection.
 Literal search remains available for these expressions. A full reindex picks
 up the new relationships in views that were already indexed.
+
+### Build configurations
+
+Use `msbuild` to inspect static project declarations and local imports.
+Results distinguish active, inactive and unknown applicability. Use
+`msbuild-strings` to list literals in indexed C# files selected by explicit
+compile items for a configuration and target framework.
+
+```sh
+tokensave dotnet msbuild --path src/App.csproj --name Debug/net8.0
+tokensave dotnet msbuild-strings --path src/App.csproj --name Debug/net8.0
+```
+
+For the same queries in MCP, call `tokensave_dotnet` with `kind` set to
+`msbuild` or `msbuild-strings`, `path` set to the project-relative `.csproj`
+path, and `name` set to the scope, such as `Debug/net8.0`. These queries
+reread project files and local imports on each request. SDK implicit sources,
+glob expansion, property substitution and preprocessor evaluation require
+external build information.
+
+Use the `build-context` CLI command to list explicit source membership.
+Supply a project-relative compilation database for the desired CMake
+configuration, or supply a `.csproj` and an MSBuild scope.
+
+```sh
+tokensave build-context --database build/compile_commands.json
+tokensave build-context --database src/App.csproj --scope Debug/net8.0
+```
+
+Add `--node-id <id>` to restrict either result to member files containing
+direct indexed dependents of the given symbol. Continue with `--offset`
+using the returned `next_offset` until it is null. For compilation databases,
+`skipped_entries` counts paths the reader could not resolve as usable
+project-local paths. The command reads local files without running a build
+or executing compilation commands. Header and transitive dependency
+coverage requires additional metadata.
