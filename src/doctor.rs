@@ -362,6 +362,7 @@ async fn check_database(dc: &mut DoctorCounters, project_path: &Path) {
     }
 }
 
+#[cfg(test)]
 fn confirmed_missing(result: std::io::Result<bool>) -> bool {
     matches!(result, Ok(false))
 }
@@ -485,8 +486,8 @@ fn check_index_scope_with(dc: &mut DoctorCounters, project_path: &Path, home: Op
     }
 }
 
-/// Lists projects registered in the global DB whose `.tokensave/` directory
-/// is gone, and offers to purge them. Stale rows are harmless but show up in
+/// Lists projects registered in the global DB whose state directory is gone
+/// and offers to purge them. Stale rows are harmless but show up in
 /// `tokensave list --all` and inflate the global tokens-saved count.
 async fn check_stale_stores(dc: &mut DoctorCounters) {
     use std::io::{IsTerminal, Write};
@@ -498,7 +499,7 @@ async fn check_stale_stores(dc: &mut DoctorCounters) {
         .list_project_paths()
         .await
         .into_iter()
-        .filter(|p| confirmed_missing(project_db_path(Path::new(p)).try_exists()))
+        .filter(|p| crate::clean::stale_registration(Path::new(p)))
         .collect();
     if stale.is_empty() {
         dc.pass("No stale projects in global DB");
@@ -506,7 +507,7 @@ async fn check_stale_stores(dc: &mut DoctorCounters) {
     }
 
     eprintln!(
-        "  \x1b[33m!\x1b[0m {} stale project(s) in global DB (registered but `.tokensave/` is gone):",
+        "  \x1b[33m!\x1b[0m {} stale project(s) in global DB (registered but project state is missing):",
         stale.len()
     );
     let preview = stale.len().min(10);
@@ -540,11 +541,7 @@ async fn check_stale_stores(dc: &mut DoctorCounters) {
         return;
     }
 
-    let still_stale = stale
-        .into_iter()
-        .filter(|p| confirmed_missing(project_db_path(Path::new(p)).try_exists()))
-        .collect::<Vec<_>>();
-    let purged = gdb.delete_projects(&still_stale).await;
+    let purged = crate::clean::remove_registrations(&gdb, &stale).await;
     dc.pass(&format!("Purged {purged} stale project(s)"));
 }
 

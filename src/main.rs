@@ -583,6 +583,16 @@ async fn run(cli: Cli) -> tokensave::errors::Result<()> {
         }
     }
 
+    if let Commands::Clean {
+        global,
+        project,
+        dry_run,
+        yes,
+    } = &command
+    {
+        return tokensave::clean::run(*global, project.as_deref(), *dry_run, *yes).await;
+    }
+
     if let Commands::Doctor {
         agent,
         read_only: true,
@@ -2350,6 +2360,7 @@ async fn run(cli: Cli) -> tokensave::errors::Result<()> {
         Commands::State { action } => {
             commands::handle_state_action(action);
         }
+        Commands::Clean { .. } => unreachable!("handled before startup"),
         Commands::QualityDiff { .. } => unreachable!("handled before startup"),
         Commands::Branch { action } => {
             commands::handle_branch_action(action).await?;
