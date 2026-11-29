@@ -47,7 +47,7 @@ pub async fn query(
         "next_offset": (members.len() > next).then_some(next),
         "skipped_entries": skipped,
         "coverage": if scope.is_some() {
-            "Explicit compile items in the selected MSBuild scope"
+            "Compile items in the selected MSBuild scope"
         } else {
             "Explicit translation units in the selected compilation database"
         }

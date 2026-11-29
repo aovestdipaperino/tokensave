@@ -280,8 +280,8 @@ up the new relationships in views that were already indexed.
 
 Use `msbuild` to inspect static project declarations and local imports.
 Results distinguish active, inactive and unknown applicability. Use
-`msbuild-strings` to list literals in indexed C# files selected by explicit
-compile items for a configuration and target framework.
+`msbuild-strings` to list literals in indexed C# files selected for a
+configuration and target framework.
 
 ```sh
 tokensave dotnet msbuild --path src/App.csproj --name Debug/net8.0
@@ -291,11 +291,17 @@ tokensave dotnet msbuild-strings --path src/App.csproj --name Debug/net8.0
 For the same queries in MCP, call `tokensave_dotnet` with `kind` set to
 `msbuild` or `msbuild-strings`, `path` set to the project-relative `.csproj`
 path, and `name` set to the scope, such as `Debug/net8.0`. These queries
-reread project files and local imports on each request. SDK implicit sources,
-glob expansion, property substitution and preprocessor evaluation require
-external build information.
+reread project files and local imports on each request. For
+`Microsoft.NET.Sdk`, membership includes local C# files by default and skips
+dot directories and the top-level `bin` and `obj` directories. Active
+literal `Compile Include` and `Compile Remove` items adjust the set.
+`EnableDefaultItems` and `EnableDefaultCompileItems` can disable defaults.
+Custom default exclusions and implicit `Directory.Build.props` or
+`Directory.Build.targets` can make membership incomplete. General item glob
+expansion, property substitution and preprocessor evaluation require
+additional build information.
 
-Use the `build-context` CLI command to list explicit source membership.
+Use the `build-context` CLI command to list source membership.
 Supply a project-relative compilation database for the desired CMake
 configuration, or supply a `.csproj` and an MSBuild scope.
 

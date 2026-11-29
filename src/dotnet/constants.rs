@@ -18,3 +18,7 @@ pub(super) const URL_PREFIXES: [&str; 2] = ["https://", "http://"];
 pub(crate) const LANGUAGE_FILTER: &str = "csharp";
 pub(super) const LANGUAGE_LABEL: &str = "C#";
 pub(super) const MAX_IMPORT_DEPTH: usize = 16;
+pub(super) const STANDARD_DOTNET_SDK: &str = "Microsoft.NET.Sdk";
+pub(super) const DIRECTORY_BUILD_FILES: [&str; 2] =
+    ["Directory.Build.props", "Directory.Build.targets"];
+pub(super) const SDK_OUTPUT_DIRS: [&str; 2] = ["bin", "obj"];
