@@ -19,6 +19,18 @@ database reader bounds bytes and entries and returns project-local paths.
 Both release metadata at the end of a query and read the current files on the next request. Build commands remain under the caller's control. See the [indexing guide](guide/INDEXING.md#build-configurations)
 for the command line and coverage.
 
+## SDK membership follow-up
+
+The `feat/msbuild-context-completion` branch extends the MSBuild reader from
+PR #1209. A bounded walk supplies the standard `Microsoft.NET.Sdk` C# sources
+before the reader applies scoped literal compile items. The existing string
+search and direct dependent filter use the resulting membership. Custom SDK
+defaults, compiler-symbol filtering and graph-wide configuration-scoped
+impact remain open. Package and target relationships, generated-source
+provenance and representative overhead measurements remain open for #1103.
+The framework dispatch in PR #1208 remains the basis for a second adapter
+and representative evaluation under #1102.
+
 ## Local verification
 
 All 11 focused .NET tests passed on Windows. The fixtures cover SDK-style

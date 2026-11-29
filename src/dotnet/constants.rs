@@ -24,3 +24,7 @@ pub(super) const SQL_OPERATIONS: [&str; 8] = [
     "SELECT", "INSERT", "UPDATE", "DELETE", "WITH", "EXEC", "EXECUTE", "CALL",
 ];
 pub(super) const MAX_IMPORT_DEPTH: usize = 16;
+pub(super) const STANDARD_DOTNET_SDK: &str = "Microsoft.NET.Sdk";
+pub(super) const DIRECTORY_BUILD_FILES: [&str; 2] =
+    ["Directory.Build.props", "Directory.Build.targets"];
+pub(super) const SDK_OUTPUT_DIRS: [&str; 2] = ["bin", "obj"];
