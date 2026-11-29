@@ -11,6 +11,7 @@ on:
     paths:
       - '.github/workflows/release.yml'
       - '.github/workflows/release-smoke.yml'
+      - 'rust-toolchain.toml'
       - 'scripts/release-smoke/**'
 
 permissions:
@@ -30,18 +31,24 @@ jobs:
         with:
           ref: ${{ inputs.revision || github.sha }}
 
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.100.1
-
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+
+      - name: Read the pinned Rust toolchain
+        id: rust
+        shell: bash
+        run: python -c 'import tomllib; print("channel=" + tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])' >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.rust.outputs.channel }}
 
       - name: Install the packaged crate and exercise the installed CLI
         shell: bash
         env:
           CARGO_HOME: ${{ runner.temp }}/tokensave-smoke-cargo
+          RUSTUP_TOOLCHAIN: ${{ steps.rust.outputs.channel }}
         run: |
           set -o pipefail
           python -Bu scripts/release-smoke/install-package.py --source . 2>&1 | tee "$RUNNER_TEMP/packaged-smoke.log"

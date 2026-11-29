@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: false
 
 # Prerelease tags are skipped. The beta channel installs from the `beta`
-# branch and publishes no release assets (release-beta.yml is disabled).
+# branch and publishes no release assets.
 
 permissions:
   contents: read
@@ -38,6 +38,7 @@ jobs:
     outputs:
       # Build and package the same commit that the smoke matrix checked.
       revision: ${{ steps.revision.outputs.sha }}
+      rust_toolchain: ${{ steps.rust.outputs.channel }}
       tag: ${{ steps.resolve.outputs.tag }}
       # 'true' when there is a real release to upload assets to.
       publish: ${{ steps.resolve.outputs.publish }}
@@ -53,6 +54,10 @@ jobs:
       - name: Resolve commit
         id: revision
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Read the pinned Rust toolchain
+        id: rust
+        run: python3 -c 'import tomllib; print("channel=" + tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])' >> "$GITHUB_OUTPUT"
 
       - name: Resolve tag and mode
         id: resolve
@@ -158,13 +163,15 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.100.1
+          toolchain: ${{ needs.setup.outputs.rust_toolchain }}
           targets: ${{ matrix.target }}
 
       - name: Build release binary
         # A Windows-recovery dispatch only needs the two Windows legs; the unix
         # archives and bottles are already on the release.
         if: matrix.archive == 'zip' || needs.setup.outputs.windows_only != 'true'
+        env:
+          RUSTUP_TOOLCHAIN: ${{ needs.setup.outputs.rust_toolchain }}
         run: cargo build --release --locked --target ${{ matrix.target }}
 
       - uses: actions/setup-python@v6
@@ -620,7 +627,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.100.1
+          toolchain: ${{ needs.setup.outputs.rust_toolchain }}
 
       - name: Publish
         shell: bash
@@ -636,6 +643,7 @@ jobs:
         env:
           TAG: ${{ needs.setup.outputs.tag }}
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          RUSTUP_TOOLCHAIN: ${{ needs.setup.outputs.rust_toolchain }}
 
   verify-published-crate:
     name: Smoke test the published crate
@@ -649,7 +657,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.100.1
+          toolchain: ${{ needs.setup.outputs.rust_toolchain }}
 
       - uses: actions/setup-python@v6
         with:
@@ -659,6 +667,7 @@ jobs:
         env:
           TAG: ${{ needs.setup.outputs.tag }}
           CARGO_HOME: ${{ runner.temp }}/tokensave-registry-cargo
+          RUSTUP_TOOLCHAIN: ${{ needs.setup.outputs.rust_toolchain }}
         shell: bash
         run: |
           set -o pipefail
