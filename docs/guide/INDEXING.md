@@ -259,6 +259,20 @@ both definitions and reference coverage. Discovery reads the indexed
 checkout and requires its graph when branch indexes are present.
 
 
+### Embedded SQL
+
+Run `tokensave dotnet sql --path src --name select` to find SQL statements
+in indexed C# strings and literal concatenations. The operation filter is
+optional. In MCP, use `tokensave_dotnet` with `kind: sql` and the same path
+and name filters. Results include the C# expression range, enclosing symbol,
+and syntactic relation, column, or procedure candidates when parsing succeeds.
+
+The generic and T-SQL parsers provide syntax-level coverage. Dynamic strings
+with a recognizable SQL prefix are reported separately, without inferred
+references. Prose and strings with no recognizable SQL prefix may be excluded.
+Expressions above 4 KiB are skipped. Results omit SQL bodies and parameter
+values. SQL is never executed, and results carry no schema validation.
+
 ### XAML relationships
 
 XAML and AXAML views can link to a uniquely matched C# code-behind class

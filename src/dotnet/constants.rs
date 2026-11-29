@@ -17,4 +17,10 @@ pub(super) const MAX_PAGE_BYTES: usize = 12 * 1024;
 pub(super) const URL_PREFIXES: [&str; 2] = ["https://", "http://"];
 pub(crate) const LANGUAGE_FILTER: &str = "csharp";
 pub(super) const LANGUAGE_LABEL: &str = "C#";
+pub(super) const MAX_SQL_BYTES: usize = 4096;
+pub(super) const MAX_SQL_DEPTH: usize = 24;
+pub(super) const MAX_SQL_REFERENCES: usize = 12;
+pub(super) const SQL_OPERATIONS: [&str; 8] = [
+    "SELECT", "INSERT", "UPDATE", "DELETE", "WITH", "EXEC", "EXECUTE", "CALL",
+];
 pub(super) const MAX_IMPORT_DEPTH: usize = 16;
