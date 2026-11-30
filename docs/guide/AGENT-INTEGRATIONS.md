@@ -106,6 +106,8 @@ Run the Codex local install from the repository root to register MCP in `.codex/
 
 Run the Copilot local install from the repository root to register Copilot CLI MCP in `.github/mcp.json`. Start Copilot CLI in a trusted checkout. Copilot gives a same-name entry in `.mcp.json` precedence over this registration. Doctor reports a root-level overlap. Use the user-level install for the VS Code and JetBrains integrations.
 
+A project-local `opencode.json` is recognized by `tokensave doctor --agent opencode` even without a user-level registration, in both the current `mcp.servers.tokensave` shape and the legacy `mcp.tokensave` shape.
+
 Preview a project-local uninstall with `tokensave uninstall --local --dry-run`. Run it again without `--dry-run` to disconnect those integrations.
 
 To accept or skip the Git hooks without a prompt, add `--git-hook yes` or `--git-hook no`. Use `tokensave githooks` to inspect them, or `tokensave githooks off` to remove them.

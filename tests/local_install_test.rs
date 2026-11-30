@@ -346,3 +346,94 @@ fn roo_local_writes_project_mcp() {
     let mcp = read_json(&proj.path().join(".roo").join("mcp.json"));
     assert!(mcp["mcpServers"]["tokensave"].is_object());
 }
+
+#[test]
+fn opencode_local_healthcheck_recognizes_both_config_shapes() {
+    let home = TempDir::new().expect("home");
+    let project = TempDir::new().expect("project");
+    std::fs::create_dir_all(home.path().join(".config").join("opencode"))
+        .expect("create OpenCode config directory");
+    let agent = get_integration("opencode").expect("OpenCode integration");
+    assert!(agent.supports_local());
+
+    let config_path = project.path().join("opencode.json");
+    let hctx = HealthcheckContext {
+        home: home.path().to_path_buf(),
+        project_path: project.path().to_path_buf(),
+    };
+    let shapes = [
+        (
+            "V1",
+            r#"{"mcp":{"tokensave":{"type":"local","command":["/usr/bin/tokensave","serve"]}}}"#,
+        ),
+        (
+            "V2",
+            r#"{"mcp":{"servers":{"tokensave":{"type":"local","command":["/usr/bin/tokensave","serve"]}}}}"#,
+        ),
+    ];
+    for (shape, contents) in shapes {
+        std::fs::write(&config_path, contents).expect("write project-local config");
+        let mut dc = DoctorCounters::new();
+        assert!(
+            agent.healthcheck_project(&mut dc, &hctx),
+            "{shape} project registration should be detected"
+        );
+        assert_eq!(dc.issues, 0, "{shape} registration should not fail");
+        assert_eq!(dc.warnings, 0, "{shape} registration should not warn");
+        assert_eq!(
+            std::fs::read_to_string(&config_path).expect("read project-local config"),
+            contents,
+            "doctor must not rewrite project config"
+        );
+    }
+
+    std::fs::write(
+        &config_path,
+        r#"{"mcp":{"tokensave":{"command":["/usr/bin/tokensave"]}}}"#,
+    )
+    .expect("write registration without serve");
+    let mut dc = DoctorCounters::new();
+    assert!(
+        !agent.healthcheck_project(&mut dc, &hctx),
+        "a registration without serve is not a working local install"
+    );
+}
+
+#[test]
+fn doctor_accepts_valid_project_local_opencode_config_without_global_config() {
+    let home = TempDir::new().expect("home");
+    let project = TempDir::new().expect("project");
+    std::fs::create_dir_all(home.path().join(".config").join("opencode"))
+        .expect("create OpenCode config directory");
+    std::fs::write(
+        project.path().join("opencode.json"),
+        r#"{"mcp":{"servers":{"tokensave":{"type":"local","command":["tokensave","serve"]}}}}"#,
+    )
+    .expect("write project-local OpenCode config");
+
+    let variants: [&[&str]; 2] = [&["--read-only"], &[]];
+    for flags in variants {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_tokensave"))
+            .current_dir(project.path())
+            .env("HOME", home.path())
+            .env("USERPROFILE", home.path())
+            .env("XDG_CONFIG_HOME", home.path().join("xdg"))
+            .env("TOKENSAVE_TELEMETRY", "0")
+            .env("DO_NOT_TRACK", "1")
+            .arg("doctor")
+            .arg("--agent")
+            .arg("opencode")
+            .args(flags)
+            .output()
+            .expect("run doctor for project-local OpenCode install");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !stderr.contains("is on this machine, but tokensave is not installed in it"),
+            "{output:?}"
+        );
+        assert!(
+            !stderr.contains("was not found and tokensave is not installed in it"),
+            "{output:?}"
+        );
+    }
+}
