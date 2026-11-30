@@ -24,6 +24,15 @@ Doctor checks an agent integration in full only when tokensave is set up in that
 
 Agents that are not installed therefore add no issues or warnings. If tokensave is installed in no agent at all, doctor reports one warning. `tokensave doctor --agent ID` on an agent without tokensave prints one warning instead of a list of missing files.
 
+Doctor checks an agent integration in full only when tokensave is set up in that agent. The **Agent integrations** section sorts every supported agent into one of these groups:
+
+- **Installed**: the agent is registered in `installed_agents` in `~/.tokensave/config.toml`, or its configuration has the tokensave MCP server. Every problem is counted.
+- **Partially installed or incompletely removed**: no MCP registration, but tokensave content remains, such as a rules block, a hook or a configuration file doctor cannot read. Doctor checks it in full and warns once, naming `tokensave install --agent ID` to repair it and `tokensave uninstall --agent ID` to finish removing it.
+- **Detected without tokensave**: the agent is on this machine, but tokensave was never installed in it or was removed cleanly. Doctor lists it with the install command and does not count it.
+- **Not installed**: neither the agent nor any tokensave content was found. Doctor lists it and does not count it.
+
+Agents that are not installed therefore add no issues or warnings. If tokensave is installed in no agent at all, doctor reports one warning. `tokensave doctor --agent ID` on an agent without tokensave prints one warning instead of a list of missing files.
+
 Doctor also validates that each installed hook uses the correct tokensave subcommand and auto-repairs broken hooks.
 
 ## Debug diagnostics
@@ -117,9 +126,20 @@ Codex starts MCP servers when a session starts and drops any server that has not
 - that the configured `command` can be found and its `args` include `serve`
 - the startup timeout, with a warning when it is not set
 - that `enabled_tools` or `disabled_tools` do not hide tokensave's read-only tools
-- a live startup: doctor checks the configured MCP `cwd` and uses it for the probe. Without a `cwd`, doctor uses the current project. It launches the configured command with its `env` table, sends `initialize` and `tools/list`, and compares the time with the startup timeout. The probe runs only for a `tokensave` executable and only when the working directory is indexed. It stops the server afterwards.
+- a live startup: doctor checks the configured MCP `cwd` and uses it for the probe. Without a `cwd`, it uses the current project. It launches the configured command with its `env` table, sends `initialize` and `tools/list`, and compares the time with the startup timeout. The probe runs only for a `tokensave` executable and only when the working directory is indexed, so it never indexes a new repository. It stops the server afterwards.
 
 If the probe is slower than the timeout, raise `startup_timeout_sec`. If it fails, run the configured command with `serve` from its working directory to see its error output. Then start a new Codex session, because Codex reads MCP servers only at startup.
+
+### GitHub Copilot
+
+`tokensave install --agent copilot` configures VS Code and the Copilot CLI, and VS Code Insiders and JetBrains IDEs when they are present. Doctor reports each of them separately:
+
+- **not detected**: the client is not on this machine
+- **detected, tokensave not configured there**: for example a Copilot CLI-only setup on a machine that also has VS Code. This is not counted as a problem.
+- **configured**: the MCP registration and the instructions are both checked
+- **partially configured**: one of the two is missing, so doctor reports an issue. When the VS Code instructions are current but `User/mcp.json` has no `tokensave` server, the registration was removed after installation, for example by a manual edit, a reset or Settings Sync replacing `mcp.json` from another machine. Run `tokensave install --agent copilot` to restore it.
+
+VS Code profiles that do not share the default profile's settings read their own `mcp.json` under `User/profiles/<id>/`. Doctor lists how many profiles exist and how many of them register tokensave. Add the server to a profile from that profile with **MCP: Add Server**.
 
 ## Missing symbols in search
 
