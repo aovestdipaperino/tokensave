@@ -2062,6 +2062,7 @@ mod git_hook_tests {
         command_resolves_to_tokensave_in, preserve_mcp_command, preserve_mcp_command_str,
     };
     use std::path::Path;
+    #[cfg(unix)]
     use std::process::Command;
 
     #[test]
