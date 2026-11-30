@@ -2,7 +2,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 pub use super::constants::MAX_BUILD_IMPACT_DEPTH;
@@ -23,6 +23,7 @@ trait Adapter {
 
 struct Snapshot {
     files: BTreeSet<String>,
+    complete: bool,
     skipped: usize,
     coverage: &'static str,
 }
@@ -35,6 +36,7 @@ impl Adapter for Cmake {
         let (files, skipped) = compilation_database(&root.canonicalize()?, input)?;
         Ok(Snapshot {
             files,
+            complete: skipped == 0,
             skipped,
             coverage: "Explicit translation units in the selected compilation database",
         })
@@ -43,10 +45,10 @@ impl Adapter for Cmake {
 
 impl Adapter for MsBuild<'_> {
     fn snapshot(&self, root: &Path, input: &str) -> Result<Snapshot> {
+        let members = super::msbuild::known_members(root, input, self.0)?;
         Ok(Snapshot {
-            files: super::msbuild::membership(root, input, self.0)?
-                .into_iter()
-                .collect(),
+            complete: members.is_some(),
+            files: members.into_iter().flatten().collect(),
             skipped: 0,
             coverage: "Compile items in the selected MSBuild scope",
         })
@@ -89,12 +91,18 @@ pub async fn query_with_walk(
     let root = project.project_root();
     let Snapshot {
         files: mut members,
+        complete,
         skipped,
         coverage,
     } = match scope {
         Some(scope) => MsBuild(scope).snapshot(root, database)?,
         None => Cmake.snapshot(root, database)?,
     };
+    if scope.is_some() && !complete {
+        return Err(config_error(
+            "MSBuild compile membership is incomplete for this scope",
+        ));
+    }
     let mut traversal_truncated = false;
     if let Some(node_id) = node_id {
         if node_id.trim().is_empty() {
@@ -151,6 +159,56 @@ pub async fn query_with_walk(
     }))
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Membership {
+    Active,
+    Inactive,
+    Unknown,
+}
+
+/// Report whether a particular local source belongs to the selected configuration.
+pub fn source_membership(
+    root: &Path,
+    database: &str,
+    scope: Option<&str>,
+    file: &str,
+) -> Result<Value> {
+    let root = root.canonicalize()?;
+    let relative = Path::new(file);
+    if file.len() > MAX_PATH_BYTES || relative.is_absolute() || file.trim().is_empty() {
+        return Err(config_error(
+            "Source must be a nonempty project-relative path",
+        ));
+    }
+    let path = root.join(relative).canonicalize().ok();
+    if path.as_ref().is_some_and(|path| !path.starts_with(&root)) {
+        return Err(config_error("Source path is outside the project"));
+    }
+    let source = path
+        .as_deref()
+        .filter(|path| path.is_file())
+        .and_then(|path| path.strip_prefix(&root).ok())
+        .and_then(Path::to_str)
+        .map(|path| path.replace(char::from(92), "/"));
+    let snapshot = match scope {
+        Some(scope) => MsBuild(scope).snapshot(&root, database).ok(),
+        None => Cmake.snapshot(&root, database).ok(),
+    };
+    let status = match (snapshot.as_ref(), source.as_ref()) {
+        (Some(snapshot), Some(source)) if snapshot.files.contains(source) => Membership::Active,
+        (Some(snapshot), Some(_)) if snapshot.complete => Membership::Inactive,
+        _ => Membership::Unknown,
+    };
+    Ok(json!({
+        "source": source.as_deref().unwrap_or(file),
+        "status": status,
+        "metadata": database,
+        "scope": scope,
+        "coverage": snapshot.map(|snapshot| snapshot.coverage)
+    }))
+}
+
 fn compilation_database(root: &Path, database: &str) -> Result<(BTreeSet<String>, usize)> {
     if database.len() > MAX_PATH_BYTES {
         return Err(config_error(
@@ -188,10 +246,40 @@ fn compilation_database(root: &Path, database: &str) -> Result<(BTreeSet<String>
 
 #[cfg(test)]
 mod tests {
-    use super::{config_error, query, query_with_walk, Walk};
+    use super::{config_error, query, query_with_walk, source_membership, Walk};
     use crate::tokensave::TokenSave;
     use crate::types::{Edge, EdgeKind};
     use serde_json::json;
+
+    #[test]
+    fn source_membership_reports_active_inactive_and_unknown() -> crate::errors::Result<()> {
+        let temp = tempfile::tempdir()?;
+        let root = temp.path().join("project");
+        std::fs::create_dir(&root)?;
+        std::fs::write(
+            temp.path().join("outside.c"),
+            "int outside(void) { return 0; }",
+        )?;
+        for name in ["a.c", "b.c"] {
+            std::fs::write(root.join(name), "int main(void) { return 0; }")?;
+        }
+        let database = "compile_commands.json";
+        std::fs::write(root.join(database), r#"[{"directory":".","file":"a.c"}]"#)?;
+        assert_eq!(
+            source_membership(&root, database, None, "a.c")?["status"],
+            "active"
+        );
+        assert_eq!(
+            source_membership(&root, database, None, "b.c")?["status"],
+            "inactive"
+        );
+        assert_eq!(
+            source_membership(&root, "missing.json", None, "a.c")?["status"],
+            "unknown"
+        );
+        assert!(source_membership(&root, database, None, "../outside.c").is_err());
+        Ok(())
+    }
 
     #[tokio::test]
     async fn compilation_databases_are_isolated_and_refresh_on_read() -> crate::errors::Result<()> {
@@ -410,7 +498,14 @@ mod tests {
         )
         .await?;
         assert_eq!(result["files"], json!(["base.c", "bridge.c"]));
-        let plain = query(&project, "compile_commands.json", None, Some(&base[0].id), 0).await?;
+        let plain = query(
+            &project,
+            "compile_commands.json",
+            None,
+            Some(&base[0].id),
+            0,
+        )
+        .await?;
         assert_eq!(plain["traversal_truncated"], json!(null));
         Ok(())
     }
