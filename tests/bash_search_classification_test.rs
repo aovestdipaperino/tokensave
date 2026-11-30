@@ -39,6 +39,7 @@ fn stdin_and_command_output_are_not_repository_searches() {
     );
 }
 
+#[test]
 fn declaration_prefixed_searches_of_a_js_or_ts_file_are_replaceable() {
     for command in [
         r#"grep -n "const EXAMPLE_VALUE" src/example.js"#,

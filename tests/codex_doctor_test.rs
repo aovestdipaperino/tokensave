@@ -135,6 +135,7 @@ fn a_missing_configured_working_directory_is_an_issue() {
     assert_eq!(healthcheck(home, home).issues, 0);
 }
 
+#[test]
 fn a_command_that_cannot_be_launched_is_an_issue() {
     let dir = TempDir::new().unwrap();
     let home = dir.path();
