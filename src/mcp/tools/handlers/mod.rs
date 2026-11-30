@@ -30,13 +30,10 @@ use crate::tokensave::TokenSave;
 use super::MAX_RESPONSE_CHARS;
 use super::{response_limit, ToolResult};
 
-/// Session-scoped state shared across tool calls in one MCP server session.
-///
-/// `unscanned_shown` tracks which project roots have already received the
-/// full `unscanned` detail block from a literal search, so later searches in
-/// the same session can return a compact count instead of repeating the
-/// extension histogram (#561).
+/// State shared across tool calls in one MCP server session.
 pub struct SessionState {
+    /// Retained for source compatibility; literal searches now always include
+    /// the full unscanned details and do not consult this set.
     pub unscanned_shown: std::sync::Mutex<std::collections::HashSet<String>>,
     /// The tool areas that the user turned off with `disabled_tool_areas`.
     /// The server lists no tool of these areas, and a tool result must not

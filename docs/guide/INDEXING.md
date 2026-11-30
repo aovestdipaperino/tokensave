@@ -213,8 +213,9 @@ only reach a file the index holds a row for. A tracked `.rst` document or
 matches are missing; add the extension here and run `tokensave sync -f` and its
 lines are searched like any other, reported with `enclosing: null` since there
 is no symbol context. A literal response that could not reach every tracked
-file says so in an `unscanned` block naming the count and the extensions, so a
-partial answer is never presented as a complete one.
+file says so in an `unscanned` block naming the count and the extensions, with
+the reason and remedy included on every response. This keeps the guidance
+available when the same server is used by a different client session.
 
 ## C# and .NET discovery
 
