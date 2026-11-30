@@ -4,6 +4,7 @@
 //! query the code graph interactively. Exposes tools for searching, context
 //! building, call graph traversal, impact analysis, and more.
 
+pub(crate) mod constants;
 pub(crate) mod graph_scope;
 
 /// Opt-in filesystem watcher for `serve` (#937).

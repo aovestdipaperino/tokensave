@@ -53,17 +53,25 @@ fn halstead_diff_for(n: &crate::types::Node) -> f64 {
 /// or a symbol *name* passed where an ID is expected (the #109 CLI nit:
 /// `tokensave tool callers Helper`) read like clean answers. Fail loudly and
 /// point at the name-based lookups instead.
-async fn require_existing_node(cg: &TokenSave, node_id: &str) -> Result<Node> {
-    cg.get_node(node_id)
-        .await?
-        .ok_or_else(|| TokenSaveError::Config {
+///
+/// The message names `tokensave_callers_for` only when the session can list
+/// it.
+async fn require_existing_node(
+    cg: &TokenSave,
+    node_id: &str,
+    session: Option<&super::SessionState>,
+) -> Result<Node> {
+    cg.get_node(node_id).await?.ok_or_else(|| {
+        let by_name = super::reachable_tool(session, "tokensave_callers_for")
+            .map_or_else(String::new, |tool| format!("{tool} or "));
+        TokenSaveError::Config {
             message: format!(
                 "node not found: '{node_id}'. `node_id` expects a graph node ID \
-                 (e.g. from tokensave_search results); to look up by symbol name \
-                 use {} or tokensave_search.",
-                crate::mcp::tools::reachable_tool_name("tokensave_callers_for")
+                     (e.g. from tokensave_search results); to look up by symbol name \
+                     use {by_name}tokensave_search."
             ),
-        })
+        }
+    })
 }
 
 /// Handles `tokensave_search` tool calls.
@@ -73,6 +81,88 @@ pub(super) async fn handle_search(
     scope_prefix: Option<&str>,
     session: Option<&SessionState>,
 ) -> Result<ToolResult> {
+    search_one(cg, &args, scope_prefix, session, false).await
+}
+
+pub(super) async fn handle_search_batch(
+    cg: &TokenSave,
+    mut args: Value,
+    scope_prefix: Option<&str>,
+    session: Option<&SessionState>,
+) -> Result<ToolResult> {
+    use super::super::search_batch_limits as limits;
+
+    let queries = args["queries"].take();
+    let queries = queries
+        .as_array()
+        .filter(|values| (1..=limits::QUERIES).contains(&values.len()))
+        .ok_or_else(|| TokenSaveError::Config {
+            message: format!("queries must contain 1 to {} patterns", limits::QUERIES),
+        })?;
+    let limit = args["limit"].as_u64().unwrap_or(limits::DEFAULT_MATCHES);
+    args["limit"] = json!(limit.clamp(1, limits::MATCHES));
+    args["timeout_ms"] = json!(limits::LITERAL_TIMEOUT_MS);
+    args["exact_total"] = json!(false);
+
+    // Reserve envelope space and a share of the response for every query.
+    let group_budget = super::super::MAX_RESPONSE_CHARS / (queries.len() + 1);
+    let mut results = Vec::with_capacity(queries.len());
+    let mut touched_files = HashSet::new();
+    for query in queries {
+        let Some(query) = query
+            .as_str()
+            .filter(|text| !text.trim().is_empty() && text.len() <= limits::QUERY_BYTES)
+        else {
+            results.push(
+                json!({ "error": "Query must be a non-empty string within the byte limit." }),
+            );
+            continue;
+        };
+        args["query"] = json!(query);
+        let found = search_one(cg, &args, scope_prefix, session, true).await;
+        let mut group = match found {
+            Ok(output) => {
+                touched_files.extend(output.touched_files);
+                output.value
+            }
+            Err(error) => json!({ "error": error.to_string() }),
+        };
+        group["query"] = json!(query);
+        while group.to_string().len() > group_budget {
+            if let Some(matches) = group["matches"].as_array_mut() {
+                if matches.pop().is_some() {
+                    group["count"] = json!(matches.len());
+                    group["truncated"] = json!(true);
+                    continue;
+                }
+            }
+            group = json!({ "query": query, "truncated": true, "omitted": true });
+            // A heavily escaped query may itself exceed its share.
+            if group.to_string().len() > group_budget {
+                group.as_object_mut().map(|entry| entry.remove("query"));
+            }
+            break;
+        }
+        results.push(group);
+    }
+    let mut touched_files: Vec<_> = touched_files.into_iter().collect();
+    touched_files.sort_unstable();
+    Ok(ToolResult {
+        value: json!({
+            "content": [{ "type": "text", "text": json!({ "results": results }).to_string() }]
+        }),
+        touched_files,
+    })
+}
+
+async fn search_one(
+    cg: &TokenSave,
+    args: &Value,
+    scope_prefix: Option<&str>,
+    session: Option<&SessionState>,
+    batch: bool,
+) -> Result<ToolResult> {
+    let language = batch.then(|| args["language"].as_str()).flatten();
     let query =
         args.get("query")
             .and_then(|v| v.as_str())
@@ -100,8 +190,8 @@ pub(super) async fn handle_search(
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(false);
 
-    let path_include = parse_string_array(&args, "path_include");
-    let path_exclude = parse_string_array(&args, "path_exclude");
+    let path_include = parse_string_array(args, "path_include");
+    let path_exclude = parse_string_array(args, "path_exclude");
 
     use crate::debug_log::{event, Level};
     event(Level::Debug, "search", "parameters", || {
@@ -139,6 +229,8 @@ pub(super) async fn handle_search(
             exact_total,
             timeout,
             session,
+            batch,
+            language,
         )
         .await;
     }
@@ -147,7 +239,7 @@ pub(super) async fn handle_search(
     // than `limit`, and the text header says so instead of passing a capped
     // answer off as the complete set (#645).
     let probe_limit = limit.saturating_add(1);
-    let mut results = if path_include.is_empty() && path_exclude.is_empty() {
+    let mut results = if path_include.is_empty() && path_exclude.is_empty() && language.is_none() {
         let results = cg.search(query, probe_limit).await?;
         filter_by_scope(results, scope_prefix, |r| &r.node.file_path)
     } else {
@@ -158,6 +250,7 @@ pub(super) async fn handle_search(
         let results = filter_by_scope(results, scope_prefix, |r| &r.node.file_path);
         let mut results =
             filter_by_path_lists(results, &path_include, &path_exclude, |r| &r.node.file_path);
+        results.retain(|r| cg.file_matches_language(&r.node.file_path, language));
         results.truncate(probe_limit);
         results
     };
@@ -190,6 +283,13 @@ pub(super) async fn handle_search(
             item
         })
         .collect();
+
+    if batch {
+        return Ok(ToolResult {
+            value: json!({ "matches": items, "count": items.len(), "truncated": truncated }),
+            touched_files,
+        });
+    }
 
     // An empty array is where a cross-repo session gives up and concludes the
     // symbol does not exist, so this is the one place the sibling graphs are
@@ -487,6 +587,8 @@ async fn handle_literal_search(
     exact_total: bool,
     timeout: Option<std::time::Duration>,
     session: Option<&SessionState>,
+    batch: bool,
+    language: Option<&str>,
 ) -> Result<ToolResult> {
     if query.is_empty() {
         return Err(TokenSaveError::Config {
@@ -506,6 +608,7 @@ async fn handle_literal_search(
     // ranked search path applies — literal mode used to ignore them (#258).
     // `path_exclude` takes precedence, matching `filter_by_path_lists`.
     files = filter_by_path_lists(files, path_include, path_exclude, |f| f.path.as_str());
+    files.retain(|file| cg.file_matches_language(&file.path, language));
 
     // Project-level query-ignore applies to literal mode too — it used to
     // return before the ranked path's queryignore filter, so suppressed
@@ -659,6 +762,12 @@ async fn handle_literal_search(
             object.insert("unscanned".to_string(), value);
         }
     }
+    if batch {
+        return Ok(ToolResult {
+            value: payload,
+            touched_files,
+        });
+    }
     if format == "text" {
         let mut text = if timed_out {
             format!(
@@ -732,18 +841,40 @@ async fn handle_literal_search(
     })
 }
 
+fn context_task(args: &Value) -> Result<&str> {
+    let parse = |key| {
+        args.get(key)
+            .map(|value| {
+                value
+                    .as_str()
+                    .filter(|text| !text.trim().is_empty())
+                    .ok_or_else(|| TokenSaveError::Config {
+                        message: format!("tokensave_context: '{key}' must be a non-empty string"),
+                    })
+            })
+            .transpose()
+    };
+    match (parse("task")?, parse("query")?) {
+        (Some(task), Some(query)) if task != query => Err(TokenSaveError::Config {
+            message: "tokensave_context: 'task' and its alias 'query' differ; pass just one"
+                .to_string(),
+        }),
+        (Some(task), _) | (None, Some(task)) => Ok(task),
+        (None, None) => Err(TokenSaveError::Config {
+            message:
+                "tokensave_context requires 'task' (or 'query'), e.g. {\"task\":\"Find tests\"}"
+                    .to_string(),
+        }),
+    }
+}
+
 /// Handles `tokensave_context` tool calls.
 pub(super) async fn handle_context(
     cg: &TokenSave,
     args: Value,
     scope_prefix: Option<&str>,
 ) -> Result<ToolResult> {
-    let task = args
-        .get("task")
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| TokenSaveError::Config {
-            message: "missing required parameter: task".to_string(),
-        })?;
+    let task = context_task(&args)?;
 
     let max_nodes = args
         .get("max_nodes")
@@ -963,6 +1094,7 @@ pub(super) async fn handle_callers(
     cg: &TokenSave,
     args: Value,
     scope_prefix: Option<&str>,
+    session: Option<&super::SessionState>,
 ) -> Result<ToolResult> {
     // Default to direct callers only. `get_callers` is a transitive BFS, so a
     // larger default silently mixed 2-/3-hop callers into the same flat list
@@ -984,7 +1116,7 @@ pub(super) async fn handle_callers(
         symbol_target::resolve_target(cg, &args, scope_prefix, KindRanking::Definition).await?;
     let (output, touched_files) = match target {
         Target::NodeId(node_id) => {
-            let _target = require_existing_node(cg, &node_id).await?;
+            let _target = require_existing_node(cg, &node_id, session).await?;
             let callers = caller_items(cg, &[node_id], max_depth, resolve_dispatch, limit).await?;
             single_node_callers(callers, limit)
         }
@@ -1006,10 +1138,10 @@ pub(super) async fn handle_callers(
         }
     };
 
-    let output = serde_json::to_string_pretty(&output).unwrap_or_default();
+    let output = symbol_target::bounded_match_response(output, "callers", super::response_limit());
     Ok(ToolResult {
         value: json!({
-            "content": [{ "type": "text", "text": truncate_response(&output) }]
+            "content": [{ "type": "text", "text": output }]
         }),
         touched_files,
     })
@@ -1448,6 +1580,7 @@ pub(super) async fn handle_callees(
     cg: &TokenSave,
     args: Value,
     scope_prefix: Option<&str>,
+    session: Option<&super::SessionState>,
 ) -> Result<ToolResult> {
     let max_depth = args
         .get("max_depth")
@@ -1465,7 +1598,7 @@ pub(super) async fn handle_callees(
         symbol_target::resolve_target(cg, &args, scope_prefix, KindRanking::Definition).await?;
     let (output, touched_files) = match target {
         Target::NodeId(node_id) => {
-            let _target = require_existing_node(cg, &node_id).await?;
+            let _target = require_existing_node(cg, &node_id, session).await?;
             let items = callee_items(cg, &[node_id], max_depth, resolve_dispatch).await?;
             single_node_list("callees", items, limit)
         }
@@ -1892,10 +2025,10 @@ pub(super) async fn handle_impact(
     };
     let touched_files = unique_file_paths(files.iter().map(String::as_str));
 
-    let formatted = serde_json::to_string_pretty(&output).unwrap_or_default();
+    let formatted = symbol_target::bounded_match_response(output, "nodes", super::response_limit());
     Ok(ToolResult {
         value: json!({
-            "content": [{ "type": "text", "text": truncate_response(&formatted) }]
+            "content": [{ "type": "text", "text": formatted }]
         }),
         touched_files,
     })
@@ -2704,5 +2837,34 @@ fn read_body(project_root: &std::path::Path, node: &crate::types::Node) -> Strin
     match crate::sync::read_source_file(&abs_path) {
         Ok(source) => super::info::extract_lines(&source, node.start_line, node.end_line),
         Err(_) => String::from("<file unreadable>"),
+    }
+}
+
+#[cfg(test)]
+mod context_argument_tests {
+    use super::context_task;
+    use serde_json::json;
+
+    #[test]
+    fn accepts_task_query_and_equal_aliases() {
+        for args in [
+            json!({"task": "find tests"}),
+            json!({"query": "find tests"}),
+            json!({"task": "find tests", "query": "find tests"}),
+        ] {
+            assert_eq!(context_task(&args).ok(), Some("find tests"));
+        }
+    }
+
+    #[test]
+    fn rejects_missing_invalid_and_conflicting_arguments() {
+        for (args, expected) in [
+            (json!({"question": "find tests"}), "requires 'task'"),
+            (json!({"task": " "}), "'task' must be"),
+            (json!({"query": null}), "'query' must be"),
+            (json!({"task": "first", "query": "second"}), "differ"),
+        ] {
+            assert!(context_task(&args).is_err_and(|error| error.to_string().contains(expected)));
+        }
     }
 }

@@ -173,8 +173,17 @@ fn format_agent_row(a: &tokensave::global_db::AgentCostSummary) -> String {
     )
 }
 
+#[cfg(windows)]
+mod windows_upgrade;
+
 #[tokio::main]
 async fn main() {
+    #[cfg(windows)]
+    if let Err(error) = windows_upgrade::watch() {
+        eprintln!("TokenSave startup: {error}");
+        std::process::exit(1);
+    }
+
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     if args.len() == 2
         && args.iter().any(|arg| arg == "--version")
@@ -279,6 +288,39 @@ async fn run(cli: Cli) -> tokensave::errors::Result<()> {
         Some(cmd) => cmd,
         None => return commands::handle_no_command().await,
     };
+
+    if let Commands::IntegrityCheck {
+        database,
+        full,
+        status,
+        worker,
+    } = &command
+    {
+        if *worker {
+            return tokensave::db_integrity::worker(database, *full).await;
+        }
+        let report = if *status {
+            tokensave::db_integrity::status(database)?
+        } else {
+            let Some(mut check) = tokensave::db_integrity::Check::start(
+                database,
+                &std::env::current_exe()?,
+                *full,
+                None,
+            )?
+            else {
+                return Err(tokensave::errors::TokenSaveError::Config {
+                    message: "another integrity check is running".into(),
+                });
+            };
+            while !check.poll().await? {
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+            check.report()?
+        };
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        process::exit(report.exit_code());
+    }
 
     if let Commands::VulnReachability { path, online } = &command {
         let root = tokensave::config::resolve_path_with_discovery(path.clone());
@@ -541,6 +583,30 @@ async fn run(cli: Cli) -> tokensave::errors::Result<()> {
         }
     }
 
+    if let Commands::Clean {
+        global,
+        project,
+        dry_run,
+        yes,
+    } = &command
+    {
+        return tokensave::clean::run(*global, project.as_deref(), *dry_run, *yes).await;
+    }
+
+    if let Commands::Doctor {
+        agent,
+        read_only: true,
+        caveman,
+        session_id,
+    } = &command
+    {
+        let caveman = caveman.then_some(tokensave::doctor::CavemanCheck {
+            session_id: session_id.as_deref(),
+        });
+        tokensave::doctor::run_doctor_read_only(agent.as_deref(), caveman).await;
+        return Ok(());
+    }
+
     let skip_agent_install_maintenance = agent_maintenance_disabled_from_env(
         std::env::var("TOKENSAVE_SKIP_AGENT_MAINTENANCE")
             .ok()
@@ -695,6 +761,64 @@ async fn run(cli: Cli) -> tokensave::errors::Result<()> {
     }
 
     match command {
+        Commands::BuildContext {
+            project,
+            database,
+            scope,
+            node_id,
+            depth,
+            dependencies,
+            source,
+            offset,
+        } => {
+            let root = tokensave::config::resolve_path_with_discovery(project);
+            use tokensave::dotnet::build_context::{query_with_walk, source_membership, Walk};
+            if let Some(source) = source {
+                let result = source_membership(&root, &database, scope.as_deref(), &source)?;
+                println!("{result}");
+                return Ok(());
+            }
+            let project = serve::ensure_initialized(&root).await?;
+            let walk = depth
+                .or_else(|| dependencies.then_some(1))
+                .map(|depth| Walk {
+                    depth,
+                    dependencies,
+                });
+            let result = query_with_walk(
+                &project,
+                &database,
+                scope.as_deref(),
+                node_id.as_deref(),
+                offset,
+                walk,
+            )
+            .await?;
+            println!("{result}");
+        }
+        Commands::Dotnet {
+            kind,
+            project,
+            path,
+            name,
+            language,
+            offset,
+            limit,
+        } => {
+            tokensave::dotnet::validate_language(language.as_deref())?;
+            let root = tokensave::config::resolve_path_with_discovery(project);
+            let project = serve::ensure_initialized(&root).await?;
+            let result = tokensave::dotnet::query(
+                &project,
+                kind,
+                path.as_deref(),
+                name.as_deref(),
+                offset,
+                limit,
+            )
+            .await?;
+            println!("{result}");
+        }
         Commands::Init {
             path,
             skip_folders,
@@ -972,6 +1096,9 @@ async fn run(cli: Cli) -> tokensave::errors::Result<()> {
         Commands::ScipCompare { .. } => unreachable!("SCIP comparison dispatched before startup"),
         Commands::Okf { .. } => unreachable!("okf dispatched before startup"),
         Commands::Grep { .. } => unreachable!("grep is dispatched before startup"),
+        Commands::IntegrityCheck { .. } => {
+            unreachable!("integrity check dispatched before startup")
+        }
         Commands::Verify { .. } => unreachable!("verify is dispatched before startup"),
         Commands::Status {
             path,
@@ -1022,7 +1149,11 @@ async fn run(cli: Cli) -> tokensave::errors::Result<()> {
                 let tokens_saved = cg.get_tokens_saved().await.unwrap_or(0);
                 // Register project and read global total in one open.
                 // Subtract this project's count so "Global" means "all other projects".
-                let gdb = tokensave::global_db::GlobalDb::open().await;
+                let gdb = if tokensave::global_db::project_registration_enabled() {
+                    tokensave::global_db::GlobalDb::open().await
+                } else {
+                    None
+                };
                 let global_tokens_saved = match &gdb {
                     Some(db) => {
                         db.upsert(&project_path, tokens_saved).await;
@@ -1568,17 +1699,16 @@ async fn run(cli: Cli) -> tokensave::errors::Result<()> {
             // `auto_init` allows it, before any fallback can pick another
             // project. Only for a CWD-discovered root: an explicit `--path`
             // keeps its no-default-project behavior (#606).
-            let auto_initialized = if explicit_path || TokenSave::is_initialized(&project_path) {
-                None
+            let opened = if explicit_path {
+                serve::ensure_initialized(&project_path).await
             } else {
-                serve::auto_initialize(&project_path).await
-            };
-            let opened = match auto_initialized {
-                Some(cg) => Ok(cg),
-                None => serve::ensure_initialized(&project_path).await,
+                serve::open_implicit_project(&project_path).await
             };
             let cg = match opened {
                 Ok(cg) => Some(cg),
+                Err(e @ tokensave::errors::TokenSaveError::SyncLock { .. }) if !explicit_path => {
+                    return Err(e);
+                }
                 // An explicit `--path` names the project to serve. A folder
                 // without an index gets no default project rather than
                 // whichever registered project a fallback would pick, which
@@ -1641,6 +1771,7 @@ async fn run(cli: Cli) -> tokensave::errors::Result<()> {
                 tokensave::cancel::install_signal_handlers();
                 watch_for_orphaning();
                 let server = tokensave::mcp::McpServer::new_without_project(registered).await;
+                apply_disabled_tool_areas(&server);
                 run_mcp_server(&server, timings, peeked_line, idle_timeout_secs).await?;
                 exit_after_serve(profiler);
             };
@@ -1688,6 +1819,7 @@ async fn run(cli: Cli) -> tokensave::errors::Result<()> {
             } else {
                 tokensave::mcp::McpServer::new(cg, scope_prefix).await
             };
+            apply_disabled_tool_areas(&server);
             // Opt-in filesystem watcher (#937): off unless the user config or
             // `--watch` turns it on, in which case nothing below changes but a
             // watcher task is added beside the on-demand staleness check.
@@ -1928,6 +2060,7 @@ async fn run(cli: Cli) -> tokensave::errors::Result<()> {
             agent,
             caveman,
             session_id,
+            ..
         } => {
             let caveman = caveman.then_some(tokensave::doctor::CavemanCheck {
                 session_id: session_id.as_deref(),
@@ -2241,6 +2374,7 @@ async fn run(cli: Cli) -> tokensave::errors::Result<()> {
         Commands::State { action } => {
             commands::handle_state_action(action);
         }
+        Commands::Clean { .. } => unreachable!("handled before startup"),
         Commands::QualityDiff { .. } => unreachable!("handled before startup"),
         Commands::Branch { action } => {
             commands::handle_branch_action(action).await?;
@@ -2621,6 +2755,7 @@ mod startup_tests {
     fn doctor_skips_agent_install_maintenance() {
         let command = Commands::Doctor {
             agent: Some("kiro".to_string()),
+            read_only: false,
             caveman: false,
             session_id: None,
         };
@@ -2860,6 +2995,20 @@ fn watch_for_orphaning() {
 /// No reparenting signal to watch for off Unix.
 #[cfg(not(unix))]
 fn watch_for_orphaning() {}
+
+/// Hides the tool areas that `disabled_tool_areas` in the user configuration
+/// names, and warns about each name that is not a tool area.
+fn apply_disabled_tool_areas(server: &tokensave::mcp::McpServer) {
+    let unknown =
+        server.set_disabled_tool_areas(&tokensave::user_config::disabled_tool_areas_setting());
+    if !unknown.is_empty() {
+        eprintln!(
+            "[tokensave] `{}` in the user configuration names no tool area: {}",
+            tokensave::mcp::tools::DISABLED_TOOL_AREAS_SETTING,
+            unknown.join(", ")
+        );
+    }
+}
 
 /// Runs a `serve` MCP server on stdio until the client leaves, the idle
 /// timeout passes, or a signal arrives, then shuts it down.

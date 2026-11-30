@@ -84,6 +84,9 @@ pub fn resolve_report_savings(configured: bool) -> bool {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TokenSaveConfig {
+    /// Seconds between idle MCP database checks; zero (the default) disables them.
+    #[serde(default = "default_integrity_interval_secs")]
+    pub integrity_interval_secs: u64,
     /// Persistent stderr diagnostic verbosity. CLI flags override
     /// `TOKENSAVE_LOG`, which overrides this project setting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -261,8 +264,12 @@ fn default_artifact_extensions() -> Vec<String> {
     [
         "feature", "json", "yaml", "yml", "sql", "toml", "proto", "graphql", "md", "bnd", "bndrun",
     ]
-    .iter()
-    .map(|ext| (*ext).to_string())
+    .into_iter()
+    .chain([
+        crate::dotnet::constants::RESX_EXT,
+        crate::dotnet::constants::CONFIG_EXT,
+    ])
+    .map(str::to_owned)
     .collect()
 }
 
@@ -314,9 +321,14 @@ pub fn env_bool_override(var: &str, config_value: bool) -> bool {
     value
 }
 
+fn default_integrity_interval_secs() -> u64 {
+    crate::db_integrity::DEFAULT_INTERVAL_SECS
+}
+
 impl Default for TokenSaveConfig {
     fn default() -> Self {
         Self {
+            integrity_interval_secs: default_integrity_interval_secs(),
             log_level: None,
             language_detection: crate::language_detection::DetectionConfig::default(),
             cpu_usage: None,
@@ -900,14 +912,39 @@ pub fn discover_project(start: &Path) -> ProjectDiscovery {
     discover_project_from(start, crate::agents::home_dir().as_deref())
 }
 
+/// Whether `dir` holds the index of an initialized project.
+///
+/// A project is initialized when its state directory holds `tokensave.db`.
+/// The home directory is the exception: its state directory is the global
+/// one (`~/.tokensave`), so a database there counts only when `init` wrote it,
+/// which also writes `config.json`. A bare `tokensave.db` in the global
+/// directory would otherwise make the whole home directory the project of
+/// every folder below it that has no index of its own, and the first sync
+/// would then index all of it (#1152).
+pub fn holds_project_index(dir: &Path) -> bool {
+    holds_project_index_from(dir, crate::agents::home_dir().as_deref())
+}
+
+/// [`holds_project_index`] with the home directory passed in.
+pub fn holds_project_index_from(dir: &Path, home: Option<&Path>) -> bool {
+    let tokensave_dir = get_tokensave_dir(dir);
+    if !tokensave_dir.join("tokensave.db").exists() {
+        return false;
+    }
+    let is_global_state_dir =
+        home.is_some_and(|home| tokensave_dir == get_global_tokensave_dir(home));
+    !is_global_state_dir || tokensave_dir.join(CONFIG_FILENAME).is_file()
+}
+
 /// [`discover_project`] with the home directory passed in. `~/.tokensave/` is
-/// the global state directory, not a project, unless it holds a database.
+/// the global state directory, not a project, unless `init` made it one (see
+/// [`holds_project_index`]).
 fn discover_project_from(start: &Path, home: Option<&Path>) -> ProjectDiscovery {
     let mut git_root: Option<PathBuf> = None;
     let mut crossed_repository = false;
     for dir in start.ancestors() {
         let tokensave_dir = get_tokensave_dir(dir);
-        let found = if tokensave_dir.join("tokensave.db").exists() {
+        let found = if holds_project_index_from(dir, home) {
             Some(ProjectDiscovery::Initialized(dir.to_path_buf()))
         } else if Some(dir) != home && tokensave_dir.join("config.json").is_file() {
             Some(ProjectDiscovery::Incomplete(dir.to_path_buf()))
@@ -924,7 +961,7 @@ fn discover_project_from(start: &Path, home: Option<&Path>) -> ProjectDiscovery 
             if git_root.is_none() {
                 git_root = Some(dir.to_path_buf());
             }
-            if marker == GitMarker::Repository {
+            if marker != GitMarker::LinkedWorktree {
                 crossed_repository = true;
             }
         }
@@ -935,9 +972,10 @@ fn discover_project_from(start: &Path, home: Option<&Path>) -> ProjectDiscovery 
 /// What a directory's `.git` entry says about it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum GitMarker {
-    /// The root of a repository of its own: a `.git` directory, or a `.git`
-    /// file pointing anywhere but a `worktrees/` entry (a submodule).
-    Repository,
+    /// A checkout with its own `.git` directory.
+    RepositoryDirectory,
+    /// A `.git` pointer file outside of `worktrees/` (for example, a submodule).
+    RepositoryPointer,
     /// A linked worktree of a repository whose main checkout lives elsewhere.
     LinkedWorktree,
 }
@@ -946,7 +984,7 @@ fn git_marker(dir: &Path) -> Option<GitMarker> {
     let dot_git = dir.join(".git");
     let meta = fs::metadata(&dot_git).ok()?;
     if meta.is_dir() {
-        return Some(GitMarker::Repository);
+        return Some(GitMarker::RepositoryDirectory);
     }
     // A linked worktree's `.git` file reads `gitdir: <common-dir>/worktrees/<name>`.
     let contents = fs::read_to_string(&dot_git).ok()?;
@@ -958,21 +996,16 @@ fn git_marker(dir: &Path) -> Option<GitMarker> {
     Some(if in_worktrees {
         GitMarker::LinkedWorktree
     } else {
-        GitMarker::Repository
+        GitMarker::RepositoryPointer
     })
 }
 
-/// Whether `dir` is the root of a linked worktree: its `.git` is a file that
-/// points into the `worktrees/` directory of a repository.
-///
-/// The scan uses this to stay out of a worktree that lies inside the checkout
-/// it indexes (#865). Such a directory is a second working tree of the same
-/// repository, not content of the first. A nested clone and a submodule are
-/// repositories of their own and give `false`.
-///
-/// Costs one `stat` for a directory with no `.git` entry.
-pub(crate) fn is_linked_worktree_root(dir: &Path) -> bool {
-    git_marker(dir) == Some(GitMarker::LinkedWorktree)
+/// Whether to prune this directory when encountered below the scan root.
+pub(crate) fn is_nested_checkout_root(dir: &Path) -> bool {
+    matches!(
+        git_marker(dir),
+        Some(GitMarker::RepositoryDirectory | GitMarker::LinkedWorktree)
+    )
 }
 
 /// The root of the linked worktree that `start` is in, when the project that
@@ -1566,7 +1599,7 @@ mod tests {
 mod discovery_tests {
     use super::{
         borrowed_worktree_root_from, discover_project_from, get_tokensave_dir,
-        git_hook_sync_root_from, ProjectDiscovery,
+        git_hook_sync_root_from, holds_project_index_from, ProjectDiscovery, CONFIG_FILENAME,
     };
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -1831,6 +1864,63 @@ mod discovery_tests {
             discover_project_from(&start, Some(&home)),
             ProjectDiscovery::Uninitialized { git_root: None }
         );
+    }
+
+    /// A `tokensave.db` in `~/.tokensave` that `init` did not write (no
+    /// `config.json`) must not make the home directory a project (#1152):
+    /// every folder below it would serve the home index and sync all of it.
+    #[test]
+    fn stray_database_in_global_state_directory_is_not_a_project() {
+        let tmp = TempDir::new().unwrap();
+        let home = tmp.path().to_path_buf();
+        init_project(&home);
+        let start = mkdirs(&home, &["work", "scratch"]);
+        assert!(!holds_project_index_from(&home, Some(&home)));
+        assert_eq!(
+            discover_project_from(&start, Some(&home)),
+            ProjectDiscovery::Uninitialized { git_root: None }
+        );
+    }
+
+    /// The stray global database must not hide a real project further down.
+    #[test]
+    fn stray_global_database_does_not_shadow_a_nested_project() {
+        let tmp = TempDir::new().unwrap();
+        let home = tmp.path().to_path_buf();
+        init_project(&home);
+        let project = mkdirs(&home, &["work", "app"]);
+        init_project(&project);
+        let start = mkdirs(&project, &["src"]);
+        assert_eq!(
+            discover_project_from(&start, Some(&home)),
+            ProjectDiscovery::Initialized(project)
+        );
+    }
+
+    /// A home directory that `init` indexed on purpose keeps working.
+    #[test]
+    fn initialized_home_directory_is_still_a_project() {
+        let tmp = TempDir::new().unwrap();
+        let home = tmp.path().to_path_buf();
+        init_project(&home);
+        fs::write(get_tokensave_dir(&home).join(CONFIG_FILENAME), "{}").unwrap();
+        let start = mkdirs(&home, &["work"]);
+        assert!(holds_project_index_from(&home, Some(&home)));
+        assert_eq!(
+            discover_project_from(&start, Some(&home)),
+            ProjectDiscovery::Initialized(home)
+        );
+    }
+
+    /// Outside the home directory a database alone still marks a project.
+    #[test]
+    fn database_outside_home_marks_a_project_without_config() {
+        let tmp = TempDir::new().unwrap();
+        let home = mkdirs(tmp.path(), &["home"]);
+        let project = mkdirs(tmp.path(), &["srv", "app"]);
+        init_project(&project);
+        assert!(holds_project_index_from(&project, Some(&home)));
+        assert!(holds_project_index_from(&project, None));
     }
 
     #[test]

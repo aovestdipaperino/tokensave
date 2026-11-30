@@ -82,7 +82,8 @@ unchanged.
 ## Inventory summary
 
 - SQL-bearing source files: **42**.
-- SQL literal/template occurrences: **388**.
+- SQL literal/template occurrences: **386**.
+- SQL literal/template occurrences: **389**.
 - Functions retained for construction/binding context: **183**.
 
 ## Source file index
@@ -99,7 +100,7 @@ unchanged.
 | [src/db/migrations.rs](../src/db/migrations.rs) | 57 |
 | [src/db/queries/clear.rs](../src/db/queries/clear.rs) | 1 |
 | [src/db/queries/edges.rs](../src/db/queries/edges.rs) | 51 |
-| [src/db/queries/files.rs](../src/db/queries/files.rs) | 8 |
+| [src/db/queries/files.rs](../src/db/queries/files.rs) | 9 |
 | [src/db/queries/fingerprints.rs](../src/db/queries/fingerprints.rs) | 3 |
 | [src/db/queries/metadata.rs](../src/db/queries/metadata.rs) | 5 |
 | [src/db/queries/mod.rs](../src/db/queries/mod.rs) | 3 |
@@ -108,6 +109,7 @@ unchanged.
 | [src/db/queries/search.rs](../src/db/queries/search.rs) | 9 |
 | [src/db/queries/stats.rs](../src/db/queries/stats.rs) | 5 |
 | [src/db/queries/unresolved.rs](../src/db/queries/unresolved.rs) | 12 |
+| [src/db_integrity.rs](../src/db_integrity.rs) | 3 |
 | [src/doctor.rs](../src/doctor.rs) | 1 |
 | [src/edge_audit.rs](../src/edge_audit.rs) | 4 |
 | [src/extraction/fstar_extractor.rs](../src/extraction/fstar_extractor.rs) | 2 |
@@ -2024,7 +2026,7 @@ SELECT n.id, n.kind, n.name, n.qualified_name, n.file_path,
 
 #### Q0128 — `get_undocumented_public_symbols`
 
-Source: [src/db/queries/edges.rs:1420](../src/db/queries/edges.rs#L1420).
+Source: [src/db/queries/edges.rs:1471](../src/db/queries/edges.rs#L1471).
 
 ```sql
 SELECT id, kind, name, qualified_name, file_path,
@@ -2034,6 +2036,7 @@ SELECT id, kind, name, qualified_name, file_path,
                      WHERE visibility = 'public'
                        AND (docstring IS NULL OR docstring = '')
                        AND kind IN ({DOC_COVERAGE_KINDS})
+                       {non_code_filter}
                        AND {path_filter}
                      ORDER BY file_path, start_line
                      LIMIT ?1
@@ -2041,7 +2044,7 @@ SELECT id, kind, name, qualified_name, file_path,
 
 #### Q0129 — `get_undocumented_public_symbols`
 
-Source: [src/db/queries/edges.rs:1435](../src/db/queries/edges.rs#L1435).
+Source: [src/db/queries/edges.rs:1487](../src/db/queries/edges.rs#L1487).
 
 ```sql
 SELECT id, kind, name, qualified_name, file_path,
@@ -2051,28 +2054,30 @@ SELECT id, kind, name, qualified_name, file_path,
                      WHERE visibility = 'public'
                        AND (docstring IS NULL OR docstring = '')
                        AND kind IN ({DOC_COVERAGE_KINDS})
+                       {non_code_filter}
                      ORDER BY file_path, start_line
                      LIMIT ?1
 ```
 
-#### Q0130 — `get_god_classes`
+#### Q0130 — `get_god_classes_filtered`
 
-Source: [src/db/queries/edges.rs:1482](../src/db/queries/edges.rs#L1482).
+Source: [src/db/queries/edges.rs:1585](../src/db/queries/edges.rs#L1585).
 
 ```sql
 SELECT n.id, n.kind, n.name, n.qualified_name, n.file_path,
                     n.start_line, n.end_line, n.start_column, n.end_column,
                     n.docstring, n.signature, n.visibility, n.is_async, n.branches, n.loops, n.returns, n.max_nesting, n.unsafe_blocks, n.unchecked_calls, n.assertions, n.updated_at, n.attrs_start_line, n.parent_id, n.cognitive_complexity, n.distinct_operators, n.distinct_operands, n.total_operators, n.total_operands,
                     SUM(CASE WHEN c.kind IN ('method', 'singleton_method', 'abstract_method', 'constructor') THEN 1 ELSE 0 END) AS methods,
-                    SUM(CASE WHEN c.kind = 'field' THEN 1 ELSE 0 END) AS fields,
+                    SUM(CASE WHEN c.kind IN ('field', 'val', 'var') THEN 1 ELSE 0 END) AS fields,
                     COUNT(*) AS total
              FROM nodes n
              JOIN nodes c ON c.parent_id = n.id
-             WHERE n.kind IN ('class', 'struct', 'inner_class', 'object')
+             WHERE n.kind IN ({kind_placeholders})
                {path_filter}
              GROUP BY n.id
+             {having_clause}
              ORDER BY total DESC
-             LIMIT ?1
+             LIMIT ?{limit_param_idx}
 ```
 
 #### Q0131 — `get_all_edges`
@@ -2204,7 +2209,7 @@ SELECT path, content_hash, size, modified_at, indexed_at, node_count, kind FROM 
 
 #### Q0146 — `get_code_files`
 
-Source: [src/db/queries/files.rs:140](../src/db/queries/files.rs#L140).
+Source: [src/db/queries/files.rs:175](../src/db/queries/files.rs#L175).
 
 ```sql
 SELECT path, content_hash, size, modified_at, indexed_at, node_count, kind
@@ -2213,7 +2218,7 @@ SELECT path, content_hash, size, modified_at, indexed_at, node_count, kind
 
 #### Q0147 — `delete_file`
 
-Source: [src/db/queries/files.rs:157](../src/db/queries/files.rs#L157).
+Source: [src/db/queries/files.rs:192](../src/db/queries/files.rs#L192).
 
 ```sql
 DELETE FROM files WHERE path = ?1
@@ -2620,7 +2625,7 @@ SELECT id, kind, name, qualified_name, file_path,
 
 #### Q0196 — `get_all_nodes_for_resolution`
 
-Source: [src/db/queries/nodes.rs:1045](../src/db/queries/nodes.rs#L1045).
+Source: [src/db/queries/nodes.rs:1049](../src/db/queries/nodes.rs#L1049).
 
 ```sql
 SELECT id, kind, name, qualified_name, file_path,
@@ -2632,6 +2637,10 @@ SELECT id, kind, name, qualified_name, file_path,
                          WHEN file_path LIKE '%.cs'
                               AND kind IN ('class', 'inner_class', 'struct', 'interface', 'record',
                                            'function', 'method', 'field', 'csharp_property')
+                         THEN signature
+                         WHEN file_path LIKE '%.swift'
+                              AND kind IN ('class', 'struct', 'enum', 'interface', 'extension',
+                                           'function', 'method', 'constructor')
                          THEN signature END AS signature,
                     visibility, is_async, branches, loops, returns, max_nesting, unsafe_blocks, unchecked_calls, assertions, updated_at, attrs_start_line, parent_id, cognitive_complexity, distinct_operators, distinct_operands, total_operators, total_operands
                  FROM nodes
@@ -8501,7 +8510,7 @@ Source: [src/db/queries/files.rs:115](../src/db/queries/files.rs#L115).
 
 ### `get_code_files` — src/db/queries/files.rs:136
 
-Source: [src/db/queries/files.rs:136](../src/db/queries/files.rs#L136).
+Source: [src/db/queries/files.rs:171](../src/db/queries/files.rs#L171).
 
 ```rust
     pub async fn get_code_files(&self) -> Result<Vec<FileRecord>> {
@@ -8524,7 +8533,7 @@ Source: [src/db/queries/files.rs:136](../src/db/queries/files.rs#L136).
 
 ### `delete_file` — src/db/queries/files.rs:154
 
-Source: [src/db/queries/files.rs:154](../src/db/queries/files.rs#L154).
+Source: [src/db/queries/files.rs:189](../src/db/queries/files.rs#L189).
 
 ```rust
     pub async fn delete_file(&self, path: &str) -> Result<()> {
@@ -9736,9 +9745,9 @@ Source: [src/db/queries/nodes.rs:992](../src/db/queries/nodes.rs#L992).
     }
 ```
 
-### `get_all_nodes_for_resolution` — src/db/queries/nodes.rs:1041
+### `get_all_nodes_for_resolution` — src/db/queries/nodes.rs:1045
 
-Source: [src/db/queries/nodes.rs:1041](../src/db/queries/nodes.rs#L1041).
+Source: [src/db/queries/nodes.rs:1045](../src/db/queries/nodes.rs#L1045).
 
 ```rust
     pub async fn get_all_nodes_for_resolution(&self) -> Result<Vec<Node>> {
@@ -9754,6 +9763,10 @@ Source: [src/db/queries/nodes.rs:1041](../src/db/queries/nodes.rs#L1041).
                          WHEN file_path LIKE '%.cs'
                               AND kind IN ('class', 'inner_class', 'struct', 'interface', 'record',
                                            'function', 'method', 'field', 'csharp_property')
+                         THEN signature
+                         WHEN file_path LIKE '%.swift'
+                              AND kind IN ('class', 'struct', 'enum', 'interface', 'extension',
+                                           'function', 'method', 'constructor')
                          THEN signature END AS signature,
                     visibility, is_async, branches, loops, returns, max_nesting, unsafe_blocks, unchecked_calls, assertions, updated_at, attrs_start_line, parent_id, cognitive_complexity, distinct_operators, distinct_operands, total_operators, total_operands
                  FROM nodes",
@@ -13718,6 +13731,40 @@ Source: [src/accounting/codex.rs:710](../src/accounting/codex.rs#L710).
 ```
 
 
+## Periodic integrity additions (Refs #864)
+
+Source: [src/db_integrity.rs](../src/db_integrity.rs), `inspect`. Three new occurrences
+and one construction context, inspected 2026-10-30. No existing SQL changed.
+
+#### Q0427 — `inspect`: Read-only checker connection limits
+
+```sql
+PRAGMA query_only=1; PRAGMA busy_timeout=0; PRAGMA cache_size=-2048; PRAGMA mmap_size=0;
+```
+
+Fixed connection-local batch, no bindings. No write transaction or checkpoint.
+The connection uses SQLITE_OPEN_READ_ONLY; compatibility::check retains the
+existing Q0343–Q0349 policy queries with maximum schema u32::MAX because file
+integrity checking does not interpret application tables or migrate schemas.
+
+#### Q0428 — `inspect`: Full physical integrity
+
+```sql
+PRAGMA integrity_check(100)
+```
+
+#### Q0429 — `inspect`: Periodic/default physical integrity
+
+```sql
+PRAGMA quick_check(100)
+```
+
+Construction/binding context: a boolean `full` selects exactly one fixed pragma;
+there are no SQL parameters or interpolated inputs. SQLite supplies one read
+snapshot per statement. Stream rows, retain at most 100 diagnostics truncated to
+1,024 bytes each, require an `ok` row and no diagnostics for success. SQL errors
+produce incomplete checks. The owning process enforces a five-second lifetime;
+all results/connections are released on completion or process termination.
 ## SCIP comparison additions (Refs #1100)
 
 Source: [src/scip/compare.rs](../src/scip/compare.rs), `compare`. This section
@@ -13783,3 +13830,25 @@ bound, and no index or user text is interpolated. Q0428–Q0431 share one read
 transaction for a consistent snapshot. Document count is bounded by the SCIP
 decoder's document limit and the index-size limit. No migrations or writes
 occur.
+
+### .NET discovery
+
+#### Q0432 ? `dotnet_paths`: Bounded indexed discovery paths
+
+```sql
+SELECT path FROM files
+             WHERE (?1 IS NULL OR path = ?1 OR substr(path, 1, length(?1) + 1) = ?1 || '/')
+               AND (lower(substr(path, -length(?2) - 1)) = '.' || ?2
+                 OR (?3 AND lower(substr(path, -length(?4) - 1)) = '.' || ?4)
+                 OR (?3 AND lower(substr(path, -length(?5) - 1)) = '.' || ?5))
+             ORDER BY lower(substr(path, -length(?2) - 1)) = '.' || ?2, path
+             LIMIT ?6
+```
+
+The [candidate-file query](../src/db/queries/files.rs#L140) selects paths from
+`files`. The nullable project-relative prefix is bound as ?1 and is matched
+exactly or at a directory boundary. ?2 is the C# extension, ?3 enables XML,
+and ?4 and ?5 are the RESX and CONFIG extensions. XML candidates sort before
+C# reference sources, and each group sorts by path. ?6 is the file limit plus
+one row to detect truncation. The query runs once per request and never reads
+file contents.

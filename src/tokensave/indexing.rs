@@ -8,6 +8,32 @@ const RAILS_ROUTE_REFERENCES_METADATA: &str = "rails_route_references_v3";
 
 const RUBY_SINGLETON_KIND_METADATA: &str = "ruby_singleton_method_kind_v1";
 
+fn append_missing_site_refs(refs: &mut Vec<UnresolvedRef>, members: Vec<UnresolvedRef>) {
+    fn key(reference: &UnresolvedRef) -> (&str, u32, &str, EdgeKind) {
+        (
+            &reference.from_node_id,
+            reference.line,
+            &reference.reference_name,
+            reference.reference_kind,
+        )
+    }
+
+    // Borrow the keys from both inputs while selecting the new rows. Each
+    // membership check is independent of the number of refs already selected.
+    let mut seen: HashSet<_> = refs.iter().map(key).collect();
+    let missing: Vec<_> = members
+        .iter()
+        .map(|member| seen.insert(key(member)))
+        .collect();
+    drop(seen);
+    refs.extend(
+        members
+            .into_iter()
+            .zip(missing)
+            .filter_map(|(member, missing)| missing.then_some(member)),
+    );
+}
+
 /// Ruby source whose every change rebuilds the reopening table. ERB and
 /// Slim templates are Ruby too, but they almost never declare a class or
 /// module, so they go through `template_changes_reopenings` instead of
@@ -464,7 +490,7 @@ impl ScanDirPrune {
         // A linked worktree below the root is a second working tree of the
         // same repository (#865). No include glob re-admits it. The root is
         // exempt: a worktree with an index of its own is a project.
-        if depth > 0 && crate::config::is_linked_worktree_root(path) {
+        if depth > 0 && crate::config::is_nested_checkout_root(path) {
             return false;
         }
         let rel_str = path
@@ -1146,17 +1172,8 @@ impl TokenSave {
             // A full pass re-attempts every reference anyway, so the site
             // pairing is only needed (and only pays for) an incremental pass.
             if touched.is_some() {
-                for member in self.db.get_unresolved_refs_at_sites(&sites).await? {
-                    let unseen = !refs.iter().any(|r| {
-                        r.from_node_id == member.from_node_id
-                            && r.line == member.line
-                            && r.reference_name == member.reference_name
-                            && r.reference_kind == member.reference_kind
-                    });
-                    if unseen {
-                        refs.push(member);
-                    }
-                }
+                let members = self.db.get_unresolved_refs_at_sites(&sites).await?;
+                append_missing_site_refs(&mut refs, members);
             }
             attempted += refs.len();
             // Only the references actually re-resolved may have their ambiguity
@@ -1353,9 +1370,9 @@ impl TokenSave {
         Ok(RefreshOutcome::Refreshed)
     }
 
-    /// Whether the project-relative `path` lies below a linked worktree that
+    /// Whether the project-relative `path` lies below a nested Git checkout that
     /// is inside the project. The scan does not enter such a directory (#865).
-    pub(super) fn is_below_nested_worktree(&self, path: &str) -> bool {
+    pub(super) fn is_below_nested_checkout(&self, path: &str) -> bool {
         if Path::new(path).is_absolute() {
             return false;
         }
@@ -1367,7 +1384,7 @@ impl TokenSave {
                 break;
             }
             dir.push(part);
-            if crate::config::is_linked_worktree_root(&dir) {
+            if crate::config::is_nested_checkout_root(&dir) {
                 return true;
             }
         }
@@ -1404,9 +1421,9 @@ impl TokenSave {
         let mut existing: Vec<String> = Vec::with_capacity(file_paths.len());
         for path in file_paths {
             let absolute = project_root.join(&path);
-            // A file below a nested worktree is outside the scan (#865). Its
+            // A file below a nested Git checkout is outside the scan (#865). Its
             // row is from an earlier index, so it takes the removal branch.
-            if absolute.exists() && !self.is_below_nested_worktree(&path) {
+            if absolute.exists() && !self.is_below_nested_checkout(&path) {
                 // A previously detected source can become unsupported. Targeted
                 // MCP refreshes must remove its old symbols as full sync does.
                 if self.config.language_detection.enabled
@@ -2125,8 +2142,9 @@ impl TokenSave {
 
         // Resolve references (call edges, uses, etc.) across all files.
         // This must run after all files are indexed so cross-file references
-        // can find their targets.
-        if !to_index.is_empty() {
+        // can find their targets. A deletion alone can also remove an
+        // ambiguity and make a reference in an unchanged file resolvable.
+        if !to_index.is_empty() || touched.name_count() > 0 {
             on_progress(0, 0, "resolving references");
             let phase_start = Instant::now();
             let resolve_span = crate::profile::span(SyncPhase::Resolve);
@@ -2482,7 +2500,7 @@ impl TokenSave {
                     continue;
                 }
                 // The worktree rule of the main walk applies here too (#865).
-                if self.is_below_nested_worktree(&rel_str) {
+                if self.is_below_nested_checkout(&rel_str) {
                     continue;
                 }
                 if let Some(rel_str) = self.accept_file(entry.path(), supported_exts, &mut skipped)
@@ -2516,7 +2534,7 @@ impl TokenSave {
                     return true;
                 }
                 // The same rule as `ScanDirPrune::keeps` (#865).
-                if e.file_type().is_dir() && crate::config::is_linked_worktree_root(e.path()) {
+                if e.file_type().is_dir() && crate::config::is_nested_checkout_root(e.path()) {
                     return false;
                 }
                 // Checked before every other rule so no `include` glob or
@@ -4251,6 +4269,52 @@ pub(crate) fn can_use_literal_rewrite_fallback(pattern: &str) -> bool {
         && !pattern.contains('$')
         && !pattern.contains('\n')
         && !pattern.contains('\r')
+}
+
+#[cfg(test)]
+mod site_reference_tests {
+    use super::append_missing_site_refs;
+    use crate::types::{EdgeKind, UnresolvedRef};
+
+    #[test]
+    fn keeps_distinct_site_members_and_preserves_the_first_reference() {
+        let reference = UnresolvedRef {
+            from_node_id: "caller".to_string(),
+            reference_name: "target".to_string(),
+            reference_kind: EdgeKind::Calls,
+            line: 1,
+            column: 1,
+            file_path: "source.rs".to_string(),
+        };
+        let duplicate = UnresolvedRef {
+            column: 2,
+            ..reference.clone()
+        };
+        let other_kind = UnresolvedRef {
+            reference_kind: EdgeKind::Returns,
+            ..reference.clone()
+        };
+        let same_line_sibling = UnresolvedRef {
+            reference_name: "sibling".to_string(),
+            ..reference.clone()
+        };
+        let mut refs = vec![reference];
+
+        append_missing_site_refs(
+            &mut refs,
+            vec![
+                duplicate,
+                other_kind,
+                same_line_sibling.clone(),
+                same_line_sibling,
+            ],
+        );
+
+        assert_eq!(refs.len(), 3);
+        assert_eq!(refs[0].column, 1);
+        assert_eq!(refs[1].reference_kind, EdgeKind::Returns);
+        assert_eq!(refs[2].reference_name, "sibling");
+    }
 }
 
 #[cfg(test)]

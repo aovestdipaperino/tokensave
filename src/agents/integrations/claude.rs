@@ -13,6 +13,10 @@ use crate::errors::Result;
 
 use super::*;
 
+mod claude_settings {
+    pub(super) const DISABLE_ALL_HOOKS: &str = "disableAllHooks";
+}
+
 /// Claude Code agent.
 pub struct ClaudeIntegration;
 
@@ -99,6 +103,11 @@ impl AgentIntegration for ClaudeIntegration {
         doctor_check_settings_json(dc, &ctx.home);
         doctor_check_claude_md(dc, &ctx.home);
         doctor_check_local_config(dc, &ctx.project_path);
+    }
+
+    fn healthcheck_project(&self, dc: &mut DoctorCounters, ctx: &HealthcheckContext) -> bool {
+        let mcp_path = ctx.project_path.join(".mcp.json");
+        doctor_check_local_mcp_json(dc, &mcp_path)
     }
 
     fn is_detected(&self, home: &Path) -> bool {
@@ -921,9 +930,17 @@ fn doctor_check_settings_json(dc: &mut DoctorCounters, home: &Path) {
     if claude_hooks_disabled(home) {
         // #693: the opt-out is honored, not repaired.
         dc.pass("Claude Code hooks disabled in config (claude_hooks = false)");
+    } else if settings[claude_settings::DISABLE_ALL_HOOKS].as_bool() == Some(true) {
+        dc.warn(&format!(
+            "Claude Code user settings set {} = true in {}. Hook checks and repairs skipped.",
+            claude_settings::DISABLE_ALL_HOOKS,
+            settings_path.display()
+        ));
     } else {
         doctor_check_hook(dc, &settings);
-        doctor_fix_hooks(dc, &settings_path, &settings);
+        if !dc.read_only {
+            doctor_fix_hooks(dc, &settings_path, &settings);
+        }
     }
     if permissions_management_enabled(home) {
         doctor_check_permissions(dc, &settings);

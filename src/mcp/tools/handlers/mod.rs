@@ -38,14 +38,44 @@ use super::{response_limit, ToolResult};
 /// extension histogram (#561).
 pub struct SessionState {
     pub unscanned_shown: std::sync::Mutex<std::collections::HashSet<String>>,
+    /// The tool areas that the user turned off with `disabled_tool_areas`.
+    /// The server lists no tool of these areas, and a tool result must not
+    /// send the agent to one.
+    disabled_tool_areas: std::sync::Mutex<std::collections::BTreeSet<String>>,
 }
 
 impl SessionState {
     pub fn new() -> Self {
         Self {
             unscanned_shown: std::sync::Mutex::new(std::collections::HashSet::new()),
+            disabled_tool_areas: std::sync::Mutex::new(std::collections::BTreeSet::new()),
         }
     }
+
+    /// Sets the tool areas that the user turned off.
+    pub fn set_disabled_tool_areas(&self, areas: std::collections::BTreeSet<String>) {
+        if let Ok(mut disabled) = self.disabled_tool_areas.lock() {
+            *disabled = areas;
+        }
+    }
+
+    /// The tool areas that the user turned off.
+    pub fn disabled_tool_areas(&self) -> std::collections::BTreeSet<String> {
+        self.disabled_tool_areas
+            .lock()
+            .map(|areas| areas.clone())
+            .unwrap_or_default()
+    }
+}
+
+/// [`reachable_tool_name`](crate::mcp::tools::reachable_tool_name) for this
+/// session: `None` when the user turned off the area of the tool. A call
+/// without a session, such as `tokensave tool`, has no area turned off.
+pub(crate) fn reachable_tool(session: Option<&SessionState>, name: &str) -> Option<String> {
+    let disabled = session
+        .map(SessionState::disabled_tool_areas)
+        .unwrap_or_default();
+    crate::mcp::tools::reachable_tool_name(name, &disabled)
 }
 
 impl Default for SessionState {
@@ -705,13 +735,41 @@ pub async fn handle_tool_call_with_session(
     );
     match tool_name {
         "tokensave_search" => graph::handle_search(cg, args, scope_prefix, session).await,
+        "tokensave_search_batch" => {
+            graph::handle_search_batch(cg, args, scope_prefix, session).await
+        }
         "tokensave_context" => graph::handle_context(cg, args, scope_prefix).await,
-        "tokensave_callers" => graph::handle_callers(cg, args, scope_prefix).await,
-        "tokensave_callees" => graph::handle_callees(cg, args, scope_prefix).await,
+        "tokensave_callers" => graph::handle_callers(cg, args, scope_prefix, session).await,
+        "tokensave_callees" => graph::handle_callees(cg, args, scope_prefix, session).await,
         "tokensave_impact" => graph::handle_impact(cg, args, scope_prefix).await,
         "tokensave_node" => graph::handle_node(cg, args).await,
         "tokensave_status" => {
             info::handle_status(cg, server_stats, scope_prefix, selected_graph).await
+        }
+        crate::dotnet::constants::TOOL => {
+            crate::dotnet::validate_language(args["language"].as_str())?;
+            let kind = serde_json::from_value(args["kind"].clone()).map_err(|error| {
+                crate::errors::TokenSaveError::Config {
+                    message: format!("invalid .NET query kind: {error}"),
+                }
+            })?;
+            let offset = args["offset"].as_u64().unwrap_or(0);
+            let limit = args["limit"]
+                .as_u64()
+                .unwrap_or(crate::dotnet::DEFAULT_LIMIT as u64);
+            let result = crate::dotnet::query(
+                cg,
+                kind,
+                effective_path(&args, scope_prefix),
+                args["category"].as_str().or_else(|| args["name"].as_str()),
+                usize::try_from(offset).unwrap_or(usize::MAX),
+                usize::try_from(limit).unwrap_or(usize::MAX),
+            )
+            .await?;
+            Ok(ToolResult {
+                value: serde_json::json!({"content": [{"type": "text", "text": result.to_string()}]}),
+                touched_files: vec![],
+            })
         }
         "tokensave_files" => info::handle_files(cg, args, scope_prefix).await,
         "tokensave_affected" => git::handle_affected(cg, args).await,
@@ -786,7 +844,7 @@ pub async fn handle_tool_call_with_session(
         "tokensave_doc" => info::handle_doc(cg, args, scope_prefix).await,
         "tokensave_todos" => info::handle_todos(cg, args, scope_prefix).await,
         "tokensave_read" => info::handle_read(cg, args).await,
-        "tokensave_entities" => info::handle_outline(cg, args).await,
+        "tokensave_entities" => info::handle_outline(cg, args, session).await,
         "tokensave_config" => info::handle_config(cg, &args),
         "tokensave_signature_search" => info::handle_signature_search(cg, args, scope_prefix).await,
         "tokensave_implementations" => graph::handle_implementations(cg, args, scope_prefix).await,
@@ -948,9 +1006,9 @@ mod tests {
         // tool that will instantly fail. The count and the per-tool checks
         // below adapt to the host's capability set.
         let expected_total = if super::super::definitions::ast_grep_available() {
-            91
+            93
         } else {
-            90
+            92
         };
         assert_eq!(tools.len(), expected_total);
 
@@ -958,6 +1016,8 @@ mod tests {
         assert!(tool_names.contains(&"tokensave_doc"));
         assert!(tool_names.contains(&"tokensave_create_file"));
         assert!(tool_names.contains(&"tokensave_search"));
+        assert!(tool_names.contains(&"tokensave_search_batch"));
+        assert!(tool_names.contains(&crate::dotnet::constants::TOOL));
         assert!(tool_names.contains(&"tokensave_context"));
         assert!(tool_names.contains(&"tokensave_callers"));
         assert!(tool_names.contains(&"tokensave_callees"));

@@ -124,9 +124,21 @@ impl<'a> GraphTraverser<'a> {
     /// node kind filter, direction, and result limit. Returns a `Subgraph`
     /// containing the discovered nodes and the edges used to reach them.
     pub async fn traverse_bfs(&self, start_id: &str, opts: &TraversalOptions) -> Result<Subgraph> {
+        self.traverse_bfs_filtered(start_id, opts, |_| true).await
+    }
+
+    /// Traverse beyond the seed only through nodes accepted by the membership
+    /// predicate. The seed itself is deliberately unfiltered: a build-context
+    /// seed may live in a referenced project while its neighbors are in scope.
+    pub(crate) async fn traverse_bfs_filtered(
+        &self,
+        start_id: &str,
+        opts: &TraversalOptions,
+        contains: impl Fn(&Node) -> bool + Send + Sync,
+    ) -> Result<Subgraph> {
         profile::measure(
             McpPhase::GraphTraversal,
-            self.traverse_bfs_unprofiled(start_id, opts),
+            self.traverse_bfs_unprofiled(start_id, opts, contains),
         )
         .await
     }
@@ -136,6 +148,7 @@ impl<'a> GraphTraverser<'a> {
         &self,
         start_id: &str,
         opts: &TraversalOptions,
+        contains: impl Fn(&Node) -> bool,
     ) -> Result<Subgraph> {
         debug_assert!(
             !start_id.is_empty(),
@@ -215,7 +228,9 @@ impl<'a> GraphTraverser<'a> {
                     continue;
                 }
 
-                let Some(neighbor_node) = neighbor_map.get(&neighbor_id) else {
+                let Some(neighbor_node) =
+                    neighbor_map.get(&neighbor_id).filter(|node| contains(node))
+                else {
                     continue;
                 };
 
@@ -231,7 +246,7 @@ impl<'a> GraphTraverser<'a> {
                         // that inspect `result_edges` see the same shape.
                         let children = self.db.get_children_of(&neighbor_id).await?;
                         for child in children {
-                            if !visited.contains(&child.id) {
+                            if contains(&child) && !visited.contains(&child.id) {
                                 visited.insert(child.id.clone());
                                 result_edges.push(Edge {
                                     source: neighbor_id.clone(),

@@ -103,6 +103,19 @@ impl TokenSave {
         Ok(ranked)
     }
 
+    pub(crate) fn file_matches_language(&self, path: &str, language: Option<&str>) -> bool {
+        language.is_none_or(|expected| {
+            let manifest = self.manifest();
+            let extractor = manifest
+                .as_ref()
+                .and_then(|manifest| manifest.language_for(path))
+                .and_then(|language| self.registry.extractor_for_language(language))
+                .or_else(|| self.registry.extractor_for_file(path));
+            extractor
+                .is_some_and(|extractor| extractor.language_name().eq_ignore_ascii_case(expected))
+        })
+    }
+
     /// Returns aggregate statistics about the code graph.
     pub async fn get_stats(&self) -> Result<GraphStats> {
         let manifest = self.manifest();
@@ -455,7 +468,22 @@ impl TokenSave {
         path_prefix: Option<&str>,
         limit: usize,
     ) -> Result<Vec<(Node, u64, u64, u64)>> {
-        self.db.get_god_classes(path_prefix, limit).await
+        self.get_god_classes_filtered(path_prefix, limit, None, false)
+            .await
+    }
+
+    /// Returns classes/structs ranked by member count with optional container
+    /// `kinds` filtering and data-struct exclusion.
+    pub async fn get_god_classes_filtered(
+        &self,
+        path_prefix: Option<&str>,
+        limit: usize,
+        kinds: Option<&[&str]>,
+        exclude_data_structs: bool,
+    ) -> Result<Vec<(Node, u64, u64, u64)>> {
+        self.db
+            .get_god_classes_filtered(path_prefix, limit, kinds, exclude_data_structs)
+            .await
     }
 
     /// Detects circular dependencies at the file level.

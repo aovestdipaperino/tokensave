@@ -227,6 +227,7 @@ pub const CONTEXT_DESCRIPTION: &str = "Build an AI-ready context for a task desc
 pub fn get_tool_definitions() -> Vec<ToolDefinition> {
     let mut definitions = vec![
         graph_scoped(def_search()),
+        graph_scoped(def_search_batch()),
         graph_scoped(def_context()),
         graph_scoped(def_callers()),
         graph_scoped(def_callees()),
@@ -234,6 +235,7 @@ pub fn get_tool_definitions() -> Vec<ToolDefinition> {
         graph_scoped(def_node()),
         graph_scoped(def_status()),
         graph_scoped(def_files()),
+        graph_scoped(def_dotnet()),
         def_affected(),
         graph_scoped(def_dead_code()),
         graph_scoped(def_ambiguous_calls()),
@@ -378,6 +380,7 @@ pub fn tool_capability(name: &str) -> Option<ToolCapability> {
         | "tokensave_entities"
         | "tokensave_field_sites"
         | "tokensave_file_dependents"
+        | crate::dotnet::constants::TOOL
         | "tokensave_files"
         | "tokensave_find_exact_symbol"
         | "tokensave_gini"
@@ -405,6 +408,7 @@ pub fn tool_capability(name: &str) -> Option<ToolCapability> {
         | "tokensave_rename_preview"
         | "tokensave_runtime"
         | "tokensave_search"
+        | "tokensave_search_batch"
         | "tokensave_session_recall"
         | "tokensave_signature"
         | "tokensave_signature_search"
@@ -466,6 +470,25 @@ pub const CORE_TOOLS: &[&str] = &[
 
 /// The tool that lists more tools when the core toolset is active (#576).
 pub const MORE_TOOL: &str = "tokensave_more";
+
+/// The user setting that names the tool areas the server never lists. The
+/// serde field `UserConfig::disabled_tool_areas` has the same name.
+pub const DISABLED_TOOL_AREAS_SETTING: &str = "disabled_tool_areas";
+
+/// What a call gets when the user turned off `area`: plain words for the
+/// agent, with the setting name for the user. `tool` is the tool that was
+/// called, or `None` when [`MORE_TOOL`] was asked to list the area.
+pub fn disabled_area_message(area: &str, tool: Option<&str>) -> String {
+    let subject = tool.map_or_else(
+        || format!("The \"{area}\" tool area is disabled, so its tools are not listed."),
+        |tool| format!("{tool} is disabled, so this call did nothing."),
+    );
+    format!(
+        "{subject} The user turned off the \"{area}\" tool area of tokensave \
+         (`{DISABLED_TOOL_AREAS_SETTING}` in the tokensave user configuration). Its tools do \
+         not run in this session. Do not call them again; use a different tool for this task."
+    )
+}
 
 /// The areas that [`MORE_TOOL`] can list: name, summary, tools.
 ///
@@ -572,14 +595,134 @@ pub fn tool_area(name: &str) -> &'static str {
 /// A tool name for a hint in a tool result, with how to list it when the core
 /// toolset hides it (#576): `tokensave_doc (via tokensave_more area
 /// "navigate" if not listed)`. A core tool is returned as is.
-pub fn reachable_tool_name(name: &str) -> String {
+///
+/// Returns `None` when the area of the tool is in `disabled_areas`. The agent
+/// cannot list that tool, so the caller must write its text without the hint.
+pub fn reachable_tool_name(
+    name: &str,
+    disabled_areas: &std::collections::BTreeSet<String>,
+) -> Option<String> {
     if CORE_TOOLS.contains(&name) {
-        return name.to_string();
+        return Some(name.to_string());
     }
-    format!(
+    if is_disabled_tool(name, disabled_areas) {
+        return None;
+    }
+    Some(format!(
         "{name} (via {MORE_TOOL} area \"{}\" if not listed)",
         tool_area(name)
-    )
+    ))
+}
+
+/// Text that names a tool of another area, and the text that replaces it when
+/// the user turned that area off.
+///
+/// A tool description, the server instructions and the schema resource are
+/// fixed text. Each place in them that sends the agent to a tool of another
+/// area has an entry here, so that the agent is never sent to a tool that it
+/// cannot list. A test fails when `with` is no longer in the text it guards,
+/// and when a listed text names a tool of a turned-off area.
+pub struct CrossAreaReference {
+    /// The area of the tool that `with` names.
+    pub area: &'static str,
+    /// The text as written.
+    pub with: &'static str,
+    /// The text to use when `area` is turned off.
+    pub without: &'static str,
+}
+
+/// Every [`CrossAreaReference`] of the server.
+pub const CROSS_AREA_REFERENCES: &[CrossAreaReference] = &[
+    // The `tokensave_imports` description.
+    CrossAreaReference {
+        area: "analysis",
+        with: "Unlike tokensave_circular (which works on files via symbol edges), this groups",
+        without: "This groups",
+    },
+    // The `tokensave_run_affected_tests` description.
+    CrossAreaReference {
+        area: "analysis",
+        with: "Closes the loop opened by `tokensave_test_map` / `tokensave_test_risk` — emits",
+        without: "Emits",
+    },
+    // The `tokensave://schema` resource.
+    CrossAreaReference {
+        area: "memory",
+        with: "Hand-recorded notes from `tokensave_record_decision` / \
+               `tokensave_record_code_area`. ",
+        without: "",
+    },
+    CrossAreaReference {
+        area: "git",
+        with: " — `tokensave_affected` does this with extra git plumbing",
+        without: "",
+    },
+    CrossAreaReference {
+        area: "navigate",
+        with: " (or `tokensave_by_qualified_name`)",
+        without: "",
+    },
+    // The `initialize` instructions.
+    CrossAreaReference {
+        area: "memory",
+        with: "Edit and session-memory tools can mutate",
+        without: "Edit tools can mutate",
+    },
+];
+
+/// Returns `text` without its references to the tools of `disabled_areas`
+/// (see [`CROSS_AREA_REFERENCES`]).
+pub fn without_disabled_references(
+    text: &str,
+    disabled_areas: &std::collections::BTreeSet<String>,
+) -> String {
+    let mut text = text.to_string();
+    for reference in CROSS_AREA_REFERENCES {
+        if disabled_areas.contains(reference.area) {
+            text = text.replace(reference.with, reference.without);
+        }
+    }
+    text
+}
+
+/// The name and summary of each area in [`TOOL_AREAS`] that is not in
+/// `disabled_areas`.
+fn enabled_tool_areas(
+    disabled_areas: &std::collections::BTreeSet<String>,
+) -> impl Iterator<Item = (&'static str, &'static str)> + '_ {
+    TOOL_AREAS
+        .iter()
+        .filter(|(area, _, _)| !disabled_areas.contains(*area))
+        .map(|(area, summary, _)| (*area, *summary))
+}
+
+/// True when the user turned off the area of the tool `name`. A core tool has
+/// no area, so it is never turned off.
+pub fn is_disabled_tool(name: &str, disabled_areas: &std::collections::BTreeSet<String>) -> bool {
+    !CORE_TOOLS.contains(&name) && disabled_areas.contains(tool_area(name))
+}
+
+/// Splits the values of the `disabled_tool_areas` setting into the areas of
+/// [`TOOL_AREAS`] that they name and the values that name no area. Case and
+/// spaces around a value do not matter.
+pub fn partition_tool_areas(
+    configured: &[String],
+) -> (std::collections::BTreeSet<String>, Vec<String>) {
+    let (known, unknown): (Vec<String>, Vec<String>) = configured
+        .iter()
+        .map(|area| area.trim().to_ascii_lowercase())
+        .partition(|area| TOOL_AREAS.iter().any(|(name, _, _)| name == area));
+    (known.into_iter().collect(), unknown)
+}
+
+/// The names of the tools in `area`, as `tools/list` can list them.
+pub fn tools_in_area(area: &str) -> Vec<String> {
+    get_tool_definitions()
+        .into_iter()
+        .filter(|d| !is_hidden_tool(d))
+        .map(|d| d.name)
+        .filter(|name| !CORE_TOOLS.contains(&name.as_str()) && tool_area(name) == area)
+        .collect()
 }
 
 /// True when `area` is `"all"` or the name of an entry in [`TOOL_AREAS`].
@@ -594,27 +737,36 @@ pub fn is_tool_area(area: &str) -> bool {
 /// instructions before any schema, so this map is how a session learns that a
 /// tool it was told to use, such as `tokensave_node`, is one call away. It is
 /// sent once per session, not once per turn.
-pub fn core_toolset_instructions() -> String {
+///
+/// The map leaves out each area in `disabled_areas`. When every area is
+/// turned off there is nothing more to list, and the sentence names only the
+/// core tools.
+pub fn core_toolset_instructions(disabled_areas: &std::collections::BTreeSet<String>) -> String {
     use std::fmt::Write;
     let mut text = format!(
-        " Only the core tools are listed: {}. To list more, call {MORE_TOOL} with an area:",
+        " Only the core tools are listed: {}.",
         CORE_TOOLS.join(", ")
     );
-    for (area, summary, _) in TOOL_AREAS {
+    let mut areas = enabled_tool_areas(disabled_areas).peekable();
+    if areas.peek().is_none() {
+        return text;
+    }
+    let _ = write!(text, " To list more, call {MORE_TOOL} with an area:");
+    for (area, summary) in areas {
         let _ = write!(text, " {area} ({summary}),");
     }
     text.push_str(" or all.");
     text
 }
 
-fn def_more() -> ToolDefinition {
+fn def_more(disabled_areas: &std::collections::BTreeSet<String>) -> ToolDefinition {
     use std::fmt::Write;
     let mut description = "List more tokensave tools. Only the core tools are listed at the \
                            start, to keep the tool schemas small. Call this with an area, and \
                            the tools of that area are listed from then on. Areas:"
         .to_string();
     let mut areas: Vec<&str> = Vec::new();
-    for (area, summary, _) in TOOL_AREAS {
+    for (area, summary) in enabled_tool_areas(disabled_areas) {
         let _ = write!(description, "\n• {area} — {summary}");
         areas.push(area);
     }
@@ -641,7 +793,7 @@ fn def_more() -> ToolDefinition {
 /// permission list without it prompts on the first call that lists more tools.
 pub fn get_installable_tool_definitions() -> Vec<ToolDefinition> {
     let mut definitions = get_tool_definitions();
-    definitions.push(def_more());
+    definitions.push(def_more(&std::collections::BTreeSet::new()));
     definitions
 }
 
@@ -654,24 +806,33 @@ pub fn get_installable_tool_definitions() -> Vec<ToolDefinition> {
 /// With [`Toolset::Core`](crate::config::Toolset::Core) the list is the core
 /// tools, the tools of each area in `revealed_areas`, and [`MORE_TOOL`] while
 /// an area is still hidden.
+///
+/// No toolset lists a tool of an area in `disabled_areas`, and [`MORE_TOOL`]
+/// does not offer that area. The server also refuses a call to such a tool
+/// (see [`disabled_area_message`]).
 pub fn get_listed_tool_definitions(
     toolset: crate::config::Toolset,
     revealed_areas: &std::collections::BTreeSet<String>,
+    disabled_areas: &std::collections::BTreeSet<String>,
 ) -> Vec<ToolDefinition> {
     let mut definitions = get_tool_definitions();
-    definitions.retain(|d| !is_hidden_tool(d));
+    definitions.retain(|d| !is_hidden_tool(d) && !is_disabled_tool(&d.name, disabled_areas));
+    if !disabled_areas.is_empty() {
+        for definition in &mut definitions {
+            definition.description =
+                without_disabled_references(&definition.description, disabled_areas);
+        }
+    }
     if toolset == crate::config::Toolset::Full {
         return definitions;
     }
     let all = revealed_areas.contains("all")
-        || TOOL_AREAS
-            .iter()
-            .all(|(area, _, _)| revealed_areas.contains(*area));
+        || enabled_tool_areas(disabled_areas).all(|(area, _)| revealed_areas.contains(area));
     if !all {
         definitions.retain(|d| {
             CORE_TOOLS.contains(&d.name.as_str()) || revealed_areas.contains(tool_area(&d.name))
         });
-        definitions.push(def_more());
+        definitions.push(def_more(disabled_areas));
     }
     definitions
 }
@@ -775,6 +936,34 @@ fn def_search() -> ToolDefinition {
     )
 }
 
+fn def_search_batch() -> ToolDefinition {
+    use super::search_batch_limits as limits;
+
+    def(
+        "tokensave_search_batch",
+        "Batch Search",
+        "Run several symbol or literal searches with shared filters and return ordered JSON results.",
+        json!({
+            "type": "object",
+            "properties": {
+                "queries": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": limits::QUERIES,
+                    "items": { "type": "string", "minLength": 1 }
+                },
+                "literal": { "type": "boolean" },
+                "limit": { "type": "integer", "minimum": 1, "maximum": limits::MATCHES },
+                "language": { "type": "string", "description": "Case-insensitive indexed language name, such as Rust." },
+                "path_include": { "type": "array", "items": { "type": "string" } },
+                "path_exclude": { "type": "array", "items": { "type": "string" } },
+                "ids": { "type": "boolean" }
+            },
+            "required": ["queries"]
+        }),
+    )
+}
+
 fn def_context() -> ToolDefinition {
     def_always_load(
         "tokensave_context",
@@ -785,7 +974,13 @@ fn def_context() -> ToolDefinition {
             "properties": {
                 "task": {
                     "type": "string",
-                    "description": "Natural language description of the task or question"
+                    "minLength": 1,
+                    "description": "Task or question in plain English"
+                },
+                "query": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Alias for task; must agree if both are supplied"
                 },
                 "max_nodes": {
                     "type": "number",
@@ -801,7 +996,7 @@ fn def_context() -> ToolDefinition {
                 },
                 "max_code_lines": {
                     "type": "number",
-                    "description": "Maximum lines per code snippet (default: unlimited, max 1000). Use it to see the signature plus the first lines of several symbols instead of one whole large body. A separate size limit of ~1500 bytes per snippet always applies, so a high line cap has little effect — asking for 100 lines does not guarantee 100 lines. Truncated snippets name the tokensave_body call that returns the rest."
+                    "description": "Lines per snippet (max 1000); snippets are also capped at about 1500 bytes"
                 },
                 "mode": {
                     "type": "string",
@@ -837,7 +1032,7 @@ fn def_context() -> ToolDefinition {
                     "description": "Exclude results whose file path contains any of these substrings (e.g. \"node_modules\", \"dist\", \"venv\"). Takes precedence over path_include."
                 }
             },
-            "required": ["task"]
+            "anyOf": [{"required": ["task"]}, {"required": ["query"]}]
         }),
     )
 }
@@ -1111,6 +1306,27 @@ fn def_node() -> ToolDefinition {
                 }
             },
             "required": ["node_id"]
+        }),
+    )
+}
+
+fn def_dotnet() -> ToolDefinition {
+    def(
+        crate::dotnet::constants::TOOL,
+        ".NET Discovery",
+        "Find C# syntax or discover .NET resource and configuration keys in indexed files. Returns locations with limited coverage. Use next_offset for the next page.",
+        json!({
+            "type": "object",
+            "properties": {
+                "kind": {"type": "string", "enum": ["assignment", "call", "attribute", "comparison", "strings", "sql", "msbuild", "msbuild-strings", "resources", "missing-translations", "unused-resources"]},
+                "path": {"type": "string", "description": "Indexed project-relative file or directory prefix"},
+                "name": {"type": "string", "description": "Exact syntax target, resource key, or SQL operation"},
+                "category": {"type": "string", "description": "Exact category for strings; overrides name"},
+                "language": {"type": "string", "description": "Source language filter (csharp)"},
+                "offset": {"type": "integer", "minimum": 0},
+                "limit": {"type": "integer", "minimum": 1, "maximum": crate::dotnet::constants::MAX_LIMIT}
+            },
+            "required": ["kind"]
         }),
     )
 }
@@ -1711,6 +1927,18 @@ fn def_god_class() -> ToolDefinition {
                 "limit": {
                     "type": "number",
                     "description": "Maximum number of results to return (default: 10)"
+                },
+                "kinds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": ["class", "struct", "inner_class", "object"]
+                    },
+                    "description": "Container kinds to include (default: class, struct, inner_class, object)"
+                },
+                "exclude_data_structs": {
+                    "type": "boolean",
+                    "description": "Exclude struct containers with zero methods (pure data DTOs/models). Default false."
                 }
             }
         }),
@@ -3117,7 +3345,8 @@ fn def_read() -> ToolDefinition {
          (1-based inclusive line-range slice via the 'lines' arg, e.g. '120-180'), \
          'map' (flat list of every top-level symbol from the graph — no source \
          bytes touched), 'signatures' (functions and types with their cached \
-         signature). 'full' and 'lines' number every line like the Read tool: \
+         signature). For `mode='lines'`, provide `lines` (e.g. `120-180`) or \
+         `start` (optionally with `end`). 'full' and 'lines' number every line like the Read tool: \
          right-aligned real file line number, a tab, then the line (a 'lines' \
          slice from 120 starts at 120). The body is always returned, with a \
          'digest' of it. To skip re-sending content you still hold, pass that \
@@ -3134,11 +3363,25 @@ fn def_read() -> ToolDefinition {
                 "mode": {
                     "type": "string",
                     "enum": ["full", "lines", "map", "signatures"],
-                    "description": "Read mode. Default: 'full'."
+                    "description": "Read mode. Default: 'full'. When set to 'lines', provide 'lines' or 'start' (optionally 'end')."
                 },
                 "lines": {
                     "type": "string",
-                    "description": "Required when mode='lines'. Format 'A-B' or single 'A' (1-based, inclusive). E.g. '120-180' or '42'. Or pass `start` and `end` (1-based line numbers; `end` defaults to the end of the file)."
+                    "description": "Use with mode='lines'. Format 'A-B' or single 'A' (1-based, inclusive), e.g. '120-180' or '42'. Alternatively provide 'start' and optional 'end'."
+                },
+                "start": {
+                    "anyOf": [
+                        {"type": "integer", "minimum": 1},
+                        {"type": "string"}
+                    ],
+                    "description": "Required with mode='lines' unless 'lines' is supplied. 1-based start line; numeric strings are accepted."
+                },
+                "end": {
+                    "anyOf": [
+                        {"type": "integer", "minimum": 1},
+                        {"type": "string"}
+                    ],
+                    "description": "Optional with mode='lines' and 'start'. 1-based inclusive end line; defaults to the end of the file. Numeric strings are accepted."
                 },
                 "if_digest": {
                     "type": "string",
@@ -3153,7 +3396,19 @@ fn def_read() -> ToolDefinition {
                     "enum": ["text", "json"],
                     "description": "Output format. 'text' returns raw source with a short header (no JSON escaping); 'json' returns the structured object. Default 'text'."
                 }
-            }
+            },
+            "allOf": [{
+                "if": {
+                    "properties": {"mode": {"const": "lines"}},
+                    "required": ["mode"]
+                },
+                "then": {
+                    "anyOf": [
+                        {"required": ["lines"]},
+                        {"required": ["start"]}
+                    ]
+                }
+            }]
         }),
     )
 }
@@ -3395,6 +3650,7 @@ mod tests {
     fn canonical_graph_scoped_tools() -> BTreeSet<&'static str> {
         [
             "tokensave_search",
+            "tokensave_search_batch",
             "tokensave_context",
             "tokensave_callers",
             "tokensave_callees",
@@ -3402,6 +3658,7 @@ mod tests {
             "tokensave_node",
             "tokensave_status",
             "tokensave_files",
+            crate::dotnet::constants::TOOL,
             "tokensave_dead_code",
             "tokensave_ambiguous_calls",
             "tokensave_module_api",
@@ -3524,15 +3781,25 @@ mod tests {
     /// needs no such note.
     #[test]
     fn a_hint_names_the_area_that_lists_a_hidden_tool() {
+        use std::collections::BTreeSet;
+        let none = BTreeSet::new();
         assert_eq!(
-            reachable_tool_name("tokensave_doc"),
-            "tokensave_doc (via tokensave_more area \"navigate\" if not listed)"
+            reachable_tool_name("tokensave_doc", &none).as_deref(),
+            Some("tokensave_doc (via tokensave_more area \"navigate\" if not listed)")
         );
         assert_eq!(
-            reachable_tool_name("tokensave_blame"),
-            "tokensave_blame (via tokensave_more area \"git\" if not listed)"
+            reachable_tool_name("tokensave_blame", &none).as_deref(),
+            Some("tokensave_blame (via tokensave_more area \"git\" if not listed)")
         );
-        assert_eq!(reachable_tool_name("tokensave_search"), "tokensave_search");
+        assert_eq!(
+            reachable_tool_name("tokensave_search", &none).as_deref(),
+            Some("tokensave_search")
+        );
+        // A turned-off area has no hint: the agent cannot list the tool.
+        let git = BTreeSet::from(["git".to_string()]);
+        assert_eq!(reachable_tool_name("tokensave_blame", &git), None);
+        assert!(reachable_tool_name("tokensave_doc", &git).is_some());
+        assert!(reachable_tool_name("tokensave_search", &git).is_some());
     }
 
     /// #576: the core toolset lists exactly `CORE_TOOLS`, every name in it is a
@@ -3545,7 +3812,7 @@ mod tests {
             assert!(all.iter().any(|d| d.name == *name), "{name} is not a tool");
         }
         let none = std::collections::BTreeSet::new();
-        let core = get_listed_tool_definitions(Toolset::Core, &none);
+        let core = get_listed_tool_definitions(Toolset::Core, &none, &none);
         assert_eq!(core.len(), CORE_TOOLS.len() + 1);
         assert!(core
             .iter()
@@ -3562,7 +3829,7 @@ mod tests {
         let listed = all.iter().filter(|d| !is_hidden_tool(d)).count();
         assert!(listed < all.len());
         assert_eq!(
-            get_listed_tool_definitions(Toolset::Full, &none).len(),
+            get_listed_tool_definitions(Toolset::Full, &none, &none).len(),
             listed
         );
     }
@@ -3584,7 +3851,7 @@ mod tests {
         assert!(!is_read_only_tool(&definition));
         let listed = |areas: &[&str]| {
             let areas: BTreeSet<String> = areas.iter().map(|a| (*a).to_string()).collect();
-            get_listed_tool_definitions(Toolset::Core, &areas)
+            get_listed_tool_definitions(Toolset::Core, &areas, &BTreeSet::new())
                 .iter()
                 .any(|d| d.name == NAME)
         };
@@ -3624,7 +3891,7 @@ mod tests {
         let mut total = CORE_TOOLS.len();
         for (area, _, _) in TOOL_AREAS {
             let one = BTreeSet::from([(*area).to_string()]);
-            let listed = get_listed_tool_definitions(Toolset::Core, &one);
+            let listed = get_listed_tool_definitions(Toolset::Core, &one, &BTreeSet::new());
             assert!(listed.iter().any(|d| d.name == MORE_TOOL));
             total += listed.len() - CORE_TOOLS.len() - 1;
         }
@@ -3632,9 +3899,78 @@ mod tests {
         assert_eq!(total, listable, "the areas must reach every tool once");
 
         let everything = BTreeSet::from(["all".to_string()]);
-        let listed = get_listed_tool_definitions(Toolset::Core, &everything);
+        let listed = get_listed_tool_definitions(Toolset::Core, &everything, &BTreeSet::new());
         assert_eq!(listed.len(), listable);
         assert!(listed.iter().all(|d| d.name != MORE_TOOL));
+    }
+
+    /// For every set of turned-off areas, every set of listed areas and both
+    /// toolsets: each core tool is listed, no tool of a turned-off area is
+    /// listed, and `MORE_TOOL` is listed only while it can still list an area,
+    /// and then offers only areas that are not turned off.
+    #[test]
+    fn no_toolset_lists_a_tool_of_a_disabled_area() {
+        use crate::config::Toolset;
+        use std::collections::BTreeSet;
+        let subset = |mask: usize| -> BTreeSet<String> {
+            TOOL_AREAS
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| mask & (1 << index) != 0)
+                .map(|(_, (area, _, _))| (*area).to_string())
+                .collect()
+        };
+        let subsets = 1 << TOOL_AREAS.len();
+        for disabled_mask in 0..subsets {
+            let disabled = subset(disabled_mask);
+            for revealed_mask in 0..=subsets {
+                let revealed = if revealed_mask == subsets {
+                    BTreeSet::from(["all".to_string()])
+                } else {
+                    subset(revealed_mask)
+                };
+                for toolset in [Toolset::Core, Toolset::Full] {
+                    let listed = get_listed_tool_definitions(toolset, &revealed, &disabled);
+                    let case = format!("{toolset:?} revealed {revealed:?} disabled {disabled:?}");
+                    for name in CORE_TOOLS {
+                        assert!(listed.iter().any(|d| d.name == *name), "{name}: {case}");
+                    }
+                    for definition in &listed {
+                        assert!(
+                            definition.name == MORE_TOOL
+                                || !is_disabled_tool(&definition.name, &disabled),
+                            "{}: {case}",
+                            definition.name
+                        );
+                    }
+                    let Some(more) = listed.iter().find(|d| d.name == MORE_TOOL) else {
+                        continue;
+                    };
+                    assert_eq!(toolset, Toolset::Core, "{case}");
+                    let offered: Vec<&str> = more.input_schema["properties"]["area"]["enum"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str)
+                        .collect();
+                    assert!(offered.len() > 1, "only `all` is left: {case}");
+                    for area in &offered {
+                        assert!(!disabled.contains(*area), "{area}: {case}");
+                    }
+                }
+            }
+        }
+        // No area turned off is the list as it was before the setting.
+        let none = BTreeSet::new();
+        assert_eq!(core_toolset_instructions(&none).matches(" (").count(), {
+            TOOL_AREAS.len()
+        });
+        let every = subset(subsets - 1);
+        assert!(!core_toolset_instructions(&every).contains(MORE_TOOL));
+        assert_eq!(
+            get_listed_tool_definitions(Toolset::Core, &none, &every).len(),
+            CORE_TOOLS.len()
+        );
     }
 
     /// #576: the selector docs are copied into every graph-scoped schema, so
@@ -3764,7 +4100,6 @@ mod tests {
             .filter(|definition| is_graph_scoped_tool(definition))
             .map(|definition| definition.name.as_str())
             .collect();
-        assert_eq!(actual.len(), 55);
         assert_eq!(actual, canonical);
     }
 
@@ -3862,6 +4197,36 @@ mod tests {
                 definition.name
             );
         }
+    }
+
+    #[test]
+    fn read_lines_mode_schema_explains_and_requires_a_range() {
+        let read_tool = get_tool_definitions()
+            .into_iter()
+            .find(|definition| definition.name == "tokensave_read")
+            .unwrap();
+        let schema = &read_tool.input_schema;
+        assert!(read_tool
+            .description
+            .contains("For `mode='lines'`, provide `lines`"));
+        assert!(schema["properties"]["mode"]["description"]
+            .as_str()
+            .unwrap()
+            .contains("provide 'lines' or 'start'"));
+        assert!(schema["properties"].get("start").is_some());
+        assert!(schema["properties"].get("end").is_some());
+        assert_eq!(
+            schema["allOf"][0]["if"]["properties"]["mode"]["const"],
+            "lines"
+        );
+        assert_eq!(
+            schema["allOf"][0]["then"]["anyOf"][0]["required"][0],
+            "lines"
+        );
+        assert_eq!(
+            schema["allOf"][0]["then"]["anyOf"][1]["required"][0],
+            "start"
+        );
     }
 
     #[test]

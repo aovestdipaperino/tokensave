@@ -94,17 +94,79 @@ tokensave install --agent claude --agent cursor --agent droid
 By default `tokensave install` registers the MCP server in your **global** agent config (e.g. `~/.claude.json`). To register tokensave for just the current project instead, add `--local`:
 
 ```bash
+tokensave install --local --agent codex
+tokensave install --local --agent copilot
 tokensave install --local --agent claude
 tokensave install --local --agent omp
 ```
 
-This writes project-scoped config you can commit and share with your team. For Claude that's `./.mcp.json`, `./.claude/settings.json`, and `./CLAUDE.md`; OMP uses `./.omp/mcp.json` and `./.omp/rules/tokensave.md` without invoking the OMP CLI. Supported agents: **claude, cursor, droid, gemini, zed, opencode, roo-code, kiro, auggie, omp, plank, pi** (each writes its own project file, e.g. `.cursor/mcp.json`, `.factory/mcp.json`, `.gemini/settings.json`, `.zed/settings.json`, `opencode.json`, `.roo/mcp.json`, `.kiro/settings/mcp.json`, `.augment/settings.json`, `.omp/mcp.json`, `.mcp.json` for plank, `.pi/mcp.json` and `./AGENTS.md` for pi). Other agents have no project-scoped config and report an error with `--local`.
+This writes project-scoped config you can commit and share with your team. For Claude that's `./.mcp.json`, `./.claude/settings.json`, and `./CLAUDE.md`; OMP uses `./.omp/mcp.json` and `./.omp/rules/tokensave.md` without invoking the OMP CLI. Supported agents: **claude, codex, copilot, cursor, droid, gemini, zed, opencode, roo-code, kiro, auggie, omp, plank, pi** (each writes its own project file, e.g. `.cursor/mcp.json`, `.factory/mcp.json`, `.gemini/settings.json`, `.zed/settings.json`, `opencode.json`, `.roo/mcp.json`, `.kiro/settings/mcp.json`, `.augment/settings.json`, `.omp/mcp.json`, `.mcp.json` for plank, `.pi/mcp.json` and `./AGENTS.md` for pi). Other agents have no project-scoped config and report an error with `--local`.
+
+Run the Codex local install from the repository root to register MCP in `.codex/config.toml`. Check the configured executable path before sharing the file with teammates. Open a new Codex session in a trusted project to load it. The user-level command installs the shell hook and global prompt rules. Doctor reports project MCP registration separately from user-level diagnostics.
+
+Run the Copilot local install from the repository root to register Copilot CLI MCP in `.github/mcp.json`. Start Copilot CLI in a trusted checkout. Copilot gives a same-name entry in `.mcp.json` precedence over this registration. Doctor reports a root-level overlap. Use the user-level install for the VS Code and JetBrains integrations.
+
+A project-local `opencode.json` is recognized by `tokensave doctor --agent opencode` even without a user-level registration, in both the current `mcp.servers.tokensave` shape and the legacy `mcp.tokensave` shape.
 
 Preview a project-local uninstall with `tokensave uninstall --local --dry-run`. Run it again without `--dry-run` to disconnect those integrations.
 
 To accept or skip the Git hooks without a prompt, add `--git-hook yes` or `--git-hook no`. Use `tokensave githooks` to inspect them, or `tokensave githooks off` to remove them.
 
 For agent-specific instructions, see [Connecting to Your Agent](../USER-GUIDE.md#connecting-to-your-agent).
+
+
+## Herdr workspaces
+
+[Herdr](https://herdr.dev/tui/docs/agent-automation/) starts Codex in the
+selected pane's working directory. Codex loads its usual TokenSave MCP
+registration and rules. Reuse an existing Codex registration. If Codex has
+none, choose either the user-level install or the project-local install
+above. Herdr needs no additional MCP configuration.
+
+Open the Herdr workspace at the checkout root and start Codex in a shell
+pane, or run `herdr agent start search --kind codex --pane <pane-id>`
+from a terminal in the same Herdr session. With project-local configuration,
+trust the project in Codex first. For a linked worktree, Codex may ask you
+to trust the main checkout. In Codex, run `/mcp` to check that
+TokenSave loaded, then ask Codex to use `tokensave_search` for a symbol in
+the checkout.
+
+TokenSave can [initialize on MCP startup](INDEXING.md#automatic-initialization)
+for eligible repositories. Implicit MCP starts in the same checkout share
+the initial index build. A waiting server times out after 30 seconds.
+For large repositories or when automatic initialization is off, run
+`tokensave init --no-git-hook` once before launching agents. Run the same
+command at each linked worktree root before launching agents there, so each
+worktree serves its own files. Use a registration that leaves the MCP
+working directory tied to the agent checkout. A registration pinned to the
+main checkout serves that checkout from every pane.
+
+For a Herdr workspace without TokenSave, use a Codex configuration without
+the registration or set `TOKENSAVE_DISABLE_SERVER=true` in the MCP entry's
+environment. To keep the integration and skip first-start indexing, set
+`TOKENSAVE_AUTO_INIT=0` for the MCP process. Codex still starts if the
+TokenSave executable is missing. Codex owns tool discovery, approvals,
+prompts, hooks, and reporting.
+
+## Copilot CLI configuration
+
+TokenSave uses a nonempty `COPILOT_HOME` for Copilot CLI setup, health checks,
+uninstall, and session statistics. The default is `~/.copilot`. VS Code and
+JetBrains use their own configuration directories.
+
+## Codex CLI shell hook
+
+Run `tokensave install --agent codex` to register the shell hook in
+`hooks.json` in the Codex home directory. TokenSave uses `CODEX_HOME` when set
+and nonempty, and otherwise uses `~/.codex`. The same directory supplies user
+configuration and session statistics. Start a new Codex session and use `/hooks` to review
+and trust the TokenSave `PreToolUse` entry. Run `tokensave doctor --agent codex`
+to check hook registration separately from MCP startup. Codex reports the hook's
+trust and enablement state in `/hooks`.
+
+The Codex pre-tool hook parses PowerShell commands in-process when the shell is identified as Windows PowerShell or pwsh. On Windows it also checks shell commands that omit the shell name. A standalone `Select-String` or `sls` with a literal pattern and an existing path inside the indexed project can get advisory context identifying the search's UTF-8 byte range, including when it is a separate statement in a compound command. Pipelines, conditional chains, nested groups, dynamic arguments and parse errors receive no PowerShell advice. The hook leaves execution and permissions to the host.
+
+Uninstall removes the TokenSave entry and preserves other hooks.
 
 ## What install writes for Claude Code
 
@@ -123,11 +185,19 @@ For agent-specific instructions, see [Connecting to Your Agent](../USER-GUIDE.md
 
 ### PreToolUse hook
 
-The native `tokensave hook-pre-tool-use` command handles Agent, Grep, Glob, and Bash tool calls without requiring bash or jq. It blocks Explore agents, redirects eligible Grep tool searches to `tokensave_search`, and redirects path-shaped discovery (`Glob`, `find -name`, `fd --extension`) over code extensions to `tokensave_files`.
+The native `tokensave hook-pre-tool-use` command handles Agent, Grep, Glob, and Bash tool calls without requiring bash or jq. It blocks Explore agents, provides guidance for eligible Grep searches, and redirects path-shaped discovery (`Glob`, `find -name`, `fd --extension`) over code extensions to `tokensave_files`.
 
 An Agent call with an explicit non-Explore `subagent_type` always passes. An untyped Agent call is redirected only when its prompt reads as code research. Code-specific phrases such as "call graph", "callers of" or "codebase structure" are enough on their own. Generic phrases such as "explore", "read every" or "full contents" also need a code word in the prompt ("code", "source", "src", "repo", "function", "class", "module" and similar), so an agent that reads plain-text or OCR files is not blocked.
 
-**Grep redirects.** A denial suggests `tokensave_search` for indexed definitions. For text matches such as references and comments, keep the original pattern, paths, and filters. Run a supported shell search through [`tokensave grep`](CLI-REFERENCE.md#index-facts-on-search-output) to add index facts, or use the bypass below to run the original search.
+When Claude Code user settings set `disableAllHooks` to `true`, `tokensave doctor --agent claude` reports the setting and skips checking or repairing the user-level hook entries. It still checks MCP registration and tool permissions.
+
+**Claude Code native Grep.** Claude's hook event does not report whether the session's TokenSave MCP connection is ready. Eligible native Grep calls receive optional search advice and continue through Claude's normal permissions. Use the native results during startup or a timeout, and call `tokensave_search` when it becomes available. Set `TOKENSAVE_CLAUDE_STRICT_GREP=1` in Claude Code's launch environment to restore redirects for eligible native Grep calls. Bash advice is unaffected.
+
+**Grep redirects.** A denial suggests `tokensave_search` for indexed definitions. For text matches such as references and comments, keep the original pattern, paths, and filters. Run a supported shell search through [`tokensave grep`](CLI-REFERENCE.md#index-facts-on-search-output) to add index facts, or use the bypass below to run the original search. C# keyword-only searches stay native when the file, type, or glob identifies C# scope. A broad `namespace` search also stays native when it can include C# files. Escaped identifiers such as `@namespace` remain text searches.
+
+The search hook leaves shell pipelines such as `grep ... | grep -v ... | head -5` to the shell under the host's usual permissions. The original scopes, filters, ordering, result limits, and exit status are preserved.
+
+Bash searches that explicitly read stdin with `-` or an input redirect also stay native. This includes mixed searches such as `grep Symbol - src/lib.rs`. PowerShell filters over build output, such as `build-command 2>&1 | Select-String -Pattern 'error|Localization'`, receive no indexed-source advice.
 
 **Bash text searches.** The Bash hook can suggest a scoped `tokensave_search` lookup for definitions when a simple `grep`, `rg`, or `ag` command names one indexed symbol and one file or directory. Scope is expressed using the MCP tool's path substring filter. The original Bash command runs with Claude Code's usual permissions and supplies the exact matches, line numbers, and shell output. When the MCP tool is missing, disconnected, or returns stale or incomplete results, use the Bash results directly. Explicit fixed-string searches, structural patterns, and compound Bash commands run without a symbol suggestion.
 
@@ -137,6 +207,8 @@ To suppress the suggestion for one invocation, prefix the search in the Bash too
 
 ```bash
 TOKENSAVE_DISABLE_GREP_HOOK=1 grep -n 'fn verify' src/auth.rs
+
+When the hook redirects a batched Bash search, its reason gives the triggering search's UTF-8 byte range in the submitted command. Retry the whole original invocation with the opt-out in the diagnostic to preserve sequencing and exit status.
 ```
 
 The hook reads the inline assignment from the command before the shell runs. For a session-wide opt-out, set the variable in the environment that launches Claude Code.

@@ -11,13 +11,17 @@ on:
         description: Publish the existing draft after the packaged smoke matrix passes. With this off, a tag selects Windows recovery.
         default: false
         type: boolean
+      crate_only:
+        description: Publish only to crates.io from an existing stable tag after packaged smoke tests.
+        default: false
+        type: boolean
 
 concurrency:
   group: release-${{ inputs.tag || github.ref }}
   cancel-in-progress: false
 
 # Prerelease tags are skipped. The beta channel installs from the `beta`
-# branch and publishes no release assets (release-beta.yml is disabled).
+# branch and publishes no release assets.
 
 permissions:
   contents: read
@@ -34,6 +38,7 @@ jobs:
     outputs:
       # Build and package the same commit that the smoke matrix checked.
       revision: ${{ steps.revision.outputs.sha }}
+      rust_toolchain: ${{ steps.rust.outputs.channel }}
       tag: ${{ steps.resolve.outputs.tag }}
       # 'true' when there is a real release to upload assets to.
       publish: ${{ steps.resolve.outputs.publish }}
@@ -50,16 +55,31 @@ jobs:
         id: revision
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      - name: Read the pinned Rust toolchain
+        id: rust
+        run: python3 -c 'import tomllib; print("channel=" + tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])' >> "$GITHUB_OUTPUT"
+
       - name: Resolve tag and mode
         id: resolve
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_TAG: ${{ inputs.tag }}
           PUBLISH_DRAFT: ${{ inputs.publish_draft }}
+          CRATE_ONLY: ${{ inputs.crate_only }}
         run: |
           set -euo pipefail
           TAG="$INPUT_TAG"; PUBLISH=false; WINDOWS_ONLY=false
-          if [[ -z "$TAG" ]]; then
+          if [[ "$CRATE_ONLY" == true ]]; then
+            if [[ "$PUBLISH_DRAFT" == true || ! "$TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
+              echo "::error::Crate-only publication requires a stable tag and publish_draft=false."
+              exit 1
+            fi
+            version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+            if [[ "$TAG" != "v$version" ]]; then
+              echo "::error::Release tag does not match Cargo.toml version."
+              exit 1
+            fi
+          elif [[ -z "$TAG" ]]; then
             if [[ "$PUBLISH_DRAFT" == true ]]; then
               echo "::error::Provide a stable tag to publish a draft."
               exit 1
@@ -103,6 +123,7 @@ jobs:
 
   build:
     name: Build ${{ matrix.name }}
+    if: inputs.crate_only == false
     needs: [setup, packaged-smoke]
     permissions:
       contents: write
@@ -140,14 +161,17 @@ jobs:
           ref: ${{ needs.setup.outputs.revision }}
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@1.100.0
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ needs.setup.outputs.rust_toolchain }}
           targets: ${{ matrix.target }}
 
       - name: Build release binary
         # A Windows-recovery dispatch only needs the two Windows legs; the unix
         # archives and bottles are already on the release.
         if: matrix.archive == 'zip' || needs.setup.outputs.windows_only != 'true'
+        env:
+          RUSTUP_TOOLCHAIN: ${{ needs.setup.outputs.rust_toolchain }}
         run: cargo build --release --locked --target ${{ matrix.target }}
 
       - uses: actions/setup-python@v6
@@ -590,19 +614,36 @@ jobs:
 
   publish-crate:
     name: Publish to crates.io
-    needs: [setup, publish-release]
+    needs: [setup, packaged-smoke, publish-release]
+    if: >-
+      !cancelled() && needs.setup.result == 'success'
+      && needs.packaged-smoke.result == 'success'
+      && (inputs.crate_only || needs.publish-release.result == 'success')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ needs.setup.outputs.revision }}
 
-      - uses: dtolnay/rust-toolchain@1.100.0
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ needs.setup.outputs.rust_toolchain }}
 
       - name: Publish
-        run: cargo publish --locked
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          index=$(curl --fail --silent --show-error --retry 3 https://index.crates.io/to/ke/tokensave)
+          if jq -es --arg version "$version" 'any(.[]; .vers == $version and .yanked == false)' <<< "$index"; then
+            echo "tokensave $version is already available on crates.io."
+          else
+            cargo publish --locked
+          fi
         env:
+          TAG: ${{ needs.setup.outputs.tag }}
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          RUSTUP_TOOLCHAIN: ${{ needs.setup.outputs.rust_toolchain }}
 
   verify-published-crate:
     name: Smoke test the published crate
@@ -614,7 +655,9 @@ jobs:
         with:
           ref: ${{ needs.setup.outputs.revision }}
 
-      - uses: dtolnay/rust-toolchain@1.100.0
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ needs.setup.outputs.rust_toolchain }}
 
       - uses: actions/setup-python@v6
         with:
@@ -624,6 +667,7 @@ jobs:
         env:
           TAG: ${{ needs.setup.outputs.tag }}
           CARGO_HOME: ${{ runner.temp }}/tokensave-registry-cargo
+          RUSTUP_TOOLCHAIN: ${{ needs.setup.outputs.rust_toolchain }}
         shell: bash
         run: |
           set -o pipefail

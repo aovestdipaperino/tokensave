@@ -167,6 +167,19 @@ fn caller_names(set: &BTreeSet<(String, u32)>) -> BTreeSet<String> {
     set.iter().map(|(n, _)| n.clone()).collect()
 }
 
+async fn callee_names(cg: &TokenSave, file: &str, name: &str) -> BTreeSet<String> {
+    let nodes = cg.get_all_nodes().await.unwrap();
+    let source = node(&nodes, file, name);
+    cg.get_outgoing_edges(&source.id)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|edge| edge.kind == EdgeKind::Calls)
+        .filter_map(|edge| nodes.iter().find(|n| n.id == edge.target))
+        .map(|target| target.name.clone())
+        .collect()
+}
+
 async fn index(files: &[(&str, &str)]) -> (TempDir, TokenSave) {
     let dir = TempDir::new().unwrap();
     for (rel, text) in files {
@@ -325,6 +338,83 @@ async fn typed_receiver_edges_match_between_incremental_and_full_sync() {
         let b = callers(&full, file, name).await;
         assert_eq!(a, b, "{file}::{name}: incremental and full sync disagree");
     }
+}
+
+/// Moving a method between files in a C# partial class must not leave the old
+/// call edges attached to the moved method's new node ID.
+#[tokio::test]
+async fn moving_partial_class_method_keeps_its_callees_owned_by_the_new_node() {
+    const OLD_PART: &str = r#"namespace App;
+
+public static partial class ClassA
+{
+    public static Product MethodX() => Factory.Make();
+}
+"#;
+    const EMPTY_OLD_PART: &str = r#"namespace App;
+
+public static partial class ClassA
+{
+}
+"#;
+    const MOVED_PART: &str = r#"namespace App;
+
+public static partial class ClassA
+{
+    public static Product MethodX() => Factory.Make();
+}
+"#;
+    const FACTORY: &str = r#"namespace App;
+
+public static class Factory
+{
+    public static Product Make() => new Product();
+}
+
+public sealed class Product
+{
+}
+"#;
+    const ORCHESTRATOR: &str = r#"namespace App;
+
+public static class ClassB
+{
+    private static void Open() { }
+    private static void Release() { }
+    private static void ValidatePath() { }
+    private static void Execute() { }
+    private static void Read() { }
+
+    public static void Orchestrate()
+    {
+        Open();
+        Release();
+        ValidatePath();
+        Execute();
+        Read();
+    }
+}
+"#;
+    let original_files = [
+        ("src/ClassA.Part1.cs", OLD_PART),
+        ("src/Factory.cs", FACTORY),
+        ("src/ClassB.cs", ORCHESTRATOR),
+    ];
+    let (dir, cg) = index(&original_files).await;
+    write(dir.path(), "src/ClassA.Part1.cs", EMPTY_OLD_PART);
+    write(dir.path(), "src/ClassA.Part2.cs", MOVED_PART);
+    cg.sync().await.unwrap();
+
+    let incremental = callee_names(&cg, "src/ClassA.Part2.cs", "MethodX").await;
+    assert_eq!(
+        incremental,
+        BTreeSet::from(["Make".to_string()]),
+        "the moved method must not inherit ClassB.Orchestrate's outgoing calls"
+    );
+
+    cg.index_all().await.unwrap();
+    let full = callee_names(&cg, "src/ClassA.Part2.cs", "MethodX").await;
+    assert_eq!(incremental, full, "incremental and full edges must agree");
 }
 
 /// A member inherited through the base list, an awaited factory

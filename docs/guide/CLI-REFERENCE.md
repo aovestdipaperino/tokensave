@@ -19,6 +19,9 @@ source archive without that record, the commit is `unknown`.
 Use `tokensave tool --help` or `tokensave help tool` for the tool subcommand's
 help, and `tokensave tool <name> --help` for a specific tool's parameters.
 Place global diagnostics flags before the tool name.
+Pass the context task as a positional argument, for example
+`tokensave tool context "Find the parser tests"`. The `--task` and `--query`
+flags also accept the task text.
 
 ```bash
 tokensave --version                # Print the installed version
@@ -36,6 +39,8 @@ tokensave sync --force [path]      # Force a full re-index
 tokensave sync --doctor [path]     # Sync and list added/modified/removed files
 tokensave verify [path]            # Read-only index integrity and source-stat checks
 tokensave verify [path] --deep --json # Full SQLite checks and bounded source hashing
+tokensave integrity-check <db> [--full]  # Bounded read-only SQLite file check of one database
+tokensave integrity-check <db> --status  # Show the last saved integrity result
 tokensave status [path]            # Show statistics + cost summary
 tokensave status [path] --json     # Show statistics (JSON output)
 tokensave status --details         # Include node-kind breakdown
@@ -62,7 +67,11 @@ tokensave monitor                  # Live TUI showing MCP calls across all proje
 tokensave memory [--clean]         # Per-instance RSS report for all tokensave processes
 tokensave upgrade [--dry-run] [--standalone] # Show installer guidance or verify and upgrade a standalone binary
 tokensave channel [stable|beta]    # Show or switch update channel
-tokensave doctor [--agent NAME]    # Check installation health
+tokensave doctor [--agent NAME] [--read-only]  # Check installation health
+tokensave clean                               # Select stale registrations for the current repository
+tokensave clean --global --dry-run            # Preview stale registrations across repositories
+tokensave clean --global --project PATH       # Limit cleanup to one registered path
+tokensave clean --global --yes                # Remove eligible registrations without prompting
 tokensave doctor --caveman [--session-id ID]  # Also check Caveman compatibility; JSON report on stdout
 tokensave githooks [on|off] [--local]  # Manage git hooks (--local: this repo only, no core.hooksPath)
 tokensave branch add|list|remove|removeall|gc|set-default   # Multi-branch management
@@ -202,6 +211,14 @@ See [Tool approvals](AGENT-INTEGRATIONS.md#tool-approvals) for what each agent g
 
 `tokensave init` reports an installed Caveman skill and, while the setting is off, how to turn it on; it never changes the setting. See [Working alongside Caveman](AGENT-INTEGRATIONS.md#working-alongside-caveman).
 
+## Settings for the listed tools
+
+| Setting | Where | Effect |
+|---|---|---|
+| `disabled_tool_areas` | `~/.tokensave/config.toml` | Empty (default): no tool area is turned off. A list of area names (`analysis`, `edit`, `git`, `memory`, `navigate`), such as `["memory"]`: the MCP server lists no tool of those areas and `tokensave_more` does not offer them. A call to such a tool does not run and answers that the tool is disabled. Read when the MCP server starts. |
+
+See [MCP tools](MCP-TOOLS.md) for the areas and the toolset setting.
+
 ## Settings for the state location
 
 | Setting | Where | Effect |
@@ -221,3 +238,13 @@ See [Keeping state outside the repository](INDEXING.md#keeping-state-outside-the
 | `watcher_debounce` | `~/.tokensave/config.toml` | Quiet period before a burst of changes is applied: `"500ms"`, `"2s"` (default), `"1m"`. Clamped to 50 ms – 60 s. Read only when the watcher is on. |
 
 See [Opt-in filesystem watcher](INDEXING.md#opt-in-filesystem-watcher) for scope, bounds and platform limits.
+
+## Settings for periodic integrity checks
+
+| Setting | Where | Effect |
+|---|---|---|
+| `integrity_interval_secs` | `.tokensave/config.json` | Seconds between read-only database checks run by an idle MCP server. Default `0` (off; checks are opt-in). `86400` checks daily. Restart the server after changing it. |
+
+`tokensave doctor` shows the effective interval and the last result. See
+[periodic database integrity checks](../DATABASE-INTEGRITY.md) for scheduling,
+outcomes and resource limits.

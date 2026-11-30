@@ -32,6 +32,53 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Commands {
+    /// Inspect explicit source membership in a compilation database
+    BuildContext {
+        /// Indexed project root
+        #[arg(long)]
+        project: Option<String>,
+        /// Project-relative compilation database or .csproj path
+        #[arg(long)]
+        database: String,
+        /// MSBuild configuration and target framework, for example Debug/net8.0
+        #[arg(long)]
+        scope: Option<String>,
+        /// Limit results to indexed dependents of this node
+        #[arg(long)]
+        node_id: Option<String>,
+        /// Maximum number of dependency hops within selected source files
+        #[arg(long, requires = "node_id", value_parser = clap::value_parser!(u8).range(1..=i64::from(tokensave::dotnet::build_context::MAX_BUILD_IMPACT_DEPTH)))]
+        depth: Option<u8>,
+        /// Follow dependencies instead of dependents
+        #[arg(long, requires = "node_id")]
+        dependencies: bool,
+        /// Report membership of one project-relative source path
+        #[arg(long, conflicts_with = "node_id")]
+        source: Option<String>,
+        #[arg(long, default_value_t = 0)]
+        offset: usize,
+    },
+    /// Query indexed C# syntax, resources and configuration keys
+    Dotnet {
+        #[arg(value_enum)]
+        kind: tokensave::dotnet::Query,
+        /// Project root (default: discover from current directory)
+        #[arg(long)]
+        project: Option<String>,
+        /// Indexed file or directory prefix within the project
+        #[arg(long)]
+        path: Option<String>,
+        /// Exact syntax target, resource key, or string category
+        #[arg(long, visible_alias = "category")]
+        name: Option<String>,
+        /// Source language filter (csharp)
+        #[arg(long)]
+        language: Option<String>,
+        #[arg(long, default_value_t = 0)]
+        offset: usize,
+        #[arg(long, default_value_t = tokensave::dotnet::DEFAULT_LIMIT)]
+        limit: usize,
+    },
     /// Export one indexed file as an experimental Graphify snapshot (no sync)
     GraphifyExport {
         /// Project root (default: discover from current directory)
@@ -71,6 +118,18 @@ pub enum Commands {
     Okf {
         #[command(subcommand)]
         action: OkfAction,
+    },
+    /// Check a database file without recovery or migrations; saves sidecar diagnostics
+    IntegrityCheck {
+        database: std::path::PathBuf,
+        /// Cross-check SQLite indexes as well as B-tree structure
+        #[arg(long)]
+        full: bool,
+        /// Show the last saved result without running a check
+        #[arg(long)]
+        status: bool,
+        #[arg(long, hide = true)]
+        worker: bool,
     },
     /// Check index integrity without changing it
     Verify {
@@ -481,11 +540,29 @@ pub enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// Remove stale TokenSave project registrations
+    Clean {
+        /// Inspect registrations across all repositories
+        #[arg(long)]
+        global: bool,
+        /// Limit global cleanup to a single registered project path
+        #[arg(long, requires = "global")]
+        project: Option<std::path::PathBuf>,
+        /// Print eligible items without changing data
+        #[arg(long)]
+        dry_run: bool,
+        /// Remove all eligible items in scope without prompting
+        #[arg(long)]
+        yes: bool,
+    },
     /// Check tokensave installation, configuration, and agent integration
     Doctor {
         /// Check only this agent (default: all agents)
         #[arg(long, value_parser = agent_value_parser())]
         agent: Option<String>,
+        /// Inspect local state without repairs, database opens, or live probes
+        #[arg(long)]
+        read_only: bool,
         /// Also check Caveman compatibility (read-only) and print the
         /// per-agent report as JSON on stdout
         #[arg(long)]

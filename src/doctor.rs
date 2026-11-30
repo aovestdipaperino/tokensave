@@ -10,6 +10,10 @@ use crate::agents::{self, DoctorCounters, HealthcheckContext};
 use crate::display::{format_bytes, format_token_count};
 use crate::tokensave::TokenSave;
 
+mod constants {
+    pub(super) const PROJECT_DB_FILENAME: &str = "tokensave.db";
+}
+
 /// Options for the Caveman compatibility check (`doctor --caveman`, #797).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct CavemanCheck<'a> {
@@ -23,12 +27,32 @@ pub struct CavemanCheck<'a> {
 /// checks and the per-agent report is printed as JSON on stdout after the
 /// summary; the human-readable output stays on stderr.
 pub async fn run_doctor(agent_filter: Option<&str>, caveman: Option<CavemanCheck<'_>>) {
+    run_checks(agent_filter, caveman, DoctorCounters::new()).await;
+}
+
+/// Inspect the installation without opening databases, running live probes,
+/// or changing settings.
+pub async fn run_doctor_read_only(agent_filter: Option<&str>, caveman: Option<CavemanCheck<'_>>) {
+    run_checks(
+        agent_filter,
+        caveman,
+        DoctorCounters {
+            read_only: true,
+            ..DoctorCounters::default()
+        },
+    )
+    .await;
+}
+
+async fn run_checks(
+    agent_filter: Option<&str>,
+    caveman: Option<CavemanCheck<'_>>,
+    mut dc: DoctorCounters,
+) {
     debug_assert!(
         !env!("CARGO_PKG_VERSION").is_empty(),
         "CARGO_PKG_VERSION must not be empty"
     );
-    let mut dc = DoctorCounters::new();
-
     eprintln!(
         "\n\x1b[1mtokensave doctor v{}\x1b[0m\n",
         env!("CARGO_PKG_VERSION")
@@ -43,7 +67,16 @@ pub async fn run_doctor(agent_filter: Option<&str>, caveman: Option<CavemanCheck
             "Index found: {}",
             crate::config::get_tokensave_dir(&project_path).display()
         ));
-        check_database(&mut dc, &project_path).await;
+        if dc.read_only {
+            if let Ok(metadata) = std::fs::metadata(project_db_path(&project_path)) {
+                dc.pass(&format!("DB size: {}", format_bytes(metadata.len())));
+            } else {
+                dc.warn("Could not read project database metadata");
+            }
+            dc.info("Database open and compaction skipped in read-only mode");
+        } else {
+            check_database(&mut dc, &project_path).await;
+        }
         check_hook_freshness(&mut dc, &project_path);
     } else {
         dc.warn(&format!(
@@ -54,8 +87,15 @@ pub async fn run_doctor(agent_filter: Option<&str>, caveman: Option<CavemanCheck
 
     check_global_db(&mut dc);
     check_index_scope(&mut dc, &project_path);
-    check_stale_stores(&mut dc).await;
-    check_user_config(&mut dc);
+    let user_config = if dc.read_only {
+        dc.info("Stale project inspection and cleanup skipped in read-only mode");
+        dc.info("Run `tokensave doctor` for database maintenance and stale project cleanup");
+        crate::user_config::UserConfig::read_for_doctor()
+    } else {
+        check_stale_stores(&mut dc).await;
+        crate::user_config::UserConfig::load()
+    };
+    check_user_config(&mut dc, &user_config);
     check_state_location(&mut dc, &project_path);
 
     // Agent-specific health checks
@@ -64,7 +104,7 @@ pub async fn run_doctor(agent_filter: Option<&str>, caveman: Option<CavemanCheck
             home: home.clone(),
             project_path: project_path.clone(),
         };
-        let installed = crate::user_config::UserConfig::load().installed_agents;
+        let installed = user_config.installed_agents;
         match agent_filter {
             Some(id) => match agents::get_integration(id) {
                 Ok(ag) => check_requested_agent(&mut dc, ag.as_ref(), &hctx, &installed),
@@ -81,7 +121,11 @@ pub async fn run_doctor(agent_filter: Option<&str>, caveman: Option<CavemanCheck
     let caveman_reports =
         caveman.map(|check| check_caveman(&mut dc, agent_filter, check, &project_path));
 
-    check_network(&mut dc);
+    if dc.read_only {
+        dc.info("Network probes skipped in read-only mode");
+    } else {
+        check_network(&mut dc);
+    }
     print_summary(&dc);
 
     if let Some(reports) = caveman_reports {
@@ -120,7 +164,7 @@ fn check_agents(
     use agents::IntegrationPresence;
     let mut overview = AgentOverview::default();
     for ag in all {
-        match agents::integration_presence(ag.as_ref(), &hctx.home, installed) {
+        match agents::registry::doctor_presence(ag.as_ref(), &hctx.home, installed, dc.read_only) {
             IntegrationPresence::Installed => {
                 ag.healthcheck(dc, hctx);
                 overview.installed.push(ag.name());
@@ -135,6 +179,9 @@ fn check_agents(
                     id = ag.id()
                 ));
                 overview.leftover.push(ag.name());
+            }
+            IntegrationPresence::Absent { .. } if ag.healthcheck_project(dc, hctx) => {
+                overview.installed.push(ag.name());
             }
             IntegrationPresence::Absent { detected: true } => {
                 overview.detected_absent.push((ag.name(), ag.id()));
@@ -192,7 +239,8 @@ fn check_requested_agent(
     hctx: &HealthcheckContext,
     installed: &[String],
 ) {
-    match agents::integration_presence(ag, &hctx.home, installed) {
+    match agents::registry::doctor_presence(ag, &hctx.home, installed, dc.read_only) {
+        agents::IntegrationPresence::Absent { .. } if ag.healthcheck_project(dc, hctx) => {}
         agents::IntegrationPresence::Absent { detected } => {
             eprintln!("\n\x1b[1m{} integration\x1b[0m", ag.name());
             let found = if detected {
@@ -278,7 +326,7 @@ fn check_caveman(
 
 /// Check database health: report size and run VACUUM to reclaim space.
 async fn check_database(dc: &mut DoctorCounters, project_path: &Path) {
-    let db_path = crate::config::get_tokensave_dir(project_path).join("tokensave.db");
+    let db_path = project_db_path(project_path);
     let size_before = std::fs::metadata(&db_path).map_or(0, |m| m.len());
 
     let ts = match TokenSave::open(project_path).await {
@@ -290,6 +338,7 @@ async fn check_database(dc: &mut DoctorCounters, project_path: &Path) {
     };
 
     dc.pass(&format!("DB size: {}", format_bytes(size_before)));
+    check_integrity_schedule(dc, &ts);
 
     eprintln!("    Compacting database (VACUUM)…");
     match ts.optimize().await {
@@ -310,6 +359,49 @@ async fn check_database(dc: &mut DoctorCounters, project_path: &Path) {
         Err(e) => {
             dc.warn(&format!("VACUUM failed: {e}"));
         }
+    }
+}
+
+#[cfg(test)]
+fn confirmed_missing(result: std::io::Result<bool>) -> bool {
+    matches!(result, Ok(false))
+}
+
+fn project_db_path(project_path: &Path) -> std::path::PathBuf {
+    crate::config::get_tokensave_dir(project_path).join(constants::PROJECT_DB_FILENAME)
+}
+
+/// Report the periodic integrity-check interval and the last saved result, so
+/// the opt-in idle check is discoverable without `integrity-check --status`.
+fn check_integrity_schedule(dc: &mut DoctorCounters, ts: &TokenSave) {
+    let interval = ts.get_config().integrity_interval_secs;
+    if interval == 0 {
+        dc.info(&format!(
+            "Periodic integrity checks: off (opt-in; set integrity_interval_secs = {} for daily checks)",
+            crate::db_integrity::SUGGESTED_INTERVAL_SECS
+        ));
+        return;
+    }
+    dc.info(&format!(
+        "Periodic integrity checks: every {interval} s while the MCP server is idle \
+         (set integrity_interval_secs = 0 to disable)"
+    ));
+    let db_path = ts.db_path();
+    match crate::db_integrity::status(&db_path) {
+        Ok(report) => match report.outcome.as_str() {
+            "healthy" | "deferred" | "running" => {
+                dc.info(&format!("Last integrity check: {}", report.outcome));
+            }
+            "corrupt" => dc.fail(&format!(
+                "Last integrity check reported corruption; run `tokensave integrity-check {} --status`",
+                db_path.display()
+            )),
+            outcome => dc.warn(&format!(
+                "Last integrity check incomplete ({outcome}): {:?}",
+                report.diagnostics
+            )),
+        },
+        Err(_) => dc.info("Last integrity check: none recorded"),
     }
 }
 
@@ -394,8 +486,8 @@ fn check_index_scope_with(dc: &mut DoctorCounters, project_path: &Path, home: Op
     }
 }
 
-/// Lists projects registered in the global DB whose `.tokensave/` directory
-/// is gone, and offers to purge them. Stale rows are harmless but show up in
+/// Lists projects registered in the global DB whose state directory is gone
+/// and offers to purge them. Stale rows are harmless but show up in
 /// `tokensave list --all` and inflate the global tokens-saved count.
 async fn check_stale_stores(dc: &mut DoctorCounters) {
     use std::io::{IsTerminal, Write};
@@ -407,11 +499,7 @@ async fn check_stale_stores(dc: &mut DoctorCounters) {
         .list_project_paths()
         .await
         .into_iter()
-        .filter(|p| {
-            !crate::config::get_tokensave_dir(Path::new(p))
-                .join("tokensave.db")
-                .exists()
-        })
+        .filter(|p| crate::clean::stale_registration(Path::new(p)))
         .collect();
     if stale.is_empty() {
         dc.pass("No stale projects in global DB");
@@ -419,7 +507,7 @@ async fn check_stale_stores(dc: &mut DoctorCounters) {
     }
 
     eprintln!(
-        "  \x1b[33m!\x1b[0m {} stale project(s) in global DB (registered but `.tokensave/` is gone):",
+        "  \x1b[33m!\x1b[0m {} stale project(s) in global DB (registered but project state is missing):",
         stale.len()
     );
     let preview = stale.len().min(10);
@@ -453,7 +541,7 @@ async fn check_stale_stores(dc: &mut DoctorCounters) {
         return;
     }
 
-    let purged = gdb.delete_projects(&stale).await;
+    let purged = crate::clean::remove_registrations(&gdb, &stale).await;
     dc.pass(&format!("Purged {purged} stale project(s)"));
 }
 
@@ -534,11 +622,10 @@ fn check_state_location(dc: &mut DoctorCounters, project_path: &Path) {
 }
 
 /// Check user config file.
-fn check_user_config(dc: &mut DoctorCounters) {
+fn check_user_config(dc: &mut DoctorCounters, config: &crate::user_config::UserConfig) {
     eprintln!("\n\x1b[1mUser config\x1b[0m");
     if let Some(config_path) = crate::user_config::config_path() {
         if config_path.exists() {
-            let config = crate::user_config::UserConfig::load();
             dc.pass(&format!("Config: {}", config_path.display()));
             if let Some(var) = crate::cloud::telemetry_opt_out() {
                 dc.info(&format!("Telemetry disabled by {var} (no counter upload)"));
@@ -570,6 +657,40 @@ fn check_user_config(dc: &mut DoctorCounters) {
             "auto_init off ({source}): run `tokensave init` in new repositories"
         ));
     }
+    let (off, unknown) =
+        disabled_tool_areas_report(&crate::user_config::disabled_tool_areas_setting());
+    for line in off {
+        dc.info(&line);
+    }
+    if let Some(line) = unknown {
+        dc.warn(&line);
+    }
+}
+
+/// The doctor lines for the `disabled_tool_areas` setting: one line for each
+/// area that is off, with the tools that the MCP server does not run, and a
+/// warning for the values that name no area. No line when the setting is
+/// empty.
+fn disabled_tool_areas_report(configured: &[String]) -> (Vec<String>, Option<String>) {
+    use crate::mcp::tools::{partition_tool_areas, tools_in_area, DISABLED_TOOL_AREAS_SETTING};
+    let (areas, unknown) = partition_tool_areas(configured);
+    let off = areas
+        .iter()
+        .map(|area| {
+            format!(
+                "Tool area \"{area}\" off ({DISABLED_TOOL_AREAS_SETTING}): the MCP server \
+                 does not list or run {}",
+                tools_in_area(area).join(", ")
+            )
+        })
+        .collect();
+    let unknown = (!unknown.is_empty()).then(|| {
+        format!(
+            "{DISABLED_TOOL_AREAS_SETTING} names no tool area: {}",
+            unknown.join(", ")
+        )
+    });
+    (off, unknown)
 }
 
 /// Check network connectivity.
@@ -661,14 +782,72 @@ fn check_hook_freshness(dc: &mut DoctorCounters, project_path: &std::path::Path)
 mod tests {
     use super::*;
 
+    #[test]
+    fn doctor_reports_each_disabled_tool_area_with_its_tools() {
+        let configured =
+            |names: &[&str]| -> Vec<String> { names.iter().map(ToString::to_string).collect() };
+        // The default: nothing is off, and doctor prints no line.
+        assert_eq!(disabled_tool_areas_report(&[]), (Vec::new(), None));
+
+        let (off, unknown) = disabled_tool_areas_report(&configured(&[" Memory ", "git"]));
+        assert_eq!(unknown, None);
+        assert_eq!(off.len(), 2, "{off:?}");
+        let memory = off.iter().find(|line| line.contains("\"memory\"")).unwrap();
+        assert!(memory.contains("disabled_tool_areas"), "{memory}");
+        assert!(memory.contains("tokensave_session_recall"), "{memory}");
+        assert!(!memory.contains("tokensave_blame"), "{memory}");
+        let git = off.iter().find(|line| line.contains("\"git\"")).unwrap();
+        assert!(git.contains("tokensave_blame"), "{git}");
+        // A core tool is in no area, so no line names one.
+        assert!(off.iter().all(|line| !line.contains("tokensave_search")));
+
+        let (off, unknown) = disabled_tool_areas_report(&configured(&["nope", "all"]));
+        assert_eq!(off, Vec::<String>::new());
+        assert_eq!(
+            unknown.as_deref(),
+            Some("disabled_tool_areas names no tool area: nope, all")
+        );
+    }
+
     /// A project directory with an index of `db_bytes`, plus a small WAL, so
-    /// the size check has something real to stat.
+    /// the size check has something real to stat. It also writes the
+    /// `config.json` that `init` writes, without which a database in the home
+    /// directory is a stray file rather than an indexed home (#1152).
     fn project_with_index(root: &Path, db_bytes: u64) {
+        stray_database(root, db_bytes);
+        let dir = crate::config::get_tokensave_dir(root);
+        std::fs::write(dir.join(crate::config::CONFIG_FILENAME), "{}").unwrap();
+    }
+
+    /// A database and WAL of `db_bytes` with no `config.json` next to them.
+    fn stray_database(root: &Path, db_bytes: u64) {
         let dir = crate::config::get_tokensave_dir(root);
         std::fs::create_dir_all(&dir).unwrap();
         let db = std::fs::File::create(dir.join("tokensave.db")).unwrap();
         db.set_len(db_bytes).unwrap();
         std::fs::write(dir.join("tokensave.db-wal"), vec![0u8; 512]).unwrap();
+    }
+
+    /// A stray database in the global state directory gets its own warning,
+    /// once, even when it is large and the user stands in the home directory,
+    /// and doctor does not report the home directory as unindexed (#1152).
+    #[test]
+    fn a_stray_home_database_is_reported_once_and_not_as_an_indexed_home() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        stray_database(&home, OVERSIZED_INDEX_BYTES + 1);
+
+        let mut dc = DoctorCounters::new();
+        check_index_scope_with(&mut dc, &home, Some(&home));
+        assert_eq!(
+            dc.warnings, 1,
+            "a stray database must not also raise the size warning"
+        );
+        let warnings = crate::index_scope::scope_warnings(&home, Some(&home));
+        assert!(
+            warnings[0].contains("Ignoring a stray tokensave.db"),
+            "got: {warnings:?}"
+        );
     }
 
     /// The reported state: `$HOME` itself initialized as a project. It must
@@ -893,5 +1072,24 @@ mod tests {
         assert_eq!(format_bytes(2048), "2.0 KB");
         // 1536 = 1.5 KB
         assert_eq!(format_bytes(1536), "1.5 KB");
+    }
+}
+
+#[cfg(test)]
+mod stale_registry_tests {
+    use super::confirmed_missing;
+
+    #[test]
+    fn only_confirmed_missing_paths_are_stale() -> std::io::Result<()> {
+        let project = tempfile::tempdir()?;
+        let index = project.path().join("index");
+        std::fs::write(&index, [])?;
+        assert!(!confirmed_missing(index.try_exists()));
+        project.close()?;
+        assert!(confirmed_missing(index.try_exists()));
+        assert!(!confirmed_missing(Err(
+            std::io::ErrorKind::PermissionDenied.into()
+        )));
+        Ok(())
     }
 }

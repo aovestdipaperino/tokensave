@@ -17,6 +17,12 @@ use super::*;
 /// referenced from its `"instructions"` array.
 const INSTRUCTIONS_ENTRY: &str = "tokensave.md";
 
+/// Filename of the project-local `OpenCode` config read by doctor.
+const CONFIG_FILE_NAME: &str = "opencode.json";
+
+/// Argument that identifies a TokenSave MCP launch command.
+const SERVE_ARG: &str = "serve";
+
 /// `OpenCode` agent.
 pub struct OpenCodeIntegration;
 
@@ -122,9 +128,39 @@ impl AgentIntegration for OpenCodeIntegration {
 
     fn healthcheck(&self, dc: &mut DoctorCounters, ctx: &HealthcheckContext) {
         crate::agent_note!("\n\x1b[1mOpenCode integration\x1b[0m");
+        self.healthcheck_project(dc, ctx);
+        if dc.read_only {
+            doctor_check_config(dc, &ctx.home, false);
+            dc.info("OpenCode version and version-specific rules checks skipped in read-only mode");
+            return;
+        }
         let v2 = opencode_is_v2();
         doctor_check_config(dc, &ctx.home, v2);
         doctor_check_prompt(dc, &ctx.home, v2);
+    }
+
+    fn healthcheck_project(&self, dc: &mut DoctorCounters, ctx: &HealthcheckContext) -> bool {
+        let config_path = ctx.project_path.join(CONFIG_FILE_NAME);
+        if !config_path.exists() {
+            return false;
+        }
+
+        let config = super::load_json_file(&config_path);
+        let Some(entry) = config
+            .pointer("/mcp/servers/tokensave")
+            .or_else(|| config.pointer("/mcp/tokensave"))
+        else {
+            return false;
+        };
+        if !entry.is_object() || !has_serve_arg(entry) {
+            return false;
+        }
+
+        dc.pass(&format!(
+            "OpenCode project MCP server registered in {} with \"{SERVE_ARG}\"",
+            config_path.display()
+        ));
+        true
     }
 
     fn is_detected(&self, home: &Path) -> bool {
@@ -204,8 +240,13 @@ fn opencode_is_v2() -> bool {
 fn opencode_config_path_for(ctx: &InstallContext) -> std::path::PathBuf {
     match &ctx.scope {
         InstallScope::Global => opencode_config_path(&ctx.home),
-        InstallScope::Local { project_path } => project_path.join("opencode.json"),
+        InstallScope::Local { project_path } => opencode_project_config_path(project_path),
     }
+}
+
+/// Path to the project-local `opencode.json` used by `--local` and doctor.
+fn opencode_project_config_path(project_path: &Path) -> std::path::PathBuf {
+    project_path.join(CONFIG_FILE_NAME)
 }
 
 /// AGENTS.md path for this install: global prompt path, or
@@ -506,13 +547,20 @@ fn doctor_check_config(dc: &mut DoctorCounters, home: &Path, v2: bool) {
         config_path.display()
     ));
 
-    let command = mcp_entry["command"].as_array();
-    let has_serve = command.is_some_and(|arr| arr.iter().any(|v| v.as_str() == Some("serve")));
-    if has_serve {
-        dc.pass("MCP server args include \"serve\"");
+    if has_serve_arg(mcp_entry) {
+        dc.pass(&format!("MCP server args include \"{SERVE_ARG}\""));
     } else {
-        dc.fail("MCP server args missing \"serve\" — run `tokensave install --agent opencode`");
+        dc.fail(&format!(
+            "MCP server args missing \"{SERVE_ARG}\" — run `tokensave install --agent opencode`"
+        ));
     }
+}
+
+/// Whether the MCP entry launches `tokensave serve`.
+fn has_serve_arg(mcp_entry: &serde_json::Value) -> bool {
+    mcp_entry["command"]
+        .as_array()
+        .is_some_and(|args| args.iter().any(|arg| arg.as_str() == Some(SERVE_ARG)))
 }
 
 /// Check the rules surface the detected major actually reads: the managed

@@ -17,6 +17,9 @@ same pointer files on `master` and `beta`.
   repository. This rule applies to every fork. Use a work branch instead of
   working directly on `master`, unless the user explicitly requests a direct
   commit.
+- When the user explicitly requests a direct upstream push, push the intended
+  commit to the requested branch in `aovestdipaperino/tokensave`. Use a
+  fast-forward push and skip the fork and pull request workflow.
 - Name branches `<type>/<short-description>`, using the same Conventional
   Commits types as commit messages (for example `feat/dart-annotations`,
   `fix/utf16-sync`, `refactor/resolver-lookup`, `ci/release-workflow`). Keep
@@ -119,13 +122,15 @@ overwritten.
   README if it mentions the behavior, in the same change. A pull request that
   changes such behavior without the matching documentation update is
   incomplete.
-- Describe each topic on one guide page and link to it elsewhere. The
-  installation commands are the one intended duplicate: keep
-  `docs/guide/INSTALLATION.md` consistent with the README installation guide
-  and the branch-specific installation rules above. The README keeps only the
-  common methods; less common ones, such as installing from upstream
-  `master`, live only in `docs/guide/INSTALLATION.md` and are linked from the
-  README.
+- Keep one authoritative page per documentation topic. Link to it from the
+  README, contributor guidance, and other docs. Keep the installation commands
+  consistent between the README and [the installation guide](docs/guide/INSTALLATION.md),
+  as required by the branch-specific installation rules above.
+  The README covers common methods. Less common methods, such as installing
+  from upstream `master`, belong in the installation guide.
+- When moving or replacing documentation, carry over any unique, current
+  guidance, update incoming links and indexes, and remove the superseded page
+  in the same change. See [the language guide feedback](https://github.com/aovestdipaperino/tokensave/pull/1131#issuecomment-7230363454).
 - New guide pages use uppercase, hyphenated file names, a single `# Title`
   (the wiki page is named after it), and an entry in both the `wiki-sidebar`
   list in `docs/guide/README.md` and the README documentation table.
@@ -369,7 +374,7 @@ use one component per `Path`/`PathBuf` `join` or `push` call for hard-coded
 relative filesystem paths, as in PR #738. Preserve external path inputs,
 portable string formats, and documented path-syntax test fixtures.
 
-- Toolchain is pinned by `rust-toolchain.toml` (Rust 1.100.0, clippy + rustfmt).
+- Toolchain is pinned by `rust-toolchain.toml` (Rust 1.100.1, clippy + rustfmt).
 - `cargo build` builds the default `full` feature set (50+ languages). For fast dev cycles use `cargo build --no-default-features --features lite` (or `medium`).
 - `cargo test --workspace --locked --features test-transport` is the CI test command; CI also runs `cargo test --workspace --locked --no-default-features --features lite` and `cargo check --workspace --all-targets --locked --no-default-features --features medium` on Linux. On Windows set `RUST_MIN_STACK=8388608` (CI does this; async-heavy tests overflow the 1 MB MSVC default).
 - `cargo clippy --workspace --all-targets` (CI runs it with `continue-on-error: true`).
@@ -378,6 +383,7 @@ portable string formats, and documented path-syntax test fixtures.
 - Pi extension prompt/relay tests: `node --experimental-strip-types --test tests/pi_extension_test.mjs` (Node 22.6+ with TypeScript stripping support; separate from Cargo tests; run by the `Pi extension` CI job).
 - Python comparison benchmark tests: `python3 -B -m unittest discover -s benchmarks/tests -v` (POSIX, Python 3.12 in CI; no repository downloads or benchmark binaries; run by the `Python comparison benchmark` CI job).
 - Documentation checks: `python3 scripts/wiki/sync_wiki.py check` (links, anchors, wiki sidebar) and `python3 -m unittest discover -s scripts/wiki`; preview the wiki with `python3 scripts/wiki/sync_wiki.py build --out /tmp/tokensave-wiki`. Run by `.github/workflows/wiki.yml`, separate from Cargo tests.
+- Windows Cargo upgrade tests: after building the `tokensave` binary, set `TOKENSAVE_TEST_EXE` to its path and run `python tests/windows_cargo_upgrade_test.py`. The tests use disposable install roots and a local Cargo fixture.
 - `src/lib.rs` denies `clippy::all`, `clippy::unwrap_used`, and `clippy::expect_used`, and warns on `clippy::pedantic` — avoid `unwrap()`/`expect()` in library code.
 - Language-specific tests: `cargo test --test integration rust_extraction_test::`; single test: `cargo test test_find_stale_files`; filter: `cargo test sync`. Lite-only local loop: `cargo test-lite`.
 - Integration tests live in `tests/` (one file per module/language) but compile into a single binary, `tests/integration.rs` (`autotests = false`): a new test file must be added there as a `mod`. Files that mutate env vars or the `cancel` flag are separate `[[test]]` targets in `Cargo.toml` instead. Helpers are shared via `crate::common` (`tests/common/mod.rs`); fixtures are in `tests/fixtures/`. See CONTRIBUTING.md "Test layout".
@@ -415,6 +421,17 @@ portable string formats, and documented path-syntax test fixtures.
   branch-specific until the implementation is merged; do not copy commands to
   branches that lack the implementation.
 
+## Periodic integrity checks (master candidate)
+
+- `tokensave integrity-check <database> [--full|--status]` uses a bounded,
+  read-only child and never invokes recovery or migrations. Keep child timeout,
+  cancellation/reaping, cross-process lock and diagnostic bounds intact.
+- MCP checks are opt-in and run only during idle time; `integrity_interval_secs`
+  defaults to 0 (disabled), and 86400 is the suggested daily setting. Checks deferred for activity retry after
+  `DEFERRED_RETRY_SECS`; every other attempt counts toward the full interval.
+  `doctor` reports the interval and last result. See [docs/DATABASE-INTEGRITY.md](docs/DATABASE-INTEGRITY.md).
+- Focused tests: `cargo test --test integration integrity_test::`.
+  This guidance is branch-specific until merged; beta lacks this implementation.
 ## Experimental SCIP comparison (master candidate)
 
 - `tokensave scip-compare` (#1100) requires `"enable_scip": true` in the project
@@ -472,7 +489,7 @@ Pipeline: source files → tree-sitter parse → language extractors → nodes/e
 
 ## Setup and environment
 
-- Rust 1.100.0 pinned via `rust-toolchain.toml`.
+- Rust 1.100.1 pinned via `rust-toolchain.toml`.
 - `.cargo/config.toml` sets `CFLAGS`/`CXXFLAGS=-DNDEBUG` (disable C/C++ assertions in vendored grammars), isolates `core.hooksPath` for tests that create real git repos, and reserves an 8 MB main-thread stack on Windows MSVC.
 - Env-var policy: tokensave-owned variables must start with `TOKENSAVE_`; enforced by `tests/env_var_namespace_test.rs`. External (OS/Cargo/git/agent) vars need an explicit allowlist rationale. Never print env-var values (some carry auth material).
 - `TOKENSAVE_LOG` controls structured stderr diagnostics (off by default). `--log-level` and `--debug` override it. Keep fields allowlisted and review hook and MCP stdout isolation when adding events. See [Debug diagnostics](docs/guide/TROUBLESHOOTING.md#debug-diagnostics).
@@ -501,5 +518,6 @@ Pipeline: source files → tree-sitter parse → language extractors → nodes/e
 - **Multi-agent work assumes git worktrees.** tokensave detects nested worktrees and serves the correct branch graph; changes accumulate independently and reconcile via merge/rebase.
 - **`codegraph` is a git submodule** (`codegraph/`), not part of the crate.
 - **`test-transport` feature** adds test-only JSON-RPC transport hooks in `src/mcp/`.
-- **Release workflow** builds per-platform binaries with `--locked` on the pinned toolchain and skips beta/prerelease tags. `release-beta.yml` is disabled: its jobs are gated on the `BETA_CHANNEL_ENABLED` repository variable (`vars`, because `env` is not available in a job-level `if:`), and beta installs from the `beta` branch.
+- **Release workflow** reads the Rust pin from `rust-toolchain.toml` at the selected commit. Stable build, publish and smoke jobs install and explicitly select that toolchain for locked Cargo operations. The workflow skips beta/prerelease tags. Beta installs from the `beta` branch.
 - **Publish through the Release workflow.** Create a stable draft with an existing tag, then dispatch `release.yml` with the tag and `publish_draft=true`. The same commit must pass the packaged-crate matrix and native release smoke checks before the workflow makes the draft public. See [release smoke tests](docs/RELEASE-SMOKE.md) for local commands, recovery and post-publication verification. A manual `cargo publish` bypasses the gate and leaves the binary distributions and checksums behind. The separate release-drift workflow checks the resulting stable package and GitHub release.
+- The packaged-crate smoke matrix fails on Cargo warnings attributed to the TokenSave crate or its manifest and retains the build log.

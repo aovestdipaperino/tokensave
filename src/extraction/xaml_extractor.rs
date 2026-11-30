@@ -30,6 +30,18 @@ struct StartTag {
     name: String,
     attrs: Vec<(String, String)>,
     line: u32,
+    parent: Option<usize>,
+    context_property: Option<usize>,
+    context_object: Option<usize>,
+    multiple_context_children: bool,
+}
+
+impl StartTag {
+    fn attribute(&self, name: &str) -> Option<&str> {
+        self.attrs
+            .iter()
+            .find_map(|(key, value)| (key == name).then_some(value.as_str()))
+    }
 }
 
 impl XamlExtractor {
@@ -63,6 +75,12 @@ impl XamlExtractor {
         // The root element's x:Class is the view's identity; everything in
         // the file hangs off it. Without x:Class (resource dictionaries,
         // styles) children parent to the file node.
+        let code_behind = tags.first().and_then(|root| {
+            root.attrs.iter().find_map(|(key, value)| {
+                (key == "x:Class" && value.split('.').all(Self::is_identifier))
+                    .then_some(value.as_str())
+            })
+        });
         let class_id = tags.first().and_then(|root| {
             let class_attr = root
                 .attrs
@@ -97,8 +115,59 @@ impl XamlExtractor {
         });
         let parent_id = class_id.as_deref().unwrap_or(&file_node_id);
 
+        if let Some(class) = code_behind {
+            unresolved_refs.push(UnresolvedRef {
+                from_node_id: parent_id.to_string(),
+                reference_name: format!("xaml::{class}"),
+                reference_kind: EdgeKind::Uses,
+                line: tags.first().map_or(0, |tag| tag.line),
+                column: 0,
+                file_path: file_path.to_string(),
+            });
+        }
         let mut seen_uses: std::collections::HashSet<String> = std::collections::HashSet::new();
-        for tag in &tags {
+        let mut type_names = Vec::new();
+        let mut data_types: Vec<Option<usize>> = Vec::with_capacity(tags.len());
+        for (index, tag) in tags.iter().enumerate() {
+            let declared_type = match tag.attribute("x:DataType") {
+                Some(value) => Self::resolve_data_type(&tags, index, value),
+                None if tag.attribute("DataContext").is_some() => None,
+                None if tag.context_property.is_some() => tag
+                    .context_property
+                    .filter(|&property| !tags[property].multiple_context_children)
+                    .and_then(|property| tags[property].context_object)
+                    .and_then(|object| {
+                        let child = &tags[object];
+                        if child
+                            .attrs
+                            .iter()
+                            .any(|(name, _)| !name.starts_with("xmlns:"))
+                        {
+                            return None;
+                        }
+                        let prefix = child.prefix.as_deref()?;
+                        Self::resolve_data_type(&tags, object, &format!("{prefix}:{}", child.name))
+                    }),
+                None => None,
+            };
+            let type_index = declared_type
+                .map(|name| {
+                    let index = type_names.len();
+                    type_names.push(name);
+                    index
+                })
+                .or_else(|| {
+                    if tag.attribute("x:DataType").is_some()
+                        || tag.attribute("DataContext").is_some()
+                        || tag.context_property.is_some()
+                        || tag.name.ends_with("Template")
+                    {
+                        return None;
+                    }
+                    tag.parent.and_then(|parent| data_types[parent])
+                });
+            data_types.push(type_index);
+            let data_type = type_index.map(|index| type_names[index].as_str());
             // Project-defined control: any namespace prefix except the XAML
             // language namespaces (x:) and designer/markup-compat noise
             // (d:, mc:). Prefixed elements name CLR types brought in via
@@ -121,6 +190,16 @@ impl XamlExtractor {
             }
 
             for (attr, value) in &tag.attrs {
+                if let Some((owner, member)) = data_type.zip(Self::binding_path(value)) {
+                    unresolved_refs.push(UnresolvedRef {
+                        from_node_id: parent_id.to_string(),
+                        reference_name: format!("xaml::{owner}::{member}"),
+                        reference_kind: EdgeKind::Uses,
+                        line: tag.line,
+                        column: 0,
+                        file_path: file_path.to_string(),
+                    });
+                }
                 if attr == "x:Name" || attr == "Name" {
                     let id = generate_node_id(file_path, &NodeKind::Field, value, tag.line);
                     nodes.push(Self::make_node(
@@ -147,10 +226,12 @@ impl XamlExtractor {
                         line: Some(tag.line),
                         resolved_by: None,
                     });
-                } else if Self::is_event_attr(attr) && Self::is_identifier(value) {
+                } else if let Some(class) =
+                    code_behind.filter(|_| Self::is_event_attr(attr) && Self::is_identifier(value))
+                {
                     unresolved_refs.push(UnresolvedRef {
                         from_node_id: parent_id.to_string(),
-                        reference_name: value.clone(),
+                        reference_name: format!("xaml::{class}::{value}"),
                         reference_kind: EdgeKind::Calls,
                         line: tag.line,
                         column: 0,
@@ -169,6 +250,66 @@ impl XamlExtractor {
         };
         result.sanitize();
         result
+    }
+
+    fn resolve_data_type(tags: &[StartTag], index: usize, value: &str) -> Option<String> {
+        let (prefix, name) = value.split_once(':')?;
+        if !Self::is_identifier(name) {
+            return None;
+        }
+        let key = format!("xmlns:{prefix}");
+        let mut scope = Some(index);
+        while let Some(current) = scope {
+            let tag = &tags[current];
+            if let Some(namespace) = tag.attribute(&key) {
+                let namespace = namespace
+                    .strip_prefix("clr-namespace:")
+                    .or_else(|| namespace.strip_prefix("using:"))?;
+                return namespace
+                    .split('.')
+                    .all(Self::is_identifier)
+                    .then(|| format!("{namespace}.{name}"));
+            }
+            scope = tag.parent;
+        }
+        None
+    }
+
+    fn binding_path(value: &str) -> Option<&str> {
+        let value = value
+            .strip_prefix("{Binding ")
+            .or_else(|| value.strip_prefix("{CompiledBinding "))?
+            .strip_suffix('}')?;
+        let mut arguments = value.split(',').map(str::trim);
+        let first = arguments.next()?;
+        let path = first.split_once('=').map_or(first, |(key, path)| {
+            if key.trim() == "Path" {
+                path.trim()
+            } else {
+                ""
+            }
+        });
+        if !path.split('.').all(Self::is_identifier) {
+            return None;
+        }
+        // These options preserve the source and path. Reject markup extensions,
+        // explicit sources and any option whose semantics are not modeled here.
+        arguments
+            .all(|argument| {
+                argument.split_once('=').is_some_and(|(key, value)| {
+                    matches!(
+                        (key.trim(), value.trim()),
+                        (
+                            "Mode",
+                            "Default" | "OneTime" | "OneWay" | "TwoWay" | "OneWayToSource"
+                        ) | (
+                            "UpdateSourceTrigger",
+                            "Default" | "PropertyChanged" | "LostFocus" | "Explicit"
+                        )
+                    )
+                })
+            })
+            .then_some(path)
     }
 
     /// XAML event attributes take a code-behind method name as their value.
@@ -220,10 +361,11 @@ impl XamlExtractor {
 
     /// Minimal XML start-tag scanner. Handles comments, processing
     /// instructions, CDATA, and single/double-quoted attribute values;
-    /// ignores end tags and text content. Line numbers are 0-based.
+    /// tracks element ancestry and ignores text content. Line numbers are 0-based.
     fn scan_tags(source: &str) -> Vec<StartTag> {
         let bytes = source.as_bytes();
-        let mut tags = Vec::new();
+        let mut tags: Vec<StartTag> = Vec::new();
+        let mut parent: Option<usize> = None;
         let mut i = 0;
         let mut line: u32 = 0;
 
@@ -238,13 +380,32 @@ impl XamlExtractor {
                         i = Self::skip_until(bytes, i + 4, b"-->", &mut line);
                     } else if bytes[i..].starts_with(b"<![CDATA[") {
                         i = Self::skip_until(bytes, i + 9, b"]]>", &mut line);
-                    } else if bytes[i..].starts_with(b"<?")
-                        || bytes[i..].starts_with(b"<!")
-                        || bytes[i..].starts_with(b"</")
-                    {
+                    } else if bytes[i..].starts_with(b"</") {
+                        parent = parent.and_then(|index| tags[index].parent);
+                        i = Self::skip_until(bytes, i + 2, b">", &mut line);
+                    } else if bytes[i..].starts_with(b"<?") || bytes[i..].starts_with(b"<!") {
                         // Processing instruction, DOCTYPE, or end tag.
                         i = Self::skip_until(bytes, i + 2, b">", &mut line);
-                    } else if let Some((tag, next)) = Self::parse_start_tag(source, i, &mut line) {
+                    } else if let Some((mut tag, next)) =
+                        Self::parse_start_tag(source, i, &mut line)
+                    {
+                        tag.parent = parent;
+                        if tag.name.ends_with(".DataContext") {
+                            if let Some(index) = parent {
+                                tags[index].context_property = Some(tags.len());
+                            }
+                        }
+                        if let Some(index) =
+                            parent.filter(|&index| tags[index].name.ends_with(".DataContext"))
+                        {
+                            if tags[index].context_object.is_some() {
+                                tags[index].multiple_context_children = true;
+                            }
+                            tags[index].context_object = Some(tags.len());
+                        }
+                        if !bytes[..next].ends_with(b"/>") {
+                            parent = Some(tags.len());
+                        }
                         tags.push(tag);
                         i = next;
                     } else {
@@ -278,7 +439,7 @@ impl XamlExtractor {
         // Tag name: [prefix:]Name
         let name_start = i;
         while i < bytes.len()
-            && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_' || bytes[i] == b':')
+            && (bytes[i].is_ascii_alphanumeric() || matches!(bytes[i], b'_' | b':' | b'.'))
         {
             i += 1;
         }
@@ -362,6 +523,10 @@ impl XamlExtractor {
                 name,
                 attrs,
                 line: tag_line,
+                parent: None,
+                context_property: None,
+                context_object: None,
+                multiple_context_children: false,
             },
             i,
         ))

@@ -76,7 +76,7 @@ The MCP server and the agent hooks resolve the project the same way. Search path
 - **Git repositories.** If no project exists yet, `init` from inside a git repository initializes the repository root (or the linked worktree root), not the current directory.
 - **Repository boundaries.** A git repository root is an isolation boundary. Inside a nested, independent repository (a nested clone or a submodule), commands never use an outer repository's index; run `tokensave init` there to give it its own. A linked worktree nested in its main checkout borrows the main index until it has an index of its own. The MCP server puts the borrowed-worktree notice on each response. `tokensave status`, `tokensave sync` and `tokensave tool` print it on stderr. Run `tokensave init` in the worktree to give it its own index.
 - **Non-git projects.** A `.tokensave/` in a folder that is not inside a git repository works the same way, including for any repositories inside that folder.
-- **Linked worktrees inside a checkout.** The index of a checkout does not include a linked worktree that lies inside it (`git worktree add <dir>` run in the repository). That directory is a second working tree of the same repository, so the scan does not enter it, and no `include` or `force_include` glob admits it. To index it, run `tokensave init` in the worktree. A nested clone and a submodule are repositories of their own, and the scan enters them as before.
+- **Linked worktrees inside a checkout.** The index of a checkout does not include a linked worktree that lies inside it (`git worktree add <dir>` run in the repository). That directory is a second working tree of the same repository, so the scan does not enter it, and no `include` or `force_include` glob admits it. To index it, run `tokensave init` in the worktree. The parent scan also skips nested clones with their own `.git` directory and removes previously indexed clone paths on the next sync. Initialize a clone separately to query it. Git submodules with a `.git` pointer file remain in the parent scan.
 - **Explicit roots.** `tokensave init <path>`, `--path` (`-p`), and `tool --project <path>` use the directory you pass, with no discovery.
 - **Broken installs.** A `.tokensave/` with a `config.json` but no database is reported instead of being skipped in favor of an outer project. A config that cannot be parsed is an error that names the file to fix.
 
@@ -198,9 +198,9 @@ on purpose. The check needs a git repository and is skipped outside one.
 
 `tokensave_files` covers more than source. Files whose extension is listed in
 `artifact_extensions` (`.feature`, `.json`, `.yaml`, `.yml`, `.sql`, `.toml`,
-`.proto`, `.graphql`, `.md`, `.bnd`, `.bndrun` by default) are tracked by path
+`.proto`, `.graphql`, `.md`, `.bnd`, `.bndrun`, `.resx`, `.config` by default) are tracked by path
 so questions like "where are the `.feature` files for the login flow?" have a
-graph answer rather than a blocked `find` (#323). They are never parsed and contribute no symbols;
+graph answer rather than a blocked `find` (#323). They contribute no graph symbols.
 `kind: "artifact"` and `kind: "code"` filter between the two, and analyses that
 mean "code" exclude them. An extension already handled by a language extractor
 is ignored in this list, so it cannot be used to stop a language being parsed.
@@ -215,3 +215,159 @@ lines are searched like any other, reported with `enclosing: null` since there
 is no symbol context. A literal response that could not reach every tracked
 file says so in an `unscanned` block naming the count and the extensions, so a
 partial answer is never presented as a complete one.
+
+## C# and .NET discovery
+
+Run `tokensave dotnet assignment --name Text --path src` against an indexed project.
+The other syntax modes are `call`, `attribute` and `comparison`. Assignments
+match plain assignments with literal right-hand sides. Method invocations
+and attributes match their terminal name. Comparisons match `==`, `!=`,
+`<`, `<=`, `>` or `>=`. Results include a one-based byte
+range with an exclusive end and the nearest named declaration. Comments and
+string contents are not parsed as separate constructs.
+
+Run `tokensave dotnet resources --path src` to discover RESX keys and keys in
+the `appSettings` and `connectionStrings` sections of .NET XML configuration.
+For an existing index, add `resx` and `config` to your saved
+`artifact_extensions` if absent, then run `tokensave sync`. XML values are omitted and documents with DTDs
+are rejected. UTF-8 RESX variants are grouped by directory and filename
+stem with a locale suffix such as `fr-FR`. Each result reports duplicates
+within one file, missing keys across observed variants and candidate unused
+resources. Use `missing-translations` or `unused-resources` to filter those
+findings directly. Common C# resource manager calls, generated property accesses such as `Resources.Key` and configuration index accesses are checked syntactically.
+Dynamic keys, custom class names that differ from the RESX stem, indirect references, other XML
+sections and external configuration files may require manual review.
+
+Run `tokensave dotnet strings --language csharp --path src --category ui` to
+list C# string literal source text. Omit the category to include every
+classification, or select one such as `ui`, `dialog`, `exception`,
+`logging`, `configuration-key`, `path`, `url` (HTTP or HTTPS), or `unknown`. Categories are
+based on syntax. Results include source ranges, the enclosing symbol and
+the parent syntax kind. Check `value_truncated` for clipped text and the
+scan summary for skipped files.
+
+MCP exposes the same modes through `tokensave_dotnet` in
+`tokensave_more` area `navigate`. For string discovery, set `kind` to
+`strings` and optionally pass `language` and `category`. For syntax and resource
+queries, use a project-relative indexed path with `/` separators and an exact
+name or key when filtering. Continue with the reported
+`next_offset` against the same query. Each request scans at most 256
+eligible indexed files and 8 MiB total, with a 512 KiB limit per file. Each page is also capped at 12 KiB of
+match data.
+Narrow the path when `scan_truncated` is true. A directory filter limits
+both definitions and reference coverage. Discovery reads the indexed
+checkout and requires its graph when branch indexes are present.
+
+
+### Embedded SQL
+
+Run `tokensave dotnet sql --path src --name select` to find SQL statements
+in indexed C# strings and literal concatenations. The operation filter is
+optional. In MCP, use `tokensave_dotnet` with `kind: sql` and the same path
+and name filters. Results include the C# expression range, enclosing symbol,
+and syntactic relation, column, or procedure candidates when parsing succeeds.
+
+The generic and T-SQL parsers provide syntax-level coverage. Dynamic strings
+with a recognizable SQL prefix are reported separately, without inferred
+references. Prose and strings with no recognizable SQL prefix may be excluded.
+Expressions above 4 KiB are skipped. Results omit SQL bodies and parameter
+values. SQL is never executed, and results carry no schema validation.
+
+### XAML relationships
+
+XAML and AXAML views can link to a uniquely matched C# code-behind class
+and its event handlers using `x:Class`. Property and command bindings
+can link to a C# field or property when an enclosing element declares
+`x:DataType` with an in-scope CLR namespace alias or supplies a plain
+project-defined object in a WPF `DataContext` property element. Other explicit
+data context overrides and template boundaries stop inheritance. Dotted
+paths can link to their final member when each step has a unique indexed
+C# declaration and the intermediate types can be identified. Binding paths
+can use positional syntax or `Path=`, with the standard `Mode` and
+`UpdateSourceTrigger` options. Named controls appear in symbol search through
+`x:Name` or `Name`. Bindings with source overrides such as `ElementName`,
+converters, indexers or runtime-only data contexts require manual inspection.
+Literal search remains available for these expressions. A full reindex picks
+up the new relationships in views that were already indexed.
+
+### WinForms Designer event bindings
+
+TokenSave follows conventional event subscriptions in `.Designer.cs`
+files. It recognizes controls constructed with a fully qualified
+`System.Windows.Forms` type in `InitializeComponent`, then looks for a
+unique handler in the same partial type and its companion `.cs` file.
+Navigation and impact use `uses` relationships with `winforms-event`
+provenance. Aliases, indirect subscriptions and ambiguous handler
+overloads are outside this coverage. Run `tokensave sync --force` once
+to extract bindings from an existing index.
+
+### Build configurations
+
+Use `msbuild` to inspect static project declarations and local imports.
+Results distinguish active, inactive and unknown applicability. Use
+`msbuild-strings` to list literals in indexed C# files selected for a
+configuration and target framework.
+
+```sh
+tokensave dotnet msbuild --path src/App.csproj --name Debug/net8.0
+tokensave dotnet msbuild-strings --path src/App.csproj --name Debug/net8.0
+```
+
+For the same queries in MCP, call `tokensave_dotnet` with `kind` set to
+`msbuild` or `msbuild-strings`, `path` set to the project-relative `.csproj`
+path, and `name` set to the scope, such as `Debug/net8.0`. These queries
+reread project files and local imports on each request. For
+`Microsoft.NET.Sdk`, membership includes local C# files by default and skips
+dot directories and the top-level `bin` and `obj` directories. Active
+literal `Compile Include` and `Compile Remove` items adjust the set.
+`EnableDefaultItems` and `EnableDefaultCompileItems` can disable defaults.
+Custom default exclusions and implicit `Directory.Build.props` or
+`Directory.Build.targets` can make membership incomplete. General item glob
+expansion, property substitution and preprocessor evaluation require
+additional build information.
+
+Scoped string discovery evaluates C# `#if`, `#elif` and `#else` using
+literal `DefineConstants` from the project and supported local imports.
+Later active assignments replace earlier values. A standalone
+`$(DefineConstants)` entry preserves the previously declared symbols.
+SDK-injected symbols, unsupported property expressions and file-local
+`#define` or `#undef` can leave branches unknown. The response reports
+omitted unknown candidates in `unknown_conditional_matches`.
+Unscoped C# discovery keeps its existing behavior.
+
+Use the `build-context` CLI command to list source membership.
+Supply a project-relative compilation database for the desired CMake
+configuration, or supply a `.csproj` and an MSBuild scope.
+
+```sh
+tokensave build-context --database build/compile_commands.json
+tokensave build-context --database src/App.csproj --scope Debug/net8.0
+```
+
+Add `--node-id <id>` to restrict either result to member files containing
+direct indexed dependents of the given symbol. Add `--depth` (1–8) to follow
+additional dependency hops. Each hop stays within the selected source
+membership. The starting symbol can be outside that membership, for example
+in a referenced project. The graph supplies the dependency edges, so the
+filter applies at file level and does not reevaluate edges inside conditional
+compilation branches. Continue with `--offset`
+using the returned `next_offset` until it is null. For compilation databases,
+`skipped_entries` counts paths the reader could not resolve as usable
+project-local paths. The command reads local files without running a build
+or executing compilation commands. Headers and files from referenced
+projects need their own source membership metadata.
+
+Add `--dependencies` to walk outgoing dependencies instead of incoming
+impact. The seed can be outside the selected source set in either direction,
+but every followed hop stays within it. When an explicit walk is requested
+with `--depth` or `--dependencies`, the response includes
+`traversal_truncated`: `true` when the walk reached its graph node budget,
+`false` otherwise, and `null` for a plain `--node-id` lookup. The walk uses
+only existing indexed edges; compiler linkage, header membership, and
+references between separately selected build contexts still require
+additional metadata.
+
+Use `--source <path>` with a project-relative path to report whether one
+source file is `active`, `inactive`, or `unknown` in the selected
+configuration. This checks metadata only and does not initialize or index
+the project.

@@ -2,18 +2,22 @@
 //! `OpenAI` Codex CLI agent integration.
 //!
 //! Handles registration of the tokensave MCP server in Codex's config
-//! file (`~/.codex/config.toml`), per-tool auto-approval settings,
-//! and prompt rules via `AGENTS.md`. Codex has no hook system.
+//! file (user or project `.codex/config.toml`), per-tool auto-approval settings,
+//! the PreToolUse shell hook, and prompt rules via `AGENTS.md`.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use serde_json::{json, Value};
+
+use crate::agents::fs;
 use crate::errors::{Result, TokenSaveError};
 
 use super::*;
 
 /// Keys and defaults of a Codex `[mcp_servers.<name>]` table (#587).
 mod codex_config {
+    pub const CONFIG_FILE: &str = "config.toml";
     /// Seconds Codex waits for a server to finish `initialize` and
     /// `tools/list`; slower servers are dropped and their tools never appear.
     pub const STARTUP_TIMEOUT_SEC_KEY: &str = "startup_timeout_sec";
@@ -32,11 +36,17 @@ mod codex_config {
     pub const DISABLED_TOOLS_KEY: &str = "disabled_tools";
     /// Extra environment for the server process.
     pub const ENV_KEY: &str = "env";
+    pub const CWD_KEY: &str = "cwd";
     /// Extra time the doctor probe allows past the timeout, to tell "slow"
     /// from "hung".
     pub const PROBE_GRACE_SECS: u64 = 10;
     /// File stem of a command the doctor probe is willing to launch.
     pub const TOKENSAVE_COMMAND_STEM: &str = "tokensave";
+    pub const HOOKS_FILE: &str = "hooks.json";
+    pub const HOOKS_KEY: &str = "hooks";
+    pub const PRE_TOOL_USE: &str = "PreToolUse";
+    pub const SHELL_MATCHER: &str = "^(Bash|shell_command)$";
+    pub const SHELL_HOOK: &str = "hook-pre-tool-use-codex";
 }
 
 /// `OpenAI` Codex CLI agent.
@@ -51,12 +61,28 @@ impl AgentIntegration for CodexIntegration {
         "codex"
     }
 
+    fn supports_local(&self) -> bool {
+        true
+    }
+
     fn install(&self, ctx: &InstallContext) -> Result<()> {
-        let codex_dir = ctx.home.join(".codex");
-        std::fs::create_dir_all(&codex_dir).ok();
-        let config_path = codex_dir.join("config.toml");
+        let codex_dir = config_dir(ctx);
+        std::fs::create_dir_all(&codex_dir).map_err(|error| TokenSaveError::Config {
+            message: format!("failed to create {}: {error}", codex_dir.display()),
+        })?;
+        let config_path = codex_dir.join(codex_config::CONFIG_FILE);
 
         install_mcp_server(&config_path, &ctx.tokensave_bin, ctx)?;
+        if ctx.is_local() {
+            crate::agent_note!(
+                "Start a new Codex session in the trusted project to load TokenSave."
+            );
+            return Ok(());
+        }
+        install_shell_hook(
+            &codex_dir.join(codex_config::HOOKS_FILE),
+            &ctx.tokensave_bin,
+        )?;
 
         let agents_md = codex_dir.join("AGENTS.md");
         install_prompt_rules(&agents_md)?;
@@ -65,12 +91,13 @@ impl AgentIntegration for CodexIntegration {
         crate::agent_note!("Setup complete. Next steps:");
         crate::agent_note!("  1. cd into your project and run: tokensave init");
         crate::agent_note!("  2. Start a new Codex session — tokensave tools are now available");
+        crate::agent_note!("  3. Use /hooks in Codex to review and trust the TokenSave shell hook");
         Ok(())
     }
 
     fn uninstall(&self, ctx: &InstallContext) -> Result<()> {
-        let codex_dir = ctx.home.join(".codex");
-        let config_path = codex_dir.join("config.toml");
+        let codex_dir = config_dir(ctx);
+        let config_path = codex_dir.join(codex_config::CONFIG_FILE);
 
         if has_user_approvals(&config_path, ctx) {
             crate::agent_note!("  MCP entry kept because it contains user-managed tool approvals.");
@@ -78,8 +105,18 @@ impl AgentIntegration for CodexIntegration {
             uninstall_mcp_server(&config_path)?;
         }
 
+        if ctx.is_local() {
+            crate::agent_note!("Start a new Codex session for changes to take effect.");
+            return Ok(());
+        }
+
         let agents_md = codex_dir.join("AGENTS.md");
         uninstall_prompt_rules(&agents_md);
+        let hooks_path = codex_dir.join(codex_config::HOOKS_FILE);
+        let mut hooks = load_json_file_strict(&hooks_path)?;
+        if remove_shell_hook(&mut hooks) {
+            write_json_file(&hooks_path, &hooks)?;
+        }
 
         crate::agent_note!();
         crate::agent_note!("Uninstall complete. Tokensave has been removed from Codex CLI.");
@@ -92,8 +129,8 @@ impl AgentIntegration for CodexIntegration {
         ctx: &InstallContext,
         plan: &mut crate::agents::uninstall::UninstallPlan,
     ) -> Result<()> {
-        let codex_dir = ctx.home.join(".codex");
-        let config_path = codex_dir.join("config.toml");
+        let codex_dir = config_dir(ctx);
+        let config_path = codex_dir.join(codex_config::CONFIG_FILE);
 
         if has_user_approvals(&config_path, ctx) {
             plan.skipped("MCP server", "contains user-managed tool approvals");
@@ -101,15 +138,26 @@ impl AgentIntegration for CodexIntegration {
             plan.toml_mcp(&config_path);
         }
 
+        if ctx.is_local() {
+            return Ok(());
+        }
+
         let agents_md = codex_dir.join("AGENTS.md");
         plan.rules(&agents_md, crate::agents::rules::LEGACY_RULES_MARKER, &[]);
+        plan.json(
+            "Codex shell hook",
+            &codex_dir.join(codex_config::HOOKS_FILE),
+            false,
+            remove_shell_hook,
+        );
         Ok(())
     }
 
     fn healthcheck(&self, dc: &mut DoctorCounters, ctx: &HealthcheckContext) {
         crate::agent_note!("\n\x1b[1mCodex CLI integration\x1b[0m");
-        let codex_dir = ctx.home.join(".codex");
-        let config_path = codex_dir.join("config.toml");
+        let codex_dir = fs::codex_home_dir(&ctx.home);
+        let config_path = codex_dir.join(codex_config::CONFIG_FILE);
+        self.healthcheck_project(dc, ctx);
         doctor_check_config(dc, &config_path, permissions_management_enabled(&ctx.home));
         if let Some(server) = load_toml_file(&config_path).ok().and_then(|config| {
             config
@@ -120,19 +168,48 @@ impl AgentIntegration for CodexIntegration {
         }) {
             doctor_check_launch(dc, &server, &ctx.project_path);
         }
+        doctor_check_shell_hook(dc, &codex_dir.join(codex_config::HOOKS_FILE));
         doctor_check_prompt(dc, &codex_dir);
     }
 
+    fn healthcheck_project(&self, dc: &mut DoctorCounters, ctx: &HealthcheckContext) -> bool {
+        let project_dir = fs::codex_config_dir(&ctx.project_path);
+        let config_path = project_dir.join(codex_config::CONFIG_FILE);
+        if project_dir == fs::codex_home_dir(&ctx.home) || !config_path.exists() {
+            return false;
+        }
+
+        match load_toml_file(&config_path) {
+            Ok(config)
+                if config
+                    .get("mcp_servers")
+                    .and_then(|servers| servers.get("tokensave"))
+                    .is_some_and(toml::Value::is_table) =>
+            {
+                dc.pass(&format!(
+                    "Codex project MCP server registered in {} (requires Codex project trust)",
+                    config_path.display()
+                ));
+                true
+            }
+            Ok(_) => false,
+            Err(error) => {
+                dc.fail(&format!("{error}"));
+                false
+            }
+        }
+    }
+
     fn is_detected(&self, home: &Path) -> bool {
-        home.join(".codex").is_dir()
+        fs::codex_home_dir(home).is_dir()
     }
 
     fn primary_config_path(&self, home: &Path) -> Option<std::path::PathBuf> {
-        Some(home.join(".codex").join("config.toml"))
+        Some(fs::codex_home_dir(home).join(codex_config::CONFIG_FILE))
     }
 
     fn has_tokensave(&self, home: &Path) -> bool {
-        let config = home.join(".codex").join("config.toml");
+        let config = fs::codex_home_dir(home).join(codex_config::CONFIG_FILE);
         if !config.exists() {
             return false;
         }
@@ -143,6 +220,13 @@ impl AgentIntegration for CodexIntegration {
                 .and_then(|v| v.get("tokensave"))
                 .is_some()
         })
+    }
+}
+
+fn config_dir(ctx: &InstallContext) -> PathBuf {
+    match &ctx.scope {
+        InstallScope::Global => fs::codex_home_dir(&ctx.home),
+        InstallScope::Local { project_path } => fs::codex_config_dir(project_path),
     }
 }
 
@@ -161,7 +245,7 @@ fn has_user_approvals(path: &Path, ctx: &InstallContext) -> bool {
         })
 }
 
-/// Register MCP server and auto-approve tools in ~/.codex/config.toml.
+/// Register the MCP server and manage tool approvals in the selected scope.
 ///
 /// With `manage_permissions` false (#1067) the per-tool approvals are the
 /// user's: an existing `tools` table is carried over unchanged and none is
@@ -244,7 +328,11 @@ fn install_mcp_server(config_path: &Path, tokensave_bin: &str, ctx: &InstallCont
         crate::agent_note!("{PERMISSIONS_USER_MANAGED_NOTE}");
     }
 
-    servers.insert("tokensave".to_string(), toml::Value::Table(server_table));
+    let server = toml::Value::Table(server_table);
+    if ctx.is_local() && servers.get("tokensave") == Some(&server) {
+        return Ok(());
+    }
+    servers.insert("tokensave".to_string(), server);
 
     write_toml_file(config_path, &config)?;
     crate::agent_note!(
@@ -264,7 +352,7 @@ fn install_prompt_rules(agents_md: &Path) -> Result<()> {
 // Uninstall helpers
 // ---------------------------------------------------------------------------
 
-/// Remove MCP server from ~/.codex/config.toml.
+/// Remove the MCP server from the selected configuration file.
 fn uninstall_mcp_server(config_path: &Path) -> Result<()> {
     if !config_path.exists() {
         return Ok(());
@@ -287,7 +375,9 @@ fn uninstall_mcp_server(config_path: &Path) -> Result<()> {
         table.remove("mcp_servers");
     }
     if table.is_empty() {
-        std::fs::remove_file(config_path).ok();
+        std::fs::remove_file(config_path).map_err(|error| TokenSaveError::Config {
+            message: format!("failed to remove {}: {error}", config_path.display()),
+        })?;
         crate::agent_note!(
             "\x1b[32m✔\x1b[0m Removed {} (was empty)",
             config_path.display()
@@ -535,7 +625,33 @@ fn doctor_check_launch(dc: &mut DoctorCounters, server: &toml::Table, project_pa
         ));
     }
 
-    doctor_probe_handshake(dc, &resolved, &args, server, project_path, timeout);
+    let probe_path = match server.get(codex_config::CWD_KEY) {
+        Some(value) => {
+            let Some(directory) = value.as_str().filter(|directory| !directory.is_empty()) else {
+                dc.fail("Codex MCP cwd must be a nonempty path string");
+                return;
+            };
+            let directory = project_path.join(directory);
+            if !directory.is_dir() {
+                dc.fail(&format!(
+                    "Codex MCP working directory does not exist or is not a directory: {}",
+                    directory.display()
+                ));
+                return;
+            }
+            dc.info(&format!(
+                "Codex MCP working directory: {}",
+                directory.display()
+            ));
+            directory
+        }
+        None => project_path.to_path_buf(),
+    };
+    if dc.read_only {
+        dc.info("Live MCP startup probe skipped in read-only mode");
+    } else {
+        doctor_probe_handshake(dc, &resolved, &args, server, &probe_path, timeout);
+    }
 }
 
 /// Launch the configured server once and time `initialize` + `tools/list`
@@ -609,4 +725,128 @@ fn doctor_probe_handshake(
 fn doctor_check_prompt(dc: &mut DoctorCounters, codex_dir: &Path) {
     let agents_md = codex_dir.join("AGENTS.md");
     check_shared_rules_block(dc, &agents_md, "codex");
+}
+
+fn is_shell_hook(handler: &Value) -> bool {
+    handler["type"] == "command"
+        && handler["command"]
+            .as_str()
+            .and_then(|command| command.rsplit_once(' '))
+            .is_some_and(|(binary, subcommand)| {
+                subcommand == codex_config::SHELL_HOOK
+                    && Path::new(binary.trim_start_matches("& ").trim_matches(['\'', '"']))
+                        .file_stem()
+                        .and_then(|stem| stem.to_str())
+                        .is_some_and(|stem| {
+                            stem.eq_ignore_ascii_case(codex_config::TOKENSAVE_COMMAND_STEM)
+                        })
+            })
+}
+
+fn remove_shell_hook(config: &mut Value) -> bool {
+    let Some(groups) = config
+        .get_mut(codex_config::HOOKS_KEY)
+        .and_then(|hooks| hooks.get_mut(codex_config::PRE_TOOL_USE))
+        .and_then(Value::as_array_mut)
+    else {
+        return false;
+    };
+    let mut changed = false;
+    groups.retain_mut(|group| {
+        let Some(handlers) = group
+            .get_mut(codex_config::HOOKS_KEY)
+            .and_then(Value::as_array_mut)
+        else {
+            return true;
+        };
+        let before = handlers.len();
+        handlers.retain(|handler| !is_shell_hook(handler));
+        let removed = handlers.len() != before;
+        changed |= removed;
+        !removed || !handlers.is_empty()
+    });
+    changed
+}
+
+fn install_shell_hook(path: &Path, binary: &str) -> Result<()> {
+    let mut config = load_json_file_strict(path)?;
+    remove_shell_hook(&mut config);
+    let invalid = || TokenSaveError::Config {
+        message: format!("Invalid Codex hook configuration in {}", path.display()),
+    };
+    let hooks = config
+        .as_object_mut()
+        .ok_or_else(invalid)?
+        .entry(codex_config::HOOKS_KEY)
+        .or_insert_with(|| json!({}))
+        .as_object_mut()
+        .ok_or_else(invalid)?;
+    let groups = hooks
+        .entry(codex_config::PRE_TOOL_USE)
+        .or_insert_with(|| json!([]))
+        .as_array_mut()
+        .ok_or_else(invalid)?;
+    let quoted = if cfg!(windows) {
+        format!("& '{}'", binary.replace('\'', "''"))
+    } else {
+        format!("'{}'", binary.replace('\'', "'\\''"))
+    };
+    let command = format!("{quoted} {}", codex_config::SHELL_HOOK);
+    groups.push(json!({
+        "matcher": codex_config::SHELL_MATCHER,
+        "hooks": [{"type": "command", "command": command}]
+    }));
+    write_json_file(path, &config)
+}
+
+fn doctor_check_shell_hook(dc: &mut DoctorCounters, path: &Path) {
+    match load_json_file_strict(path) {
+        Ok(config) => {
+            let configured = config[codex_config::HOOKS_KEY][codex_config::PRE_TOOL_USE]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|group| {
+                    group["matcher"] == codex_config::SHELL_MATCHER
+                        && group[codex_config::HOOKS_KEY]
+                            .as_array()
+                            .is_some_and(|handlers| handlers.iter().any(is_shell_hook))
+                });
+            if configured {
+                dc.pass("Codex PreToolUse shell hook configured");
+                dc.info("Use /hooks in Codex to confirm it is enabled and trusted");
+            } else {
+                dc.warn("Codex PreToolUse shell hook missing; run tokensave install --agent codex");
+            }
+        }
+        Err(error) => dc.fail(&format!("Codex hook configuration: {error}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shell_hook_install_is_idempotent_and_removal_preserves_other_handlers() -> Result<()> {
+        let dir = tempfile::tempdir().map_err(|error| TokenSaveError::Config {
+            message: error.to_string(),
+        })?;
+        let path = dir.path().join(codex_config::HOOKS_FILE);
+        let original = json!({
+            "hooks": {
+                "PreToolUse": [{"matcher": "Bash", "hooks": [{"type":"command","command":"other"}]}],
+                "Stop": [{"hooks": [{"type":"command","command":"other-stop"}]}]
+            }
+        });
+        write_json_file(&path, &original)?;
+        install_shell_hook(&path, "path with spaces/tokensave")?;
+        let first = load_json_file_strict(&path)?;
+        install_shell_hook(&path, "path with spaces/tokensave")?;
+        let mut second = load_json_file_strict(&path)?;
+        assert_eq!(first, second);
+        assert!(remove_shell_hook(&mut second));
+        assert_eq!(second, original);
+        Ok(())
+    }
 }
