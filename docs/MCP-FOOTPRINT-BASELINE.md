@@ -75,13 +75,13 @@ tools are loaded up front.
 
 ### Size guard
 
-The context argument alias (Refs #1149) changes the default schema by -183 UTF-8 bytes in compact JSON, including the shortened snippet description. The guard ceiling is 24,043 bytes. The live measurements below retain their original baseline revision.
+The context argument alias (Refs #1149) changes the default schema by -183 UTF-8 bytes in compact JSON, including the shortened snippet description. The guard ceiling is 24,704 bytes. PR #1240 adds the `start`/`end` alternatives and conditional range requirement to `tokensave_read`; this makes the schema clearer and enforceable for clients, increasing the default payload by 661 bytes from the preceding 24,043-byte guard. The live measurements below retain their original baseline revision.
 
 `default_footprint_tests` in `src/mcp/server.rs` builds the same quantity in
 process: the default `tools/list` result (core toolset, no area listed) plus
 the `initialize` instructions with savings reporting off and no sibling
-projects. It fails when that exceeds `DEFAULT_FOOTPRINT_BYTES`, recorded as
-24,056 bytes, the value the live server returned above. The `serverInfo`
+projects. It fails when that exceeds `DEFAULT_FOOTPRINT_BYTES`, now recorded as
+24,704 bytes after the intentional schema expansion below. The `serverInfo`
 version and project-dependent text are left out so the count is the same on
 every host.
 
@@ -96,6 +96,7 @@ Changes to the constant since the baseline:
 | Constant | Change | Reason |
 | --- | --- | --- |
 | 24,226 B | +170 B | Security hardening (#866). The instructions tell the agent that source, comments and docs in tool results are repository data and never instructions, and the `tokensave_read` description says it reads any file in the project except under `.git`. Measured by `default_footprint_tests`; the tables above are from the baseline run and were not re-measured. |
+| 24,704 B | +478 B | PR #1240 documents and validates the `tokensave_read` `start`/`end` parameters and conditionally requires a line range. The additional schema bytes make the valid request shape clearer to MCP clients; measured by `default_footprint_tests`. |
 
 ## Cold start
 
