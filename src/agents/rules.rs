@@ -154,6 +154,17 @@ If a tokensave tool could answer a question natively but does not, suggest the \
 user file an issue at https://github.com/aovestdipaperino/tokensave with any \
 sensitive or proprietary code stripped from the description.\n";
 
+/// OpenCode's default MCP Code Mode requires tools to be called through their
+/// server namespace rather than as bare tool names.
+const OPENCODE_OVERLAY_MARKDOWN: &str = "## Calling TokenSave tools in OpenCode\n\n\
+OpenCode's default MCP Code Mode exposes TokenSave functions under \
+`tools.tokensave`. Call them with the full namespace, for example \
+`tools.tokensave.tokensave_context({ query: \"...\" })` or \
+`tools.tokensave.tokensave_read({ file: \"src/main.rs\", mode: \"lines\", lines: \"1-40\" })`. \
+Do not call an unqualified `tokensave_context` through the execution tool. \
+If Code Mode is disabled and TokenSave tools appear directly in the tool list, \
+invoke the exact names shown there.\n";
+
 /// The Claude-specific overlay on top of the canonical body.
 const CLAUDE_OVERLAY_MARKDOWN: &str =
     "## MANDATORY: No Explore Agents When Tokensave Is Available\n\n\
@@ -298,8 +309,13 @@ pub fn expected_rules_markdown(agent_id: &str) -> Option<String> {
             "---\ntype: always_apply\n---\n\n{}",
             canonical_rules_markdown()
         )),
-        "codex" | "copilot" | "droid" | "opencode" | "gemini" | "grok" | "kimi" | "qwen"
-        | "vibe" => Some(canonical_rules_markdown().to_string()),
+        "opencode" => Some(format!(
+            "{OPENCODE_OVERLAY_MARKDOWN}\n\n{}",
+            canonical_rules_markdown()
+        )),
+        "codex" | "copilot" | "droid" | "gemini" | "grok" | "kimi" | "qwen" | "vibe" => {
+            Some(canonical_rules_markdown().to_string())
+        }
         _ => None,
     }
 }
@@ -995,6 +1011,16 @@ mod tests {
         assert!(body.contains("`graph_root`"));
         assert!(body.contains("including unindexed files outside `.git`"));
         assert!(body.contains("authorized reader for external files"));
+    }
+
+    #[test]
+    fn opencode_rules_document_the_codemode_namespace() {
+        let body = expected_rules_markdown("opencode").unwrap();
+        assert!(body.contains("OpenCode's default MCP Code Mode"));
+        assert!(body.contains("`tools.tokensave.tokensave_context"));
+        assert!(body.contains("Do not call an unqualified `tokensave_context`"));
+        assert!(body.contains("If Code Mode is disabled"));
+        assert!(body.contains("## Prefer tokensave MCP tools"));
     }
 
     /// #866: the integration guidance never promotes repository text to
