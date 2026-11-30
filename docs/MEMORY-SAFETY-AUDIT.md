@@ -29,7 +29,7 @@ TokenSave or its dependencies are sound.
 
 | Area | Result |
 |---|---|
-| `unsafe` in TokenSave code | At the audit baseline on both branches: 9 sites in 3 files, made up of 3 grammar FFI declarations and 6 `memmap2` mappings. The FreeBSD watcher follow-up (#1051) adds two resource-query calls on master. Beta only: 3 more Win32 console calls in `src/app_identity.rs`. Each site has a `SAFETY:` comment. There is no unchecked indexing, `transmute`, `static mut`, raw-pointer arithmetic or manual initialization. On beta, one console-title buffer needed a NUL-termination hardening, which is made in the beta change. |
+| `unsafe` in TokenSave code | At the audit baseline on both branches: 9 sites in 3 files, made up of 3 grammar FFI declarations and 6 `memmap2` mappings. The FreeBSD watcher follow-up (#1051) adds two resource-query calls on master. A later master change adds two process-liveness calls for stale-lock reclamation in `src/tokensave/guard.rs`. Beta only: 3 more Win32 console calls in `src/app_identity.rs`. Each site has a `SAFETY:` comment. There is no unchecked indexing, `transmute`, `static mut`, raw-pointer arithmetic or manual initialization. On beta, one console-title buffer needed a NUL-termination hardening, which is made in the beta change. |
 | Pattern 1, panic safety | No partially initialized state is visible during unwinding. `safe_extract` is the only `catch_unwind`. No actionable finding. |
 | Pattern 2, untrusted trait implementations | No `unsafe` code depends on a trait implementation's result. The one custom `Ord` is a total order. No actionable finding. |
 | Pattern 3, OS and process state | **One confirmed test-only defect, fixed on both branches:** `tests/incremental_resolution_test.rs` mutated `TOKENSAVE_FULL_RESOLVE` while sibling tests synced concurrently. Production code never mutates the environment. |
@@ -48,6 +48,7 @@ that only *counts* `unsafe` blocks in indexed source are excluded.
 | `src/memstats.rs` writer, `open_at`, `purge_dead_slots` | Same `memmap2` mappings for the memory-stats table | Same as above. | Same as above. |
 | `src/app_identity.rs` `ConsoleIdentity` (*beta only*, Windows) | `SetCurrentProcessExplicitAppUserModelID`, `GetConsoleTitleW` and `SetConsoleTitleW`, with the old title restored in `Drop` | Strings passed in are NUL-terminated UTF-16 that outlive the call. The buffer restored in `Drop` is NUL-terminated. | The input strings are built with `.chain(Some(0))`. `GetConsoleTitleW` returns the title length without its NUL. The original code then truncated to `length + 1`, which does nothing when the reported length is the full title and not what fit in the 32,768-unit buffer. The result relied on the API terminating a truncated title. **Hardened on beta:** the last element is now forced to NUL after truncation, so `Drop` can never read past the buffer. No crash was reproduced. This is defense in depth against an unusually long or failed title read. |
 | `src/mcp/fs_watch/freebsd.rs` (`available_fds`, #1051) | `getrlimit(RLIMIT_NOFILE)` and read-only `sysctl(KERN_PROC_NFDS)` | Both calls borrow initialized, aligned stack buffers. The sysctl output capacity is exactly the size of a C integer. | Check the return status and reject an unexpected size or negative count. The read is advisory because other threads can open files after the check. Owned files and the fixed cap bound the watch registry. |
+| `src/tokensave/guard.rs` `process_is_gone` (later master change) | `libc::kill(pid, 0)` on Unix and `OpenProcess`/`CloseHandle` on Windows | The PID is passed as a scalar. A non-null Windows handle is closed exactly once; no handle data is dereferenced. | A permission error, out-of-range PID or failed probe leaves liveness unknown, so the reclaim gate refuses to remove the lockfile. The gate is an `fs2` exclusive lock that is released on drop. |
 
 **Residual mmap risk (accepted, documented).** `memmap2` mappings are only as
 safe as the file behind them. If something outside TokenSave truncates the
@@ -182,6 +183,14 @@ serialized.
 - **File watchers.** TokenSave has none. Staleness is checked on demand.
 - **File locks.** `fs2` advisory locks are released when the file is
   dropped, including during unwinding.
+- **Stale lock reclamation.** `reclaim_abandoned_lock` in
+  `src/tokensave/guard.rs` takes an `fs2` exclusive gate before removing a
+  lockfile, then re-reads the PID and checks liveness with `process_is_gone`.
+  Unix uses signal zero only as an existence probe; Windows uses
+  `OpenProcess` with query-limited access and closes any returned handle.
+  Errors, permission failures and PIDs outside the platform range are treated
+  as "not gone", so a live or unknown owner's lock survives. No partially
+  initialized state is visible during unwinding.
 
 ## Upstream Rust issues
 

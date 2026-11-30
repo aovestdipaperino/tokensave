@@ -1,6 +1,8 @@
 //! Dirty sentinel and cross-process sync lock.
 use super::constants::{
-    SYNC_LOCK_RELEASE_RACE_ATTEMPTS, SYNC_LOCK_WAIT_POLL, SYNC_LOCK_WAIT_TIMEOUT,
+    AUTO_SYNC_LOCK_FILENAME, BRANCH_OPERATION_LOCK_FILENAME, LOCK_RECLAIM_FILENAME,
+    SYNC_LOCK_FILENAME, SYNC_LOCK_RELEASE_RACE_ATTEMPTS, SYNC_LOCK_WAIT_POLL,
+    SYNC_LOCK_WAIT_TIMEOUT,
 };
 use super::*;
 
@@ -133,7 +135,7 @@ impl TokenSave {
 /// not yet repopulated them, so an empty graph can be reported as "rebuild
 /// in progress" instead of being presented as the true index state (#267).
 pub(crate) fn sync_in_progress(project_root: &Path) -> bool {
-    let lock_path = get_tokensave_dir(project_root).join("sync.lock");
+    let lock_path = sync_lock_path(project_root);
     std::fs::read_to_string(&lock_path)
         .ok()
         .and_then(|contents| contents.trim().parse::<u32>().ok())
@@ -246,7 +248,7 @@ impl Drop for AutoSyncLockGuard {
 #[doc(hidden)]
 pub fn try_acquire_auto_sync_lock(project_root: &Path) -> Result<AutoSyncLockGuard> {
     use std::io::Write;
-    let lock_path = get_tokensave_dir(project_root).join("auto-sync.lock");
+    let lock_path = get_tokensave_dir(project_root).join(AUTO_SYNC_LOCK_FILENAME);
     let pid = std::process::id();
 
     match std::fs::OpenOptions::new()
@@ -286,7 +288,11 @@ pub fn try_acquire_auto_sync_lock(project_root: &Path) -> Result<AutoSyncLockGua
         });
     }
 
-    let _ = std::fs::remove_file(&lock_path);
+    let _reclaim = reclaim_abandoned_lock(&lock_path, existing_pid).map_err(|error| {
+        TokenSaveError::AutoSyncLock {
+            message: error.to_string(),
+        }
+    })?;
     let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -342,7 +348,80 @@ fn sync_lock_held_error(project_root: &Path, holder_pid: Option<u32>) -> TokenSa
 }
 
 fn sync_lock_path(project_root: &Path) -> PathBuf {
-    get_tokensave_dir(project_root).join("sync.lock")
+    get_tokensave_dir(project_root).join(SYNC_LOCK_FILENAME)
+}
+
+/// Serialize stale-file removal with other reclaimers. A normal creator
+/// still uses create_new and can win the slot after the abandoned file goes.
+pub(crate) fn reclaim_abandoned_lock(path: &Path, pid: u32) -> std::io::Result<std::fs::File> {
+    use std::io::{Error, ErrorKind};
+    let parent = path
+        .parent()
+        .ok_or_else(|| Error::from(ErrorKind::InvalidInput))?;
+    let gate = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(parent.join(LOCK_RECLAIM_FILENAME))?;
+    fs2::FileExt::try_lock_exclusive(&gate)?;
+    if lock_owner(path)? != pid || !process_is_gone(pid) {
+        return Err(Error::other("lock has an active or unknown owner"));
+    }
+    std::fs::remove_file(path)?;
+    Ok(gate)
+}
+
+pub(crate) fn lock_owner(path: &Path) -> std::io::Result<u32> {
+    use std::io::{Error, Read};
+    let metadata = std::fs::symlink_metadata(path)?;
+    if !metadata.file_type().is_file() {
+        return Err(Error::other("lock is not a regular file"));
+    }
+    let mut contents = String::new();
+    std::fs::File::open(path)?
+        .take(u32::MAX.to_string().len() as u64 + 2)
+        .read_to_string(&mut contents)?;
+    if contents.len() as u64 != metadata.len() {
+        return Err(Error::other("lock does not contain a single PID"));
+    }
+    contents.trim().parse().map_err(Error::other)
+}
+
+/// Permission errors and unsupported platforms leave liveness unknown.
+pub(crate) fn process_is_gone(pid: u32) -> bool {
+    if pid == 0 {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        let Ok(pid) = libc::pid_t::try_from(pid) else {
+            return false;
+        };
+        // SAFETY: a positive PID with signal zero only probes process existence.
+        unsafe { libc::kill(pid, 0) == -1 }
+        &&std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Foundation::{CloseHandle, ERROR_INVALID_PARAMETER};
+        use windows_sys::Win32::System::Threading::{
+            OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+        };
+        // SAFETY: OpenProcess takes scalar values. CloseHandle is called once
+        // for each non-null handle returned by OpenProcess.
+        unsafe {
+            let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if handle.is_null() {
+                return std::io::Error::last_os_error().raw_os_error()
+                    == i32::try_from(ERROR_INVALID_PARAMETER).ok();
+            }
+            CloseHandle(handle);
+        }
+        false
+    }
+    #[cfg(not(any(unix, windows)))]
+    false
 }
 
 /// One non-blocking attempt to take the sync lock.
@@ -409,7 +488,20 @@ fn attempt_sync_lock(project_root: &Path) -> Result<SyncLockAttempt> {
     }
 
     // Stale lock — reclaim it.
-    let _ = std::fs::remove_file(&lock_path);
+    let _reclaim = match reclaim_abandoned_lock(&lock_path, existing_pid) {
+        Ok(gate) => gate,
+        Err(error)
+            if error.kind() == std::io::ErrorKind::NotFound
+                || error.raw_os_error() == fs2::lock_contended_error().raw_os_error() =>
+        {
+            return Ok(SyncLockAttempt::Held { holder_pid: None });
+        }
+        Err(error) => {
+            return Err(TokenSaveError::SyncLock {
+                message: error.to_string(),
+            })
+        }
+    };
     let mut f = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -544,7 +636,7 @@ async fn acquire_branch_operation_lock_with_timeout(
 
 fn try_acquire_branch_operation_lock(tokensave_dir: &Path) -> Result<Option<BranchOperationLock>> {
     use std::io::Write;
-    let lock_path = tokensave_dir.join("branch-add.lock");
+    let lock_path = tokensave_dir.join(BRANCH_OPERATION_LOCK_FILENAME);
     let pid = std::process::id();
 
     match std::fs::OpenOptions::new()
@@ -574,7 +666,23 @@ fn try_acquire_branch_operation_lock(tokensave_dir: &Path) -> Result<Option<Bran
         }
     }
 
-    let _ = std::fs::remove_file(&lock_path);
+    let Ok(existing_pid) = contents.trim().parse::<u32>() else {
+        return Ok(None);
+    };
+    let _reclaim = match reclaim_abandoned_lock(&lock_path, existing_pid) {
+        Ok(gate) => gate,
+        Err(error)
+            if error.kind() == std::io::ErrorKind::NotFound
+                || error.raw_os_error() == fs2::lock_contended_error().raw_os_error() =>
+        {
+            return Ok(None)
+        }
+        Err(error) => {
+            return Err(TokenSaveError::BranchLock {
+                message: error.to_string(),
+            })
+        }
+    };
     let mut f = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -880,5 +988,41 @@ mod tests {
         let detached = borrowed_index_refusal(None, "master").to_string();
         assert!(detached.contains("detached"), "{detached}");
         assert!(detached.contains("'master'"), "{detached}");
+    }
+
+    #[test]
+    fn lock_owner_only_accepts_a_single_pid() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sync.lock");
+        for contents in ["4242", "4242\n"] {
+            std::fs::write(&path, contents).unwrap();
+            assert_eq!(lock_owner(&path).unwrap(), 4242);
+        }
+        for contents in ["not-a-pid", "42 42", ""] {
+            std::fs::write(&path, contents).unwrap();
+            assert!(
+                lock_owner(&path).is_err(),
+                "{contents:?} must not name an owner"
+            );
+        }
+        std::fs::write(&path, "1".repeat(64)).unwrap();
+        assert!(
+            lock_owner(&path).is_err(),
+            "an oversized lock must be refused"
+        );
+        std::fs::create_dir(dir.path().join("directory.lock")).unwrap();
+        assert!(lock_owner(&dir.path().join("directory.lock")).is_err());
+    }
+
+    #[test]
+    fn a_live_or_unknown_owner_is_never_reclaimed() {
+        assert!(!process_is_gone(std::process::id()));
+        assert!(!process_is_gone(0));
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sync.lock");
+        std::fs::write(&path, std::process::id().to_string()).unwrap();
+        assert!(reclaim_abandoned_lock(&path, std::process::id()).is_err());
+        assert!(path.exists(), "a live owner's lock must survive");
     }
 }

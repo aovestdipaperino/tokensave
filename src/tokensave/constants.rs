@@ -1,6 +1,11 @@
 //! Named values for the `TokenSave` facade's sync-lock coordination.
 use std::time::Duration;
 
+pub(crate) const SYNC_LOCK_FILENAME: &str = "sync.lock";
+pub(crate) const AUTO_SYNC_LOCK_FILENAME: &str = "auto-sync.lock";
+pub(crate) const BRANCH_OPERATION_LOCK_FILENAME: &str = "branch-add.lock";
+pub(crate) const LOCK_RECLAIM_FILENAME: &str = "lock-reclaim.lock";
+
 /// How long an automatic refresh waits for a live peer to release the
 /// project sync lock before it serves the existing index with a warning
 /// (#1123). The same bound applies to branch transitions and same-branch
