@@ -4065,6 +4065,35 @@ async fn test_resources_list() {
 }
 
 // ---------------------------------------------------------------------------
+// 19a. test_resources_templates_list
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn test_resources_templates_list() {
+    let (_dir, server) = setup_server().await;
+    let responses = run_server_with_messages(
+        server,
+        vec![jsonrpc_request(
+            json!(405),
+            "resources/templates/list",
+            json!({}),
+        )],
+    )
+    .await;
+
+    let resp = parse_response(&responses[0]);
+    assert_eq!(resp["id"], 405);
+    assert!(
+        resp["error"].is_null(),
+        "resources/templates/list should not error"
+    );
+    let templates = resp["result"]["resourceTemplates"]
+        .as_array()
+        .expect("should have resourceTemplates array");
+    assert!(templates.is_empty(), "TokenSave exposes no URI templates");
+}
+
+// ---------------------------------------------------------------------------
 // 20. test_resources_read_status
 // ---------------------------------------------------------------------------
 

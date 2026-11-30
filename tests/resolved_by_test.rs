@@ -54,6 +54,7 @@ fn codes_round_trip_and_never_collide() {
     assert_eq!(ResolvedBy::from_name("direct"), None);
     assert!(ResolvedBy::QualifiedMatch.is_exact());
     assert!(ResolvedBy::ExactMatch.is_exact());
+    assert!(ResolvedBy::WinFormsEvent.is_exact());
     assert!(!ResolvedBy::SimpleNameMatch.is_exact());
     assert!(!ResolvedBy::ExactMatchScored.is_exact());
 }

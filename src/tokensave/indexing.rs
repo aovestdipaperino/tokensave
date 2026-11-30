@@ -8,6 +8,32 @@ const RAILS_ROUTE_REFERENCES_METADATA: &str = "rails_route_references_v3";
 
 const RUBY_SINGLETON_KIND_METADATA: &str = "ruby_singleton_method_kind_v1";
 
+fn append_missing_site_refs(refs: &mut Vec<UnresolvedRef>, members: Vec<UnresolvedRef>) {
+    fn key(reference: &UnresolvedRef) -> (&str, u32, &str, EdgeKind) {
+        (
+            &reference.from_node_id,
+            reference.line,
+            &reference.reference_name,
+            reference.reference_kind,
+        )
+    }
+
+    // Borrow the keys from both inputs while selecting the new rows. Each
+    // membership check is independent of the number of refs already selected.
+    let mut seen: HashSet<_> = refs.iter().map(key).collect();
+    let missing: Vec<_> = members
+        .iter()
+        .map(|member| seen.insert(key(member)))
+        .collect();
+    drop(seen);
+    refs.extend(
+        members
+            .into_iter()
+            .zip(missing)
+            .filter_map(|(member, missing)| missing.then_some(member)),
+    );
+}
+
 /// Ruby source whose every change rebuilds the reopening table. ERB and
 /// Slim templates are Ruby too, but they almost never declare a class or
 /// module, so they go through `template_changes_reopenings` instead of
@@ -1146,17 +1172,8 @@ impl TokenSave {
             // A full pass re-attempts every reference anyway, so the site
             // pairing is only needed (and only pays for) an incremental pass.
             if touched.is_some() {
-                for member in self.db.get_unresolved_refs_at_sites(&sites).await? {
-                    let unseen = !refs.iter().any(|r| {
-                        r.from_node_id == member.from_node_id
-                            && r.line == member.line
-                            && r.reference_name == member.reference_name
-                            && r.reference_kind == member.reference_kind
-                    });
-                    if unseen {
-                        refs.push(member);
-                    }
-                }
+                let members = self.db.get_unresolved_refs_at_sites(&sites).await?;
+                append_missing_site_refs(&mut refs, members);
             }
             attempted += refs.len();
             // Only the references actually re-resolved may have their ambiguity
@@ -4252,6 +4269,52 @@ pub(crate) fn can_use_literal_rewrite_fallback(pattern: &str) -> bool {
         && !pattern.contains('$')
         && !pattern.contains('\n')
         && !pattern.contains('\r')
+}
+
+#[cfg(test)]
+mod site_reference_tests {
+    use super::append_missing_site_refs;
+    use crate::types::{EdgeKind, UnresolvedRef};
+
+    #[test]
+    fn keeps_distinct_site_members_and_preserves_the_first_reference() {
+        let reference = UnresolvedRef {
+            from_node_id: "caller".to_string(),
+            reference_name: "target".to_string(),
+            reference_kind: EdgeKind::Calls,
+            line: 1,
+            column: 1,
+            file_path: "source.rs".to_string(),
+        };
+        let duplicate = UnresolvedRef {
+            column: 2,
+            ..reference.clone()
+        };
+        let other_kind = UnresolvedRef {
+            reference_kind: EdgeKind::Returns,
+            ..reference.clone()
+        };
+        let same_line_sibling = UnresolvedRef {
+            reference_name: "sibling".to_string(),
+            ..reference.clone()
+        };
+        let mut refs = vec![reference];
+
+        append_missing_site_refs(
+            &mut refs,
+            vec![
+                duplicate,
+                other_kind,
+                same_line_sibling.clone(),
+                same_line_sibling,
+            ],
+        );
+
+        assert_eq!(refs.len(), 3);
+        assert_eq!(refs[0].column, 1);
+        assert_eq!(refs[1].reference_kind, EdgeKind::Returns);
+        assert_eq!(refs[2].reference_name, "sibling");
+    }
 }
 
 #[cfg(test)]

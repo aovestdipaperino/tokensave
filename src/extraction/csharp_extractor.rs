@@ -714,6 +714,7 @@ impl CSharpExtractor {
         if let Some(body) = node.child_by_field_name("body") {
             Self::extract_call_sites(state, body, &id);
             Self::extract_typed_calls(state, node, body, &id);
+            super::winforms::extract(state, body, &name, &id);
         }
     }
 

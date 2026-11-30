@@ -299,6 +299,9 @@ Four resources are exposed via `resources/list` and `resources/read`:
 - `tokensave://overview` -- project summary with language distribution and symbol kinds
 - `tokensave://branches` -- tracked branches with DB sizes and parent info
 
+There are no URI templates. `resources/templates/list` returns an empty
+`resourceTemplates` array instead of an error.
+
 ### Batch search
 
 Use `tokensave_search_batch` from the navigate area with `{"queries":["parse_input","parse_output"],"path_include":["src/"],"language":"Rust"}`. Set `literal: true` to scan source text. Both modes accept shared path filters and a case-insensitive language name. For the CLI, pass the same JSON through `tokensave tool search_batch --args`.

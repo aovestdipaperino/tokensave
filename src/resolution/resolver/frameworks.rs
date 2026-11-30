@@ -1,10 +1,15 @@
 //! Dispatches explicitly tagged framework evidence before generic name matching.
+mod constants;
+
 use super::{
     csharp_declared_type, csharp_type_name, is_csharp, is_csharp_callable, is_csharp_data_member,
     preceding_type_token, qualified_name_without_file_prefix, xaml_reference_name,
     ReferenceResolver,
 };
+use crate::extraction::winforms;
 use crate::types::{EdgeKind, Node, NodeKind, ResolvedBy, ResolvedRef, UnresolvedRef};
+
+use constants::WINFORMS_CONFIDENCE;
 
 pub(super) enum Dispatch {
     Unclaimed,
@@ -18,8 +23,10 @@ pub(super) fn resolve(resolver: &ReferenceResolver<'_>, reference: &UnresolvedRe
     {
         return Dispatch::Handled(None);
     }
-    if let Some(name) = xaml_reference_name(&reference.file_path, &reference.reference_name) {
-        return Dispatch::Handled(resolver.resolve_xaml_reference(reference, name));
+    for adapter in ADAPTERS {
+        if let Some(name) = (adapter.claim)(reference) {
+            return Dispatch::Handled((adapter.resolve)(resolver, reference, name));
+        }
     }
     // Rails route relationships are resolved by the exact-owner rebuild pass.
     if resolver
@@ -30,6 +37,53 @@ pub(super) fn resolve(resolver: &ReferenceResolver<'_>, reference: &UnresolvedRe
         return Dispatch::Handled(None);
     }
     Dispatch::Unclaimed
+}
+
+struct Adapter {
+    claim: for<'a> fn(&'a UnresolvedRef) -> Option<&'a str>,
+    resolve: fn(&ReferenceResolver<'_>, &UnresolvedRef, &str) -> Option<ResolvedRef>,
+}
+
+const ADAPTERS: [Adapter; 2] = [
+    Adapter {
+        claim: |reference| xaml_reference_name(&reference.file_path, &reference.reference_name),
+        resolve: |resolver, reference, name| resolver.resolve_xaml_reference(reference, name),
+    },
+    Adapter {
+        claim: |reference| winforms::handler_name(&reference.reference_name),
+        resolve: resolve_winforms,
+    },
+];
+
+fn resolve_winforms(
+    resolver: &ReferenceResolver<'_>,
+    reference: &UnresolvedRef,
+    name: &str,
+) -> Option<ResolvedRef> {
+    let companion = winforms::companion(&reference.file_path)?;
+    let source = resolver
+        .node_id_cache
+        .get(reference.from_node_id.as_str())?;
+    let (owner, _) = qualified_name_without_file_prefix(source).rsplit_once("::")?;
+    let mut owned = resolver
+        .name_cache
+        .get(name)?
+        .iter()
+        .copied()
+        .filter(|candidate| {
+            candidate.kind == NodeKind::Method
+                && (candidate.file_path == companion || candidate.file_path == reference.file_path)
+                && qualified_name_without_file_prefix(candidate)
+                    .rsplit_once("::")
+                    .is_some_and(|(candidate_owner, _)| candidate_owner == owner)
+        });
+    let target = owned.next()?;
+    owned.next().is_none().then(|| ResolvedRef {
+        original: reference.clone(),
+        target_node_id: target.id.clone(),
+        confidence: WINFORMS_CONFIDENCE,
+        resolved_by: ResolvedBy::WinFormsEvent.as_str().to_owned(),
+    })
 }
 
 impl<'a> ReferenceResolver<'a> {
