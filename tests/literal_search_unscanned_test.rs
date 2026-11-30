@@ -282,10 +282,10 @@ async fn a_complete_literal_answer_carries_no_unscanned_block() {
     );
 }
 
-/// The full `unscanned` detail block is shown once per root per session;
-/// later literal searches in the same session get a compact count instead.
+/// Every caller must receive the actionable breakdown, even when a previous
+/// search in the same server session already reported the unscanned files.
 #[tokio::test]
-async fn unscanned_detail_once_per_root() {
+async fn unscanned_detail_is_repeated_for_each_search_and_session() {
     let (_tmp, cg) = project_with_untracked_extensions().await;
     let session = SessionState::new();
     let first = literal_search_with_session(&cg, "someFlag", Some(&session)).await;
@@ -295,15 +295,43 @@ async fn unscanned_detail_once_per_root() {
     );
     let second = literal_search_with_session(&cg, "someFlag", Some(&session)).await;
     assert!(
-        second["unscanned"]["extensions"].is_null(),
-        "second search must carry only the compact count: {second:#}"
+        second["unscanned"]["extensions"].is_array(),
+        "repeated search must retain the full details: {second:#}"
     );
     assert_eq!(second["unscanned"]["files"], 3);
-    let hint = second["unscanned"]["hint"].as_str().expect("compact hint");
+    let remedy = second["unscanned"]["remedy"]
+        .as_str()
+        .expect("unscanned remedy");
     assert!(
-        !hint.contains("--unscanned"),
-        "hint must not name an option tokensave_files lacks (#667): {hint}"
+        remedy.contains("artifact_extensions"),
+        "repeated search must include its remedy: {remedy}"
     );
+
+    let another_session = SessionState::new();
+    let third = literal_search_with_session(&cg, "someFlag", Some(&another_session)).await;
+    assert!(
+        third["unscanned"]["extensions"].is_array(),
+        "a new session must also carry the full details: {third:#}"
+    );
+
+    let text_result = handle_tool_call_with_session(
+        &cg,
+        "tokensave_search",
+        json!({ "query": "someFlag", "literal": true, "format": "text" }),
+        None,
+        None,
+        false,
+        Some(&session),
+    )
+    .await
+    .expect("literal text search must succeed");
+    let text = text_result.value["content"][0]["text"]
+        .as_str()
+        .expect("tool result carries text");
+    assert!(text.contains("unscanned: 3 files"), "{text}");
+    assert!(text.contains("tmpl: 1"), "{text}");
+    assert!(text.contains("remedy: Literal search"), "{text}");
+    assert!(text.contains("artifact_extensions"), "{text}");
 }
 
 /// #685: the scan must stat files fresh. A file that grew past the scan cap

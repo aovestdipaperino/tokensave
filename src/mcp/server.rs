@@ -499,8 +499,7 @@ pub struct McpServer {
     /// at startup and named in the `initialize` instructions so a session knows
     /// which other graphs `graph_root` can reach (#375).
     sibling_projects: Vec<String>,
-    /// Session-scoped state shared across tool calls (e.g. which roots already
-    /// showed the full `unscanned` detail block from a literal search).
+    /// Session-scoped state shared across tool calls.
     session_state: SessionState,
     /// Cached latest-version check result.
     version_cache: std::sync::Mutex<VersionCheckState>,

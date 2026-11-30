@@ -442,12 +442,6 @@ fn unscanned_report(
     Some(report)
 }
 
-/// Pointer carried by the compact `unscanned` block on repeat literal searches.
-/// It used to name a `tokensave_files --unscanned` option that does not exist
-/// (#667); the full breakdown is in the first literal search of the session.
-const UNSCANNED_COMPACT_HINT: &str =
-    "breakdown and remedy shown by this session's first literal search; grep reaches these files";
-
 /// Upper bound on the size of a single source file scanned in literal mode.
 /// Files larger than this are skipped defensively — they are almost always
 /// generated/vendored blobs, and reading them would blow the scan's latency
@@ -586,7 +580,7 @@ async fn handle_literal_search(
     ids: bool,
     exact_total: bool,
     timeout: Option<std::time::Duration>,
-    session: Option<&SessionState>,
+    _session: Option<&SessionState>,
     batch: bool,
     language: Option<&str>,
 ) -> Result<ToolResult> {
@@ -747,19 +741,8 @@ async fn handle_literal_search(
     if let Some(unscanned) =
         unscanned_report(cg, &indexed_paths, scope_prefix, path_include, path_exclude)
     {
-        let files = unscanned["files"].as_u64().unwrap_or(0);
-        let compact = json!({ "files": files, "hint": UNSCANNED_COMPACT_HINT });
-        let should_compact = session.is_some_and(|session| {
-            let root = cg.project_root().to_string_lossy().to_string();
-            let mut shown = session
-                .unscanned_shown
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            !shown.insert(root)
-        });
-        let value = if should_compact { compact } else { unscanned };
         if let Some(object) = payload.as_object_mut() {
-            object.insert("unscanned".to_string(), value);
+            object.insert("unscanned".to_string(), unscanned);
         }
     }
     if batch {
@@ -823,8 +806,6 @@ async fn handle_literal_search(
                 if let Some(remedy) = unscanned.get("remedy").and_then(Value::as_str) {
                     let _ = writeln!(text, "remedy: {remedy}");
                 }
-            } else {
-                let _ = writeln!(text, "unscanned: {files} files ({UNSCANNED_COMPACT_HINT})");
             }
         }
         return Ok(ToolResult {

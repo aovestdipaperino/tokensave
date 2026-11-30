@@ -16,6 +16,9 @@ and this project uses [maintenance-based versioning](TOKENSAVE-VERSIONING.md), n
 
 ### Fixed
 
+- Literal searches repeat the full `unscanned` breakdown and remedy instead of
+  pointing to details that may have appeared only in an earlier client session
+  (Refs #1235).
 - `tokensave doctor` no longer counts agents that tokensave was never installed in. It checks an agent in full only when the agent is registered or its configuration has the tokensave MCP server, or when tokensave content was left behind (a partial install or incomplete removal, which also gets one warning naming the repair and removal commands). Other agents are listed in a new **Agent integrations** summary, separated into detected and not installed, without adding issues or warnings. `doctor --agent ID` for an agent without tokensave prints one warning (Refs #1116).
 
 - `tokensave doctor` reports each GitHub Copilot client separately (VS Code, VS Code Insiders, Copilot CLI, JetBrains): not detected, detected but not configured, configured, or partially configured. A Copilot CLI-only setup is no longer reported as a broken VS Code installation. VS Code instructions without a `User/mcp.json` registration are reported as a registration removed after installation, with the commands to restore it, and doctor lists VS Code profiles that need their own registration (Refs #1117).
