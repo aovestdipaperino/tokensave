@@ -183,6 +183,7 @@ libc = "0.2"
 mio = { version = "1", features = ["os-ext"] }
 
 [target.'cfg(unix)'.dependencies]
+libc = "0.2"
 # Its self-pipe falls back to write when a sandbox denies socket sends.
 signal-hook = "0.3"
 
