@@ -3345,7 +3345,8 @@ fn def_read() -> ToolDefinition {
          (1-based inclusive line-range slice via the 'lines' arg, e.g. '120-180'), \
          'map' (flat list of every top-level symbol from the graph — no source \
          bytes touched), 'signatures' (functions and types with their cached \
-         signature). 'full' and 'lines' number every line like the Read tool: \
+         signature). For `mode='lines'`, provide `lines` (e.g. `120-180`) or \
+         `start` (optionally with `end`). 'full' and 'lines' number every line like the Read tool: \
          right-aligned real file line number, a tab, then the line (a 'lines' \
          slice from 120 starts at 120). The body is always returned, with a \
          'digest' of it. To skip re-sending content you still hold, pass that \
@@ -3362,11 +3363,25 @@ fn def_read() -> ToolDefinition {
                 "mode": {
                     "type": "string",
                     "enum": ["full", "lines", "map", "signatures"],
-                    "description": "Read mode. Default: 'full'."
+                    "description": "Read mode. Default: 'full'. When set to 'lines', provide 'lines' or 'start' (optionally 'end')."
                 },
                 "lines": {
                     "type": "string",
-                    "description": "Required when mode='lines'. Format 'A-B' or single 'A' (1-based, inclusive). E.g. '120-180' or '42'. Or pass `start` and `end` (1-based line numbers; `end` defaults to the end of the file)."
+                    "description": "Use with mode='lines'. Format 'A-B' or single 'A' (1-based, inclusive), e.g. '120-180' or '42'. Alternatively provide 'start' and optional 'end'."
+                },
+                "start": {
+                    "anyOf": [
+                        {"type": "integer", "minimum": 1},
+                        {"type": "string"}
+                    ],
+                    "description": "Required with mode='lines' unless 'lines' is supplied. 1-based start line; numeric strings are accepted."
+                },
+                "end": {
+                    "anyOf": [
+                        {"type": "integer", "minimum": 1},
+                        {"type": "string"}
+                    ],
+                    "description": "Optional with mode='lines' and 'start'. 1-based inclusive end line; defaults to the end of the file. Numeric strings are accepted."
                 },
                 "if_digest": {
                     "type": "string",
@@ -3381,7 +3396,19 @@ fn def_read() -> ToolDefinition {
                     "enum": ["text", "json"],
                     "description": "Output format. 'text' returns raw source with a short header (no JSON escaping); 'json' returns the structured object. Default 'text'."
                 }
-            }
+            },
+            "allOf": [{
+                "if": {
+                    "properties": {"mode": {"const": "lines"}},
+                    "required": ["mode"]
+                },
+                "then": {
+                    "anyOf": [
+                        {"required": ["lines"]},
+                        {"required": ["start"]}
+                    ]
+                }
+            }]
         }),
     )
 }
@@ -4170,6 +4197,36 @@ mod tests {
                 definition.name
             );
         }
+    }
+
+    #[test]
+    fn read_lines_mode_schema_explains_and_requires_a_range() {
+        let read_tool = get_tool_definitions()
+            .into_iter()
+            .find(|definition| definition.name == "tokensave_read")
+            .unwrap();
+        let schema = &read_tool.input_schema;
+        assert!(read_tool
+            .description
+            .contains("For `mode='lines'`, provide `lines`"));
+        assert!(schema["properties"]["mode"]["description"]
+            .as_str()
+            .unwrap()
+            .contains("provide 'lines' or 'start'"));
+        assert!(schema["properties"].get("start").is_some());
+        assert!(schema["properties"].get("end").is_some());
+        assert_eq!(
+            schema["allOf"][0]["if"]["properties"]["mode"]["const"],
+            "lines"
+        );
+        assert_eq!(
+            schema["allOf"][0]["then"]["anyOf"][0]["required"][0],
+            "lines"
+        );
+        assert_eq!(
+            schema["allOf"][0]["then"]["anyOf"][1]["required"][0],
+            "start"
+        );
     }
 
     #[test]
