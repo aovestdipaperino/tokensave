@@ -356,3 +356,18 @@ using the returned `next_offset` until it is null. For compilation databases,
 project-local paths. The command reads local files without running a build
 or executing compilation commands. Headers and files from referenced
 projects need their own source membership metadata.
+
+Add `--dependencies` to walk outgoing dependencies instead of incoming
+impact. The seed can be outside the selected source set in either direction,
+but every followed hop stays within it. When an explicit walk is requested
+with `--depth` or `--dependencies`, the response includes
+`traversal_truncated`: `true` when the walk reached its graph node budget,
+`false` otherwise, and `null` for a plain `--node-id` lookup. The walk uses
+only existing indexed edges; compiler linkage, header membership, and
+references between separately selected build contexts still require
+additional metadata.
+
+Use `--source <path>` with a project-relative path to report whether one
+source file is `active`, `inactive`, or `unknown` in the selected
+configuration. This checks metadata only and does not initialize or index
+the project.

@@ -767,17 +767,31 @@ async fn run(cli: Cli) -> tokensave::errors::Result<()> {
             scope,
             node_id,
             depth,
+            dependencies,
+            source,
             offset,
         } => {
             let root = tokensave::config::resolve_path_with_discovery(project);
+            use tokensave::dotnet::build_context::{query_with_walk, source_membership, Walk};
+            if let Some(source) = source {
+                let result = source_membership(&root, &database, scope.as_deref(), &source)?;
+                println!("{result}");
+                return Ok(());
+            }
             let project = serve::ensure_initialized(&root).await?;
-            let result = tokensave::dotnet::build_context::query_with_depth(
+            let walk = depth
+                .or_else(|| dependencies.then_some(1))
+                .map(|depth| Walk {
+                    depth,
+                    dependencies,
+                });
+            let result = query_with_walk(
                 &project,
                 &database,
                 scope.as_deref(),
                 node_id.as_deref(),
                 offset,
-                depth.unwrap_or(1),
+                walk,
             )
             .await?;
             println!("{result}");

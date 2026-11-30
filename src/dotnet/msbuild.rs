@@ -43,6 +43,7 @@ pub(super) fn query(
     }))
 }
 
+#[cfg(test)]
 pub(super) fn membership(root: &Path, path: &str, scope: &str) -> Result<HashSet<String>> {
     Ok(compile_scope(root, path, scope)?.members)
 }
@@ -54,18 +55,29 @@ pub(super) struct CompileScope {
 }
 
 pub(super) fn compile_scope(root: &Path, path: &str, scope: &str) -> Result<CompileScope> {
+    known_scope(root, path, scope)?
+        .ok_or_else(|| config_error("MSBuild compile membership is incomplete for this scope"))
+}
+
+/// Return compile membership when the selected scope is statically complete.
+pub(super) fn known_members(
+    root: &Path,
+    path: &str,
+    scope: &str,
+) -> Result<Option<HashSet<String>>> {
+    Ok(known_scope(root, path, scope)?.map(|scope| scope.members))
+}
+
+fn known_scope(root: &Path, path: &str, scope: &str) -> Result<Option<CompileScope>> {
     let mut scan = load(root, path, Some(scope))?;
     scan.resolve_members();
-    if scan.truncated || scan.incomplete_membership {
-        return Err(config_error(
-            "MSBuild compile membership is incomplete for this scope",
-        ));
-    }
-    Ok(CompileScope {
-        members: scan.members,
-        symbols: scan.symbols,
-        symbols_complete: !scan.sdk_defaults,
-    })
+    Ok(
+        (!scan.truncated && !scan.incomplete_membership).then_some(CompileScope {
+            members: scan.members,
+            symbols: scan.symbols,
+            symbols_complete: !scan.sdk_defaults,
+        }),
+    )
 }
 
 fn load<'a>(root: &Path, path: &str, scope: Option<&'a str>) -> Result<Scan<'a>> {

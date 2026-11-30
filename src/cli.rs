@@ -49,6 +49,12 @@ pub enum Commands {
         /// Maximum number of dependency hops within selected source files
         #[arg(long, requires = "node_id", value_parser = clap::value_parser!(u8).range(1..=i64::from(tokensave::dotnet::build_context::MAX_BUILD_IMPACT_DEPTH)))]
         depth: Option<u8>,
+        /// Follow dependencies instead of dependents
+        #[arg(long, requires = "node_id")]
+        dependencies: bool,
+        /// Report membership of one project-relative source path
+        #[arg(long, conflicts_with = "node_id")]
+        source: Option<String>,
         #[arg(long, default_value_t = 0)]
         offset: usize,
     },
