@@ -399,8 +399,10 @@ pub(crate) fn process_is_gone(pid: u32) -> bool {
             return false;
         };
         // SAFETY: a positive PID with signal zero only probes process existence.
-        unsafe { libc::kill(pid, 0) == -1 }
-        &&std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+        unsafe {
+            libc::kill(pid, 0) == -1
+                && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+        }
     }
     #[cfg(windows)]
     {
