@@ -2,10 +2,12 @@
 
 /// Program that lists the current token's groups, including its mandatory
 /// integrity label.
+#[cfg(windows)]
 pub(super) const WHOAMI_PROGRAM: &str = "whoami";
 
 /// `whoami` arguments: list groups as headerless CSV so the label SIDs can be
 /// matched without depending on the localized column names.
+#[cfg(windows)]
 pub(super) const WHOAMI_GROUP_ARGS: [&str; 4] = ["/groups", "/fo", "csv", "/nh"];
 
 /// Mandatory label SIDs below the medium level. A process carrying one of them

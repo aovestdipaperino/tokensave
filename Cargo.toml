@@ -160,7 +160,6 @@ tempfile = "3"
 rayon = "1"
 bincode = "1.3"
 getrandom = "0.2"
-self-replace = "1"
 memmap2 = "0.9"
 crossterm = "0.28"
 fs2 = "0.4"
@@ -190,6 +189,9 @@ signal-hook = "0.3"
 [target.'cfg(not(windows))'.dependencies]
 flate2 = "1"
 tar = "0.4"
+
+[target.'cfg(not(unix))'.dependencies]
+self-replace = "1"
 
 [target.'cfg(windows)'.dependencies]
 zip = { version = "9", default-features = false, features = ["deflate"] }

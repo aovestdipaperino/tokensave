@@ -11,6 +11,7 @@ on:
     paths:
       - '.github/workflows/release.yml'
       - '.github/workflows/release-smoke.yml'
+      - 'Cargo.toml'
       - 'rust-toolchain.toml'
       - 'scripts/release-smoke/**'
 
@@ -48,10 +49,16 @@ jobs:
         shell: bash
         env:
           CARGO_HOME: ${{ runner.temp }}/tokensave-smoke-cargo
+          CARGO_TERM_COLOR: never
           RUSTUP_TOOLCHAIN: ${{ steps.rust.outputs.channel }}
         run: |
           set -o pipefail
           python -Bu scripts/release-smoke/install-package.py --source . 2>&1 | tee "$RUNNER_TEMP/packaged-smoke.log"
+          # Cargo attributes compiler, build-script, and manifest warnings to a package.
+          if grep -E '^warning: (`tokensave` \(|tokensave@[^:[:space:]]+:)' "$RUNNER_TEMP/packaged-smoke.log"; then
+            echo "::error::The packaged TokenSave build emitted warnings."
+            exit 1
+          fi
 
       - name: Retain smoke log
         if: failure()
