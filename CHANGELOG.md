@@ -15,6 +15,8 @@ and this project uses [maintenance-based versioning](TOKENSAVE-VERSIONING.md), n
 
 - Coordinate shutdown and executable replacement for Windows Cargo upgrades through the repository upgrade helper (Refs #1203).
 - Remove unused imports that produced build warnings in PowerShell hooks and the MCP server (Refs #1197).
+- `resources/templates/list` returns an empty template list instead of a method-not-found error (Refs #1228).
+- `tokensave doctor --agent opencode` recognizes a valid project-local `opencode.json` without a user-level registration (Refs #1229).
 
 ## [7.18.0] - 2026-11-28
 

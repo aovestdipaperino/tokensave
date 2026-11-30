@@ -22,6 +22,7 @@ use crate::global_db::GlobalDb;
 use crate::profile::McpPhase;
 use crate::tokensave::{BranchLease, TokenSave};
 
+use super::constants::RESOURCE_TEMPLATES_LIST_METHOD;
 use super::graph_scope::{
     collapse_worktree_roots, decode_selected_inputs, merge_federated_results, qualify_result,
     select_federated_graph, select_graph, validate_local_inputs, GraphSelection, GraphSelector,
@@ -2907,6 +2908,9 @@ impl McpServer {
                 self.handle_resources_read(id, request.params.as_ref())
                     .await,
             ),
+            method if method == RESOURCE_TEMPLATES_LIST_METHOD => {
+                Some(Self::handle_resources_templates_list(id))
+            }
             "ping" | "logging/setLevel" => Some(JsonRpcResponse::success(id, json!({}))),
             _ => {
                 if request.is_notification() {
@@ -3158,6 +3162,12 @@ impl McpServer {
                 ]
             }),
         )
+    }
+
+    /// Handles the `resources/templates/list` method. TokenSave exposes
+    /// concrete resources but no URI templates, so the list is always empty.
+    fn handle_resources_templates_list(id: Value) -> JsonRpcResponse {
+        JsonRpcResponse::success(id, json!({ "resourceTemplates": [] }))
     }
 
     /// Handles the `resources/read` method, returning resource contents.
@@ -4357,6 +4367,7 @@ fn diagnostic_method(method: &str) -> &str {
         | "resources/read"
         | "ping"
         | "logging/setLevel" => method,
+        method if method == RESOURCE_TEMPLATES_LIST_METHOD => method,
         _ => "unknown",
     }
 }
