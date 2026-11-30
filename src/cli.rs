@@ -534,6 +534,21 @@ pub enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// Remove stale TokenSave project registrations
+    Clean {
+        /// Inspect registrations across all repositories
+        #[arg(long)]
+        global: bool,
+        /// Limit global cleanup to a single registered project path
+        #[arg(long, requires = "global")]
+        project: Option<std::path::PathBuf>,
+        /// Print eligible items without changing data
+        #[arg(long)]
+        dry_run: bool,
+        /// Remove all eligible items in scope without prompting
+        #[arg(long)]
+        yes: bool,
+    },
     /// Check tokensave installation, configuration, and agent integration
     Doctor {
         /// Check only this agent (default: all agents)
