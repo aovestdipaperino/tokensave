@@ -348,20 +348,31 @@ async fn moving_partial_class_method_keeps_its_callees_owned_by_the_new_node() {
 
 public static partial class ClassA
 {
-    public static Product MethodX() => Factory.Make();
+    private static Product MethodX(Credential credential)
+    {
+        _ = credential.GetToken();
+        return Factory.Make();
+    }
+
+    public static void KeepExistingMethod() { }
 }
 "#;
     const EMPTY_OLD_PART: &str = r#"namespace App;
 
 public static partial class ClassA
 {
+    public static void KeepExistingMethod() { }
 }
 "#;
     const MOVED_PART: &str = r#"namespace App;
 
 public static partial class ClassA
 {
-    public static Product MethodX() => Factory.Make();
+    private static Product MethodX(Credential credential)
+    {
+        _ = credential.GetToken();
+        return Factory.Make();
+    }
 }
 "#;
     const FACTORY: &str = r#"namespace App;
@@ -374,8 +385,13 @@ public static class Factory
 public sealed class Product
 {
 }
+
+public sealed class Credential
+{
+    public string GetToken() => "token";
+}
 "#;
-    const ORCHESTRATOR: &str = r#"namespace App;
+    const ORCHESTRATOR: &str = r#"namespace App.Security;
 
 public static class ClassB
 {
@@ -401,6 +417,17 @@ public static class ClassB
         ("src/ClassB.cs", ORCHESTRATOR),
     ];
     let (dir, cg) = index(&original_files).await;
+    assert_eq!(
+        callee_names(&cg, "src/ClassB.cs", "Orchestrate").await,
+        BTreeSet::from([
+            "Execute".to_string(),
+            "Open".to_string(),
+            "Read".to_string(),
+            "Release".to_string(),
+            "ValidatePath".to_string(),
+        ]),
+        "the unrelated class must have the reported distinct outgoing-call set"
+    );
     write(dir.path(), "src/ClassA.Part1.cs", EMPTY_OLD_PART);
     write(dir.path(), "src/ClassA.Part2.cs", MOVED_PART);
     cg.sync().await.unwrap();
@@ -408,10 +435,19 @@ public static class ClassB
     let incremental = callee_names(&cg, "src/ClassA.Part2.cs", "MethodX").await;
     assert_eq!(
         incremental,
-        BTreeSet::from(["Make".to_string()]),
+        BTreeSet::from(["GetToken".to_string(), "Make".to_string()]),
         "the moved method must not inherit ClassB.Orchestrate's outgoing calls"
     );
-
+    assert!(
+        incremental.is_disjoint(&BTreeSet::from([
+            "Execute".to_string(),
+            "Open".to_string(),
+            "Read".to_string(),
+            "Release".to_string(),
+            "ValidatePath".to_string(),
+        ])),
+        "the moved method must not inherit unrelated callees: {incremental:?}"
+    );
     cg.index_all().await.unwrap();
     let full = callee_names(&cg, "src/ClassA.Part2.cs", "MethodX").await;
     assert_eq!(incremental, full, "incremental and full edges must agree");
