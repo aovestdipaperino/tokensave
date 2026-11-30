@@ -538,11 +538,13 @@ pub enum ResolvedBy {
     RelativeImport = 14,
     /// A route declaration bound to one directly owned public controller action.
     RailsRoute = 15,
+    /// A conventional WinForms designer subscription matched its owned handler.
+    WinFormsEvent = 16,
 }
 
 impl ResolvedBy {
     /// Every variant, in code order.
-    pub const ALL: [ResolvedBy; 15] = [
+    pub const ALL: [ResolvedBy; 16] = [
         ResolvedBy::ExactMatch,
         ResolvedBy::ExactMatchScored,
         ResolvedBy::QualifiedMatch,
@@ -558,6 +560,7 @@ impl ResolvedBy {
         ResolvedBy::PathTailMatchScored,
         ResolvedBy::RelativeImport,
         ResolvedBy::RailsRoute,
+        ResolvedBy::WinFormsEvent,
     ];
 
     /// The resolver's name for this path, as `ResolvedRef::resolved_by` holds it.
@@ -579,6 +582,7 @@ impl ResolvedBy {
             ResolvedBy::PathTailMatchScored => "path-tail-match-scored",
             ResolvedBy::RelativeImport => "relative-import",
             ResolvedBy::RailsRoute => "rails-route",
+            ResolvedBy::WinFormsEvent => "winforms-event",
         }
     }
 
@@ -601,9 +605,9 @@ impl ResolvedBy {
     }
 
     /// True when the resolver had a single candidate it could justify: a
-    /// qualified path, a typed or constant receiver, a Go import, or a name
-    /// (bare, or the tail of a `::` path) that no other node in the project
-    /// carries.
+    /// qualified path, a typed or constant receiver, a Go import, a unique
+    /// owned WinForms handler, or a name (bare, or the tail of a `::` path)
+    /// that no other node in the project carries.
     ///
     /// False for the fallbacks where a same-named symbol elsewhere could be
     /// the real target: the tail of a dotted receiver call (`recv.method`,
@@ -622,6 +626,7 @@ impl ResolvedBy {
                 | ResolvedBy::RailsRoute
                 | ResolvedBy::GdscriptTypedReceiver
                 | ResolvedBy::RelativeImport
+                | ResolvedBy::WinFormsEvent
         )
     }
 }

@@ -290,6 +290,17 @@ converters, indexers or runtime-only data contexts require manual inspection.
 Literal search remains available for these expressions. A full reindex picks
 up the new relationships in views that were already indexed.
 
+### WinForms Designer event bindings
+
+TokenSave follows conventional event subscriptions in `.Designer.cs`
+files. It recognizes controls constructed with a fully qualified
+`System.Windows.Forms` type in `InitializeComponent`, then looks for a
+unique handler in the same partial type and its companion `.cs` file.
+Navigation and impact use `uses` relationships with `winforms-event`
+provenance. Aliases, indirect subscriptions and ambiguous handler
+overloads are outside this coverage. Run `tokensave sync --force` once
+to extract bindings from an existing index.
+
 ### Build configurations
 
 Use `msbuild` to inspect static project declarations and local imports.
