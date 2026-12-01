@@ -3406,9 +3406,11 @@ impl McpServer {
         id: Value,
         params: Option<&Value>,
     ) -> JsonRpcResponse {
-        let selected = params
-            .and_then(|p| p.get("arguments"))
-            .is_some_and(|a| a.get("graph_root").is_some() || a.get("graph_branch").is_some());
+        let selected = params.and_then(|p| p.get("arguments")).is_some_and(|a| {
+            a.get("graph_root").is_some_and(GraphSelector::is_specified)
+                || a.get("graph_branch")
+                    .is_some_and(GraphSelector::is_specified)
+        });
         let _suppression = crate::profile::suppress_selected_call(selected);
         // `handle_tools_call` builds a future of about 56 KiB. Boxing it here
         // keeps that state on the heap for the length of one tool call instead
@@ -3482,8 +3484,8 @@ impl McpServer {
             let args = params.get("arguments");
             json!({
                 "tool": diagnostic_tool,
-                "graph_root_requested": args.and_then(|v| v.get("graph_root")).is_some(),
-                "graph_branch_requested": args.and_then(|v| v.get("graph_branch")).is_some(),
+                "graph_root_requested": args.and_then(|v| v.get("graph_root")).is_some_and(GraphSelector::is_specified),
+                "graph_branch_requested": args.and_then(|v| v.get("graph_branch")).is_some_and(GraphSelector::is_specified),
             })
         });
 
@@ -3534,8 +3536,7 @@ impl McpServer {
 
         let selection = if has_selector {
             match GraphSelector::take(&mut arguments) {
-                Ok(Some(selection)) => Some(selection),
-                Ok(None) => unreachable!("has_selector guarantees a selector field"),
+                Ok(selection) => selection,
                 Err(error) => {
                     return JsonRpcResponse::error(
                         id,
