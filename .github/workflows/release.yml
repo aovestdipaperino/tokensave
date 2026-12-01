@@ -15,6 +15,10 @@ on:
         description: Publish only to crates.io from an existing stable tag after packaged smoke tests.
         default: false
         type: boolean
+      recover_checksums_from_run:
+        description: Release run ID to restore missing SHA256SUMS on an already published stable tag. Do not combine with other modes.
+        required: false
+        type: string
 
 concurrency:
   group: release-${{ inputs.tag || github.ref }}
@@ -30,8 +34,62 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  recover-checksums:
+    name: Restore missing SHA256SUMS
+    if: inputs.recover_checksums_from_run != ''
+    permissions:
+      actions: read
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify retained hashes and restore the manifest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+          SOURCE_RUN: ${{ inputs.recover_checksums_from_run }}
+          PUBLISH_DRAFT: ${{ inputs.publish_draft }}
+          CRATE_ONLY: ${{ inputs.crate_only }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ || ! "$SOURCE_RUN" =~ ^[0-9]+$ ||
+                "$PUBLISH_DRAFT" == true || "$CRATE_ONLY" == true ]]; then
+            echo "::error::Checksum recovery requires a stable tag and a numeric Release run ID, without other modes."
+            exit 1
+          fi
+
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets > release.json
+          jq -er --arg tag "$TAG" '
+            if .isDraft or .isPrerelease then error("Expected a published stable release")
+            elif any(.assets[]; .name == "SHA256SUMS") then error("SHA256SUMS already exists")
+            else ("tokensave-" + $tag + "-") as $prefix |
+              .assets[] | select(.name | startswith($prefix) and (ltrimstr($prefix) |
+                test("^(aarch64-(macos|linux)[.]tar[.]gz|x86_64-linux[.]tar[.]gz|(aarch64|x86_64)-windows[.]zip)$"))) |
+              if .state == "uploaded" and ((.digest // "") | test("^sha256:[0-9a-f]{64}$")) then
+                "\(.digest | ltrimstr("sha256:"))  \(.name)"
+              else error("No published SHA-256 digest for " + .name) end
+            end' release.json > expected.txt
+
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" | jq -e --arg repo "$GITHUB_REPOSITORY" '
+            .path == ".github/workflows/release.yml" and .head_repository.full_name == $repo and .status == "completed"
+          ' > /dev/null
+          gh run download "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --pattern 'checksum-*' --dir checksums
+
+          # Trust the CI hash only if it matches the exact archive now on the release.
+          while read -r hash asset; do
+            platform=${asset#"tokensave-$TAG-"}
+            platform=${platform%%.*}
+            if ! grep -Fxq -- "$hash  $asset" "checksums/checksum-$platform/$asset.sha256"; then
+              echo "::error::No matching retained CI checksum for $asset."
+              exit 1
+            fi
+          done < expected.txt
+          LC_ALL=C sort -k2 expected.txt > SHA256SUMS
+          gh release upload "$TAG" SHA256SUMS --repo "$GITHUB_REPOSITORY"
+
   setup:
     name: Resolve target tag
+    if: inputs.recover_checksums_from_run == ''
     permissions:
       contents: write # Draft metadata requires access to unpublished releases.
     runs-on: ubuntu-latest

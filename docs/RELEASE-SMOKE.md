@@ -6,6 +6,8 @@ Run **Packaged release smoke** on a candidate branch for preflight without publi
 
 To publish a tagged stable crate while Windows signing is pending, dispatch **Release** with the tag and `crate_only` enabled. The packaged smoke matrix still gates crates.io publication. Run the normal draft publication separately when signing is available. The release-drift check can report the missing public GitHub release in the interim.
 
+If a stable release was published before `SHA256SUMS` was uploaded, dispatch **Release** with its tag and set `recover_checksums_from_run` to the original Release workflow run ID. Leave `publish_draft` and `crate_only` off. The recovery job compares the retained CI checksum for every uploaded native archive with its GitHub asset digest before uploading the missing manifest. It does not overwrite an existing manifest, build missing archives, or publish to other channels. If any original checksum artifact has expired or does not match, recovery fails without uploading a manifest; publish a complete, verified release through the normal draft workflow instead.
+
 Run locally from the source checkout with Python 3.12 or newer and the pinned Rust toolchain.
 
 ```sh
