@@ -437,3 +437,87 @@ fn doctor_accepts_valid_project_local_opencode_config_without_global_config() {
         );
     }
 }
+
+#[test]
+fn antigravity_local_mcp_install_doctor_and_uninstall_preserve_other_servers() {
+    let home = TempDir::new().expect("home");
+    let project = TempDir::new().expect("project");
+    let agents_dir = project.path().join(".agents");
+    std::fs::create_dir(&agents_dir).expect("create .agents directory");
+    let config_path = agents_dir.join("mcp_config.json");
+    let original = r#"{"mcpServers":{"other":{"command":"other-bin"}}}"#;
+    std::fs::write(&config_path, original).expect("write project mcp_config.json");
+
+    let ctx = InstallContext {
+        home: home.path().to_path_buf(),
+        tokensave_bin: "path with spaces/tokensave".to_string(),
+        tool_permissions: vec![],
+        scope: InstallScope::Local {
+            project_path: project.path().to_path_buf(),
+        },
+        force_permission_style: false,
+    };
+
+    let agent = get_integration("antigravity").expect("Antigravity integration");
+    assert!(agent.supports_local());
+
+    agent
+        .install(&ctx)
+        .expect("install Antigravity project MCP");
+    let installed = std::fs::read(&config_path).expect("read installed project config");
+    agent
+        .install(&ctx)
+        .expect("repeat Antigravity project MCP install");
+    assert_eq!(
+        std::fs::read(&config_path).expect("read reinstalled project config"),
+        installed
+    );
+    assert!(
+        !home.path().join(".gemini").exists(),
+        "project-local install must not touch global ~/.gemini"
+    );
+
+    let parsed = read_json(&config_path);
+    assert_eq!(parsed["mcpServers"]["other"]["command"], "other-bin");
+    assert_eq!(
+        parsed["mcpServers"]["tokensave"]["command"],
+        "path with spaces/tokensave"
+    );
+    assert_eq!(parsed["mcpServers"]["tokensave"]["args"][0], "serve");
+
+    let hctx = HealthcheckContext {
+        home: home.path().to_path_buf(),
+        project_path: project.path().to_path_buf(),
+    };
+    let mut dc = DoctorCounters::new();
+    assert!(
+        agent.healthcheck_project(&mut dc, &hctx),
+        "project-local Antigravity config should be detected by doctor"
+    );
+    assert_eq!(dc.issues, 0);
+    assert_eq!(dc.warnings, 0);
+
+    // A registration without `serve` must not count as a valid local install.
+    std::fs::write(
+        &config_path,
+        r#"{"mcpServers":{"tokensave":{"command":"tokensave","args":[]},"other":{"command":"other-bin"}}}"#,
+    )
+    .expect("write registration missing serve");
+    let mut missing_serve_dc = DoctorCounters::new();
+    assert!(!agent.healthcheck_project(&mut missing_serve_dc, &hctx));
+    assert_eq!(missing_serve_dc.issues, 1);
+
+    // Restore valid local install, then verify uninstall preserves `other`.
+    std::fs::write(&config_path, &installed).expect("restore installed config");
+    let mut plan = tokensave::agents::uninstall::UninstallPlan::for_scope(&ctx.scope);
+    plan.plan_agent(agent.as_ref(), &ctx);
+    assert!(plan.has_owned_content());
+
+    agent
+        .uninstall(&ctx)
+        .expect("uninstall Antigravity project MCP");
+    assert_eq!(
+        read_json(&config_path),
+        serde_json::json!({"mcpServers": {"other": {"command": "other-bin"}}})
+    );
+}
