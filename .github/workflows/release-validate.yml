@@ -1,0 +1,88 @@
+name: Validate binary release
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      previous_stable_tag:
+        required: false
+        type: string
+      draft:
+        default: false
+        type: boolean
+
+jobs:
+  verify:
+    name: Verify ${{ matrix.platform }}
+    runs-on: ${{ inputs.draft && matrix.runner || 'ubuntu-latest' }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: x86_64-linux
+            runner: ubuntu-22.04
+          - platform: aarch64-linux
+            runner: ubuntu-22.04-arm
+          - platform: aarch64-macos
+            runner: macos-latest
+          - platform: x86_64-windows
+            runner: windows-latest
+          - platform: aarch64-windows
+            runner: windows-11-arm
+    steps:
+      # Use the workflow revision, not the release tag: a draft can use an older tag.
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Download and verify uploaded draft assets
+        if: inputs.draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          PLATFORM: ${{ matrix.platform }}
+        shell: bash
+        run: python -Bu scripts/release-smoke/release_assets.py --repo "$GITHUB_REPOSITORY" --tag "$TAG" --platform "$PLATFORM" --out candidate --draft
+
+      # Released Windows ARM clients look up the x86_64 archive. Validate the ARM
+      # archive above, but exercise today's shipped standalone path on the ARM host
+      # using x86_64 emulation. The native executable has its own signed smoke gate.
+      - name: Verify the draft archive used by the Windows ARM updater
+        if: inputs.draft && matrix.platform == 'aarch64-windows'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        shell: bash
+        run: python -Bu scripts/release-smoke/release_assets.py --repo "$GITHUB_REPOSITORY" --tag "$TAG" --platform x86_64-windows --out candidate-compat --draft
+
+      - name: Exercise and reject standalone upgrades in an isolated install
+        if: inputs.draft
+        env:
+          TAG: ${{ inputs.tag }}
+          PREVIOUS: ${{ inputs.previous_stable_tag }}
+          PLATFORM: ${{ matrix.platform }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          candidate=candidate
+          if [[ "$PLATFORM" == aarch64-windows ]]; then
+            PLATFORM=x86_64-windows
+            candidate=candidate-compat
+          fi
+          python -Bu scripts/release-smoke/release_assets.py --repo "$GITHUB_REPOSITORY" --tag "$PREVIOUS" --platform "$PLATFORM" --out previous --previous
+          python -Bu scripts/release-smoke/upgrade_smoke.py --previous "$PREVIOUS" --candidate "$TAG" --platform "$PLATFORM" --previous-dir previous --candidate-dir "$candidate"
+
+      - name: Independently verify public discovery, checksum, and archive
+        if: ${{ !inputs.draft }}
+        env:
+          TAG: ${{ inputs.tag }}
+          PLATFORM: ${{ matrix.platform }}
+        shell: bash
+        run: python -Bu scripts/release-smoke/release_assets.py --repo "$GITHUB_REPOSITORY" --tag "$TAG" --platform "$PLATFORM" --out public-release
