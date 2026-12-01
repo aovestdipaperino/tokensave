@@ -1091,13 +1091,183 @@ fn test_antigravity_install_preserves_existing_config() {
     );
 }
 
-/// Regression for #85: `tokensave install --agent antigravity` must populate
-/// both the IDE config and the CLI plugin file so the `agy` CLI can see the
-/// server. Before the fix only the IDE path was written, which left the CLI
-/// invisible in `/mcp`.
+/// Regression for #1261: `tokensave install --agent antigravity` must write to
+/// Antigravity's unified global config (`~/.gemini/config/mcp_config.json`),
+/// handle an existing 0-byte file created by `agy`, and not create the
+/// obsolete `~/.gemini/antigravity/mcp_config.json` or invalid flat
+/// `~/.gemini/antigravity-cli/plugins/tokensave.json` files.
 #[test]
-fn test_antigravity_install_writes_cli_plugin() {
-    let dir = TempDir::new().unwrap();
+fn test_antigravity_install_writes_unified_config() {
+    let dir = TempDir::new().expect("temp home");
+    let home = dir.path();
+    let config_path = home.join(".gemini").join("config").join("mcp_config.json");
+    std::fs::create_dir_all(config_path.parent().expect("parent dir")).expect("create config dir");
+    // Simulate Antigravity CLI's default 0-byte mcp_config.json.
+    std::fs::write(&config_path, "").expect("seed empty mcp_config.json");
+
+    let bin = "/usr/local/bin/tokensave";
+    let ctx = InstallContext {
+        home: home.to_path_buf(),
+        tokensave_bin: bin.to_string(),
+        tool_permissions: expected_tool_perms(),
+        scope: tokensave::agents::InstallScope::Global,
+        force_permission_style: false,
+    };
+
+    AntigravityIntegration.install(&ctx).expect("install ok");
+
+    assert!(
+        config_path.exists(),
+        "unified Antigravity config must be written: {config_path:?}"
+    );
+    let legacy_ide = home
+        .join(".gemini")
+        .join("antigravity")
+        .join("mcp_config.json");
+    let legacy_cli = home
+        .join(".gemini")
+        .join("antigravity-cli")
+        .join("plugins")
+        .join("tokensave.json");
+    assert!(
+        !legacy_ide.exists(),
+        "fresh install must not create obsolete IDE config {legacy_ide:?}"
+    );
+    assert!(
+        !legacy_cli.exists(),
+        "fresh install must not create invalid flat CLI plugin {legacy_cli:?}"
+    );
+
+    let body: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&config_path).expect("read config"))
+            .expect("parse config");
+    let server = body
+        .get("mcpServers")
+        .and_then(|v| v.get("tokensave"))
+        .expect("tokensave entry");
+    assert_eq!(
+        server.get("command").and_then(|v| v.as_str()),
+        Some(bin),
+        "{config_path:?} must point at the install bin"
+    );
+    assert!(
+        server
+            .get("args")
+            .and_then(|v| v.as_array())
+            .is_some_and(|a| a.iter().any(|v| v.as_str() == Some("serve"))),
+        "{config_path:?} must invoke `serve`"
+    );
+
+    let mut dc = DoctorCounters::new();
+    let hctx = HealthcheckContext {
+        home: home.to_path_buf(),
+        project_path: home.join("other-project"),
+    };
+    AntigravityIntegration.healthcheck(&mut dc, &hctx);
+    assert_eq!(dc.issues, 0, "fresh global install must pass doctor");
+    assert_eq!(dc.warnings, 0, "fresh global install must have no warnings");
+}
+
+/// Regression for #1261: global `install` migrates from legacy pre-#1261 paths
+/// (`~/.gemini/antigravity/mcp_config.json` and
+/// `~/.gemini/antigravity-cli/plugins/tokensave.json`) into
+/// `~/.gemini/config/mcp_config.json`, preserving unrelated servers in the
+/// legacy IDE config and removing the obsolete TokenSave-owned CLI plugin file.
+#[test]
+fn test_antigravity_install_migrates_and_cleans_legacy_locations() {
+    let dir = TempDir::new().expect("temp home");
+    let home = dir.path();
+
+    let legacy_ide = home
+        .join(".gemini")
+        .join("antigravity")
+        .join("mcp_config.json");
+    std::fs::create_dir_all(legacy_ide.parent().expect("legacy ide dir"))
+        .expect("create legacy ide dir");
+    std::fs::write(
+        &legacy_ide,
+        r#"{"mcpServers":{"tokensave":{"command":"/usr/local/bin/tokensave","args":["serve"]},"other":{"command":"other-bin"}}}"#,
+    )
+    .expect("seed legacy ide config");
+
+    let legacy_cli = home
+        .join(".gemini")
+        .join("antigravity-cli")
+        .join("plugins")
+        .join("tokensave.json");
+    std::fs::create_dir_all(legacy_cli.parent().expect("legacy cli dir"))
+        .expect("create legacy cli dir");
+    std::fs::write(
+        &legacy_cli,
+        r#"{"mcpServers":{"tokensave":{"command":"/usr/local/bin/tokensave","args":["serve"]}}}"#,
+    )
+    .expect("seed legacy cli plugin");
+
+    // Before migration, doctor must NOT give a false green pass when only
+    // legacy paths exist.
+    let hctx = HealthcheckContext {
+        home: home.to_path_buf(),
+        project_path: home.join("project"),
+    };
+    let mut pre_dc = DoctorCounters::new();
+    AntigravityIntegration.healthcheck(&mut pre_dc, &hctx);
+    assert!(
+        pre_dc.issues > 0,
+        "doctor must fail when ~/.gemini/config/mcp_config.json is missing"
+    );
+    assert!(
+        pre_dc.warnings >= 2,
+        "doctor must warn about obsolete legacy files"
+    );
+
+    let ctx = InstallContext {
+        home: home.to_path_buf(),
+        tokensave_bin: "/usr/local/bin/tokensave".to_string(),
+        tool_permissions: expected_tool_perms(),
+        scope: tokensave::agents::InstallScope::Global,
+        force_permission_style: false,
+    };
+    AntigravityIntegration
+        .install(&ctx)
+        .expect("migrate install ok");
+
+    let unified = home.join(".gemini").join("config").join("mcp_config.json");
+    assert!(unified.exists(), "unified config must be written");
+    assert!(
+        !legacy_cli.exists(),
+        "obsolete TokenSave-only CLI plugin file must be removed"
+    );
+
+    let legacy_ide_body: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&legacy_ide).expect("read legacy ide"))
+            .expect("parse legacy ide");
+    assert!(
+        legacy_ide_body.pointer("/mcpServers/tokensave").is_none(),
+        "tokensave entry must be removed from legacy IDE config"
+    );
+    assert_eq!(
+        legacy_ide_body
+            .pointer("/mcpServers/other/command")
+            .and_then(|v| v.as_str()),
+        Some("other-bin"),
+        "unrelated servers in legacy IDE config must be preserved"
+    );
+
+    let mut post_dc = DoctorCounters::new();
+    AntigravityIntegration.healthcheck(&mut post_dc, &hctx);
+    assert_eq!(post_dc.issues, 0, "migrated install must pass doctor");
+    assert_eq!(
+        post_dc.warnings, 0,
+        "migrated install must have no warnings"
+    );
+}
+
+/// Uninstall must remove the `tokensave` entry from `~/.gemini/config/mcp_config.json`
+/// and also clean up any leftover pre-#1261 legacy artifacts without touching
+/// unrelated servers.
+#[test]
+fn test_antigravity_uninstall_removes_unified_and_legacy_locations() {
+    let dir = TempDir::new().expect("temp home");
     let home = dir.path();
     let bin = "/usr/local/bin/tokensave";
     let ctx = InstallContext {
@@ -1110,91 +1280,138 @@ fn test_antigravity_install_writes_cli_plugin() {
 
     AntigravityIntegration.install(&ctx).expect("install ok");
 
-    let ide_path = home
+    // Also plant legacy pre-#1261 files to confirm uninstall cleans them too.
+    let legacy_ide = home
         .join(".gemini")
         .join("antigravity")
         .join("mcp_config.json");
-    let cli_path = home
+    std::fs::create_dir_all(legacy_ide.parent().expect("legacy ide dir"))
+        .expect("create legacy ide dir");
+    std::fs::write(
+        &legacy_ide,
+        r#"{"mcpServers":{"tokensave":{"command":"/usr/local/bin/tokensave","args":["serve"]}}}"#,
+    )
+    .expect("seed legacy ide");
+
+    let legacy_cli = home
         .join(".gemini")
         .join("antigravity-cli")
         .join("plugins")
         .join("tokensave.json");
+    std::fs::create_dir_all(legacy_cli.parent().expect("legacy cli dir"))
+        .expect("create legacy cli dir");
+    std::fs::write(
+        &legacy_cli,
+        r#"{"mcpServers":{"tokensave":{"command":"/usr/local/bin/tokensave","args":["serve"]}}}"#,
+    )
+    .expect("seed legacy cli");
+
+    let mut plan = tokensave::agents::uninstall::UninstallPlan::for_scope(&ctx.scope);
+    plan.plan_agent(&AntigravityIntegration, &ctx);
     assert!(
-        ide_path.exists(),
-        "IDE config must be written: {ide_path:?}"
-    );
-    assert!(
-        cli_path.exists(),
-        "CLI plugin must be written: {cli_path:?}"
+        plan.has_owned_content(),
+        "uninstall plan must detect unified and legacy artifacts"
     );
 
-    for path in [&ide_path, &cli_path] {
-        let body: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-        let server = body
-            .get("mcpServers")
-            .and_then(|v| v.get("tokensave"))
-            .expect("tokensave entry");
-        assert_eq!(
-            server.get("command").and_then(|v| v.as_str()),
-            Some(bin),
-            "{path:?} must point at the install bin"
-        );
+    AntigravityIntegration
+        .uninstall(&ctx)
+        .expect("uninstall ok");
+
+    let unified = home.join(".gemini").join("config").join("mcp_config.json");
+    assert!(
+        !unified.exists(),
+        "unified config must be deleted when empty, still exists at {unified:?}"
+    );
+    assert!(
+        !legacy_ide.exists(),
+        "legacy IDE config must be deleted when empty, still exists at {legacy_ide:?}"
+    );
+    assert!(
+        !legacy_cli.exists(),
+        "legacy CLI plugin file must be deleted, still exists at {legacy_cli:?}"
+    );
+    assert!(!AntigravityIntegration.has_tokensave(home));
+}
+
+/// Regression for #1261: `is_detected` must recognize all Antigravity surface
+/// directories (`config`, `antigravity`, `antigravity-cli`, `antigravity-ide`)
+/// without matching a bare Gemini CLI directory.
+#[test]
+fn test_antigravity_detection_surfaces() {
+    let bare = TempDir::new().expect("bare home");
+    std::fs::create_dir_all(bare.path().join(".gemini")).expect("create .gemini");
+    std::fs::write(bare.path().join(".gemini").join("settings.json"), "{}")
+        .expect("seed gemini settings");
+    assert!(
+        !AntigravityIntegration.is_detected(bare.path()),
+        "bare Gemini CLI directory must not trigger Antigravity detection"
+    );
+
+    for surface in [
+        "config",
+        "antigravity",
+        "antigravity-cli",
+        "antigravity-ide",
+    ] {
+        let dir = TempDir::new().expect("surface home");
+        std::fs::create_dir_all(dir.path().join(".gemini").join(surface))
+            .expect("create surface dir");
         assert!(
-            server
-                .get("args")
-                .and_then(|v| v.as_array())
-                .is_some_and(|a| a.iter().any(|v| v.as_str() == Some("serve"))),
-            "{path:?} must invoke `serve`"
+            AntigravityIntegration.is_detected(dir.path()),
+            "~/.gemini/{surface} must trigger Antigravity detection"
         );
     }
 }
 
-/// Uninstall must remove the CLI plugin file outright (it belongs only to
-/// tokensave) and remove the `tokensave` entry from the shared IDE config
-/// without touching the user's other entries.
+/// Regression for #1261: doctor must report an I/O read failure (instead of
+/// swallowing it via `load_json_file`) and warn when the server is disabled.
 #[test]
-fn test_antigravity_uninstall_removes_both_locations() {
-    let dir = TempDir::new().unwrap();
-    let home = dir.path();
-    let bin = "/usr/local/bin/tokensave";
-    let ctx = InstallContext {
-        home: home.to_path_buf(),
-        tokensave_bin: bin.to_string(),
-        tool_permissions: expected_tool_perms(),
-        scope: tokensave::agents::InstallScope::Global,
-        force_permission_style: false,
-    };
-
-    AntigravityIntegration.install(&ctx).unwrap();
-    AntigravityIntegration.uninstall(&ctx).unwrap();
-
-    let cli_path = home
+fn test_antigravity_doctor_reports_read_errors_and_disabled_server() {
+    let unreadable_home = TempDir::new().expect("unreadable home");
+    let bad_path = unreadable_home
+        .path()
         .join(".gemini")
-        .join("antigravity-cli")
-        .join("plugins")
-        .join("tokensave.json");
-    assert!(
-        !cli_path.exists(),
-        "CLI plugin file must be deleted, still exists at {cli_path:?}"
+        .join("config")
+        .join("mcp_config.json");
+    // Placing a directory at the config file path guarantees a cross-platform
+    // `read_to_string` I/O error without relying on Unix chmod semantics.
+    std::fs::create_dir_all(&bad_path).expect("create directory at config path");
+    let mut dc = DoctorCounters::new();
+    let hctx = HealthcheckContext {
+        home: unreadable_home.path().to_path_buf(),
+        project_path: unreadable_home.path().join("project"),
+    };
+    AntigravityIntegration.healthcheck(&mut dc, &hctx);
+    assert_eq!(
+        dc.issues, 1,
+        "doctor must fail when mcp_config.json cannot be read"
     );
 
-    let ide_path = home
+    let disabled_home = TempDir::new().expect("disabled home");
+    let config_path = disabled_home
+        .path()
         .join(".gemini")
-        .join("antigravity")
+        .join("config")
         .join("mcp_config.json");
-    // IDE config either deleted (empty) or rewritten without our entry —
-    // both are acceptable; what's not acceptable is the entry persisting.
-    if ide_path.exists() {
-        let body: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&ide_path).unwrap()).unwrap();
-        assert!(
-            body.get("mcpServers")
-                .and_then(|v| v.get("tokensave"))
-                .is_none(),
-            "tokensave entry must be removed from {ide_path:?}"
-        );
-    }
+    std::fs::create_dir_all(config_path.parent().expect("parent")).expect("create dir");
+    std::fs::write(
+        &config_path,
+        r#"{"mcpServers":{"tokensave":{"command":"tokensave","args":["serve"],"disabled":true}}}"#,
+    )
+    .expect("seed disabled server");
+    let mut disabled_dc = DoctorCounters::new();
+    AntigravityIntegration.healthcheck(
+        &mut disabled_dc,
+        &HealthcheckContext {
+            home: disabled_home.path().to_path_buf(),
+            project_path: disabled_home.path().join("project"),
+        },
+    );
+    assert_eq!(disabled_dc.issues, 0);
+    assert_eq!(
+        disabled_dc.warnings, 1,
+        "doctor must warn when Antigravity MCP server is disabled"
+    );
 }
 
 #[test]
