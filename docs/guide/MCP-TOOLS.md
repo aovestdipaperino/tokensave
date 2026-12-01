@@ -71,6 +71,9 @@ both values:
 }
 ```
 
+For tools that accept graph selectors, a top-level `null`, empty string, or
+whitespace-only string for either selector is treated as omitted. A nonblank
+`graph_branch` still requires an explicit `graph_root`.
 `graph_root` must be the exact absolute root of an already initialized project.
 `graph_branch` is optional and, when supplied, must name a tracked branch.
 Selected opens are read-only: they never initialize, sync, migrate, auto-track,

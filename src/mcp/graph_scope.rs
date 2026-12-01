@@ -47,12 +47,17 @@ impl GraphSelection {
 }
 
 impl GraphSelector {
+    /// Clients sometimes serialize an unset optional selector instead of omitting it.
+    pub(crate) fn is_specified(value: &Value) -> bool {
+        !value.is_null() && !value.as_str().is_some_and(|s| s.trim().is_empty())
+    }
+
     pub(crate) fn take(arguments: &mut Value) -> Result<Option<GraphSelection>> {
         let object = arguments
             .as_object_mut()
             .ok_or_else(|| config_error("tool arguments must be a JSON object"))?;
-        let root = object.remove("graph_root");
-        let branch = object.remove("graph_branch");
+        let root = object.remove("graph_root").filter(Self::is_specified);
+        let branch = object.remove("graph_branch").filter(Self::is_specified);
 
         let branch = branch
             .map(|value| required_string(&value, "graph_branch"))
@@ -973,19 +978,27 @@ mod tests {
 
     #[test]
     fn selector_absent_returns_none() {
-        let mut arguments = json!({ "query": "sample" });
-        assert!(GraphSelector::take(&mut arguments).unwrap().is_none());
-        assert_eq!(arguments, json!({ "query": "sample" }));
+        for mut arguments in [
+            json!({}),
+            json!({ "graph_root": null, "graph_branch": null }),
+            json!({ "graph_root": "", "graph_branch": "" }),
+            json!({ "graph_root": " \t", "graph_branch": "\n " }),
+        ] {
+            arguments["query"] = json!("sample");
+            assert!(GraphSelector::take(&mut arguments).unwrap().is_none());
+            assert_eq!(arguments, json!({ "query": "sample" }));
+        }
     }
 
     #[test]
     fn selector_rejects_invalid_values_and_branch_without_root() {
         for (arguments, needle) in [
-            (json!({ "graph_root": "" }), "graph_root"),
+            (json!({ "graph_root": [] }), "graph_root"),
+            (json!({ "graph_root": ["/tmp/other", ""] }), "graph_root"),
             (json!({ "graph_root": 7 }), "graph_root"),
             (
-                json!({ "graph_root": "/tmp/other", "graph_branch": "" }),
-                "graph_branch",
+                json!({ "graph_root": " ", "graph_branch": "feature" }),
+                "requires a matching graph_root",
             ),
             (
                 json!({ "graph_root": "/tmp/other", "graph_branch": 7 }),

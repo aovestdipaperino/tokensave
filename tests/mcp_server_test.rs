@@ -834,6 +834,30 @@ async fn test_tools_call_search() {
 }
 
 #[tokio::test]
+async fn empty_graph_branch_reads_from_default_project() {
+    let (_dir, server) = setup_server().await;
+    let response = call_server(
+        &server,
+        1,
+        "tokensave_read",
+        json!({
+            "file": "src/main.rs", "mode": "full", "lines": "", "if_digest": "",
+            "force": true, "format": "text", "graph_branch": ""
+        }),
+    )
+    .await;
+    assert!(response["error"].is_null(), "{response}");
+    assert!(
+        response_text(&response).contains("fn helper() -> i32 { 42 }"),
+        "{response}"
+    );
+    assert!(
+        response["result"]["_meta"]["tokensave"].is_null(),
+        "{response}"
+    );
+}
+
+#[tokio::test]
 async fn selected_search_is_stateless_and_preserves_local_default() {
     let (local_dir, local) = setup_named_project("local_only").await;
     let (foreign_dir, foreign) = setup_named_project("foreign_only").await;
@@ -868,7 +892,8 @@ async fn selected_search_is_stateless_and_preserves_local_default() {
         "tokensave_search",
         json!({
             "query": "foreign_only",
-            "graph_root": foreign_dir.path().display().to_string()
+            "graph_root": foreign_dir.path().display().to_string(),
+            "graph_branch": " \t"
         }),
     )
     .await;
