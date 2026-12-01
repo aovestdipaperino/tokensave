@@ -11,6 +11,7 @@ on:
     paths:
       - '.github/workflows/release.yml'
       - '.github/workflows/release-smoke.yml'
+      - '.github/workflows/release-validate.yml'
       - 'Cargo.toml'
       - 'rust-toolchain.toml'
       - 'scripts/release-smoke/**'
@@ -35,6 +36,10 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+
+      - name: Test the release validation harness
+        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+        run: python -B -m unittest discover -s scripts/release-smoke
 
       - name: Read the pinned Rust toolchain
         id: rust

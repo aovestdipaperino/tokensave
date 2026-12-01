@@ -8,9 +8,13 @@ on:
         required: false
         type: string
       publish_draft:
-        description: Publish the existing draft after the packaged smoke matrix passes. With this off, a tag selects Windows recovery.
+        description: Publish the existing draft after the release validation gates pass. With this off, a tag selects Windows recovery.
         default: false
         type: boolean
+      previous_stable_tag:
+        description: Upgrade smoke baseline. Defaults to the current public stable release; override only if that release is not installable.
+        required: false
+        type: string
       crate_only:
         description: Publish only to crates.io from an existing stable tag after packaged smoke tests.
         default: false
@@ -98,6 +102,7 @@ jobs:
       revision: ${{ steps.revision.outputs.sha }}
       rust_toolchain: ${{ steps.rust.outputs.channel }}
       tag: ${{ steps.resolve.outputs.tag }}
+      previous_stable_tag: ${{ steps.resolve.outputs.previous_stable_tag }}
       # 'true' when there is a real release to upload assets to.
       publish: ${{ steps.resolve.outputs.publish }}
       # 'true' for a Windows-recovery dispatch: skip the unix archives, bottles, Homebrew
@@ -124,9 +129,10 @@ jobs:
           INPUT_TAG: ${{ inputs.tag }}
           PUBLISH_DRAFT: ${{ inputs.publish_draft }}
           CRATE_ONLY: ${{ inputs.crate_only }}
+          PREVIOUS_STABLE_TAG: ${{ inputs.previous_stable_tag }}
         run: |
           set -euo pipefail
-          TAG="$INPUT_TAG"; PUBLISH=false; WINDOWS_ONLY=false
+          TAG="$INPUT_TAG"; PUBLISH=false; WINDOWS_ONLY=false; PREVIOUS=""
           if [[ "$CRATE_ONLY" == true ]]; then
             if [[ "$PUBLISH_DRAFT" == true || ! "$TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
               echo "::error::Crate-only publication requires a stable tag and publish_draft=false."
@@ -156,6 +162,15 @@ jobs:
                 echo "::error::Release tag does not match Cargo.toml version."
                 exit 1
               fi
+              latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+              PREVIOUS=${PREVIOUS_STABLE_TAG:-$latest}
+              for baseline in "$latest" "$PREVIOUS"; do
+                if [[ ! "$baseline" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ || "$baseline" == "$TAG" ||
+                      $(printf '%s\n' "$baseline" "$TAG" | sort -V | head -n1) != "$baseline" ]]; then
+                  echo "::error::Candidate $TAG must be newer than stable tag $baseline."
+                  exit 1
+                fi
+              done
               PUBLISH=true
             elif [[ "$PUBLISH_DRAFT" == false && "$draft" == false ]]; then
               PUBLISH=true; WINDOWS_ONLY=true
@@ -166,6 +181,7 @@ jobs:
           fi
           {
             echo "tag=${TAG}"
+            echo "previous_stable_tag=${PREVIOUS}"
             echo "publish=${PUBLISH}"
             echo "windows_only=${WINDOWS_ONLY}"
           } >> "$GITHUB_OUTPUT"
@@ -546,10 +562,22 @@ jobs:
           TAG: ${{ needs.setup.outputs.tag }}
         run: gh release upload "$TAG" SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
 
+  validate-draft:
+    name: Gate on draft assets and standalone upgrades
+    if: inputs.publish_draft
+    needs: [setup, checksums]
+    permissions:
+      contents: write # Draft metadata and downloads require push access.
+    uses: ./.github/workflows/release-validate.yml
+    with:
+      tag: ${{ needs.setup.outputs.tag }}
+      previous_stable_tag: ${{ needs.setup.outputs.previous_stable_tag }}
+      draft: true
+
   publish-release:
     name: Publish verified GitHub draft
     if: inputs.publish_draft
-    needs: [setup, checksums]
+    needs: [setup, validate-draft]
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -568,6 +596,15 @@ jobs:
           fi
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
 
+  verify-public-release:
+    name: Verify stable discovery and public downloads
+    needs: [setup, publish-release]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-validate.yml
+    with:
+      tag: ${{ needs.setup.outputs.tag }}
+
   update-homebrew:
     name: Update Homebrew tap
     # `needs.build.result == 'success'` rather than only `!cancelled()`: the
@@ -578,7 +615,7 @@ jobs:
     # `arm64_sonoma: ""` exactly this way. A skipped tap update is recoverable;
     # a published broken formula is live breakage for every user on that
     # platform.
-    needs: [setup, build, publish-release]
+    needs: [setup, build, verify-public-release]
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -672,11 +709,11 @@ jobs:
 
   publish-crate:
     name: Publish to crates.io
-    needs: [setup, packaged-smoke, publish-release]
+    needs: [setup, packaged-smoke, verify-public-release]
     if: >-
       !cancelled() && needs.setup.result == 'success'
       && needs.packaged-smoke.result == 'success'
-      && (inputs.crate_only || needs.publish-release.result == 'success')
+      && (inputs.crate_only || needs.verify-public-release.result == 'success')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -742,8 +779,8 @@ jobs:
     name: Update Scoop bucket
     if: >-
       !cancelled() && needs.checksums.result == 'success'
-      && (needs.publish-release.result == 'success' || needs.setup.outputs.windows_only == 'true')
-    needs: [setup, checksums, publish-release]
+      && (needs.verify-public-release.result == 'success' || needs.setup.outputs.windows_only == 'true')
+    needs: [setup, checksums, verify-public-release]
     runs-on: ubuntu-latest
     steps:
       - name: Get release info
