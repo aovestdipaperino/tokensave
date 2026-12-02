@@ -1276,6 +1276,7 @@ fn test_antigravity_install_writes_unified_config() {
         "managed Antigravity rules must be written: {rules_path:?}"
     );
     let rules_text = std::fs::read_to_string(&rules_path).expect("read rules");
+    assert!(rules_text.starts_with("---\ntrigger: always_on\n---\n"));
     assert!(
         rules_text.contains("## Prefer tokensave MCP tools"),
         "Antigravity rules must contain canonical guidance"
@@ -1593,11 +1594,20 @@ fn test_antigravity_local_install_rules_hooks_and_uninstall_preserve_user_hooks(
     let agents_dir = project.path().join(".agents");
     std::fs::create_dir_all(&agents_dir).expect("create .agents");
     let hooks_path = agents_dir.join("hooks.json");
-    std::fs::write(
-        &hooks_path,
-        r#"{"lint-checker":{"PostToolUse":[{"matcher":"run_command","hooks":[{"type":"command","command":"./lint.sh"}]}]}}"#,
-    )
-    .expect("seed user hook");
+    let custom_handler = serde_json::json!({"type": "command", "command": "./check.sh"});
+    let post_tool_use =
+        serde_json::json!([{"matcher": "run_command", "hooks": [{"command": "./log.sh"}]}]);
+    let original_hooks = serde_json::json!({
+        "lint-checker": {"PostToolUse": [{"matcher": "run_command", "hooks": [{"command": "./lint.sh"}]}]},
+        "tokensave": {
+            "PreToolUse": [{"matcher": "run_command", "hooks": [
+                {"command": "/previous/tokensave hook-pre-tool-use", "timeout": 12},
+                custom_handler.clone()
+            ]}],
+            "PostToolUse": post_tool_use.clone()
+        }
+    });
+    std::fs::write(&hooks_path, original_hooks.to_string()).expect("seed user hooks");
 
     let ctx = InstallContext {
         home: home.path().to_path_buf(),
@@ -1618,6 +1628,9 @@ fn test_antigravity_local_install_rules_hooks_and_uninstall_preserve_user_hooks(
     assert!(mcp_path.exists(), "local mcp_config.json must exist");
     assert!(rules_path.exists(), "local rules/tokensave.md must exist");
     assert!(hooks_path.exists(), "local hooks.json must exist");
+    assert!(std::fs::read_to_string(&rules_path)
+        .expect("read local rules")
+        .starts_with("---\ntrigger: always_on\n---\n"));
 
     let hooks_body: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&hooks_path).expect("read hooks"))
@@ -1634,6 +1647,14 @@ fn test_antigravity_local_install_rules_hooks_and_uninstall_preserve_user_hooks(
         cmd.contains("path with spaces/tokensave")
             && cmd.ends_with("hook-pre-tool-use-antigravity"),
         "hook command with spaces must be quoted: {cmd}"
+    );
+    assert_eq!(
+        hooks_body.pointer("/tokensave/PreToolUse/0/hooks/0/timeout"),
+        original_hooks.pointer("/tokensave/PreToolUse/0/hooks/0/timeout")
+    );
+    assert_eq!(
+        hooks_body.pointer("/tokensave/PreToolUse/0/hooks/1"),
+        Some(&custom_handler)
     );
 
     let mut dc = DoctorCounters::new();
@@ -1689,10 +1710,13 @@ fn test_antigravity_local_install_rules_hooks_and_uninstall_preserve_user_hooks(
     plan.plan_agent(&AntigravityIntegration, &ctx);
     assert!(plan.has_owned_content());
 
-    AntigravityIntegration
-        .uninstall(&ctx)
-        .expect("local uninstall ok");
-    assert!(!mcp_path.exists(), "local mcp_config.json must be removed");
+    let summary = plan.apply(tokensave::agents::uninstall::UninstallOutput::default());
+    assert_eq!(summary.failed, 0, "local uninstall must succeed");
+    let remaining_mcp: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(&mcp_path).expect("read remaining MCP config"),
+    )
+    .expect("parse remaining MCP config");
+    assert!(remaining_mcp.pointer("/mcpServers/tokensave").is_none());
     assert!(
         !rules_path.exists(),
         "local rules/tokensave.md must be removed"
@@ -1704,8 +1728,15 @@ fn test_antigravity_local_install_rules_hooks_and_uninstall_preserve_user_hooks(
     let remaining: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&hooks_path).expect("read hooks"))
             .expect("parse remaining hooks");
-    assert!(remaining.get("tokensave").is_none());
-    assert!(remaining.get("lint-checker").is_some());
+    assert_eq!(remaining["lint-checker"], original_hooks["lint-checker"]);
+    assert_eq!(
+        remaining["tokensave"],
+        serde_json::json!({
+            "enabled": false,
+            "PreToolUse": [{"matcher": "run_command", "hooks": [custom_handler]}],
+            "PostToolUse": post_tool_use
+        })
+    );
 }
 
 #[test]

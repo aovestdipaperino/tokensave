@@ -2637,3 +2637,80 @@ fn test_antigravity_cli_subcommands_handle_protojson_contract() {
         }
     }
 }
+
+#[cfg(windows)]
+#[test]
+fn test_antigravity_installed_hook_runs_through_cmd_with_special_path() {
+    use std::io::Write;
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
+
+    use tokensave::agents::{
+        expected_tool_perms, AgentIntegration, AntigravityIntegration, InstallContext, InstallScope,
+    };
+
+    let (temp, root) = indexed_project_with_nodes(&["AntigravityIntegration"]);
+    let bin_dir = temp
+        .path()
+        .join("Program Files %OS% & !TOKENSAVE_HOOK_PATH!");
+    std::fs::create_dir(&bin_dir).expect("create binary directory");
+    let bin = bin_dir.join("tokensave.exe");
+    std::fs::copy(env!("CARGO_BIN_EXE_tokensave"), &bin).expect("copy tokensave");
+
+    let ctx = InstallContext {
+        home: temp.path().join("home"),
+        tokensave_bin: bin.to_str().expect("Unicode executable path").to_owned(),
+        tool_permissions: expected_tool_perms(),
+        scope: InstallScope::Local {
+            project_path: root.clone(),
+        },
+        force_permission_style: false,
+    };
+    AntigravityIntegration.install(&ctx).expect("install hook");
+    // Reinstall must recognize its own launcher and keep exactly one handler.
+    AntigravityIntegration
+        .install(&ctx)
+        .expect("reinstall hook");
+    let hooks_path = root.join(".agents").join("hooks.json");
+    let hooks: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(hooks_path).expect("read hooks"))
+            .expect("parse hooks");
+    assert_eq!(
+        hooks["tokensave"]["PreToolUse"]
+            .as_array()
+            .expect("groups")
+            .len(),
+        1
+    );
+    let hook = hooks["tokensave"]["PreToolUse"][0]["hooks"][0]["command"]
+        .as_str()
+        .expect("generated hook command");
+
+    let payload =
+        antigravity_run_command_event(r"rg AntigravityIntegration src\lib.rs", Some(&root));
+    let mut child = Command::new("cmd.exe")
+        .args(["/d", "/v:on", "/s", "/c"])
+        .raw_arg(format!("\"{hook}\""))
+        .env("TOKENSAVE_HOOK_PATH", "expanded")
+        .env_remove("TOKENSAVE_DISABLE_GREP_HOOK")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn generated hook through cmd");
+    child
+        .stdin
+        .take()
+        .expect("stdin pipe")
+        .write_all(payload.as_bytes())
+        .expect("write hook event");
+    let output = child.wait_with_output().expect("wait for generated hook");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let response: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("hook stdout contains only decision JSON");
+    assert_eq!(response["decision"], "deny");
+}

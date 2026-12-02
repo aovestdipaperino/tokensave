@@ -73,6 +73,25 @@ mod constants {
     pub const PRE_TOOL_USE_SUBCOMMAND: &str = "hook-pre-tool-use-antigravity";
     pub const LEGACY_PRE_TOOL_USE_SUBCOMMAND: &str = "hook-pre-tool-use";
     pub const TOKENSAVE_COMMAND_STEM: &str = "tokensave";
+    #[cfg(windows)]
+    pub const HOOK_LAUNCHER_PREFIX: &str = concat!(
+        "powershell.exe -NoProfile -NonInteractive -Command \"",
+        "$ErrorActionPreference='Stop';",
+        "$p=New-Object Diagnostics.ProcessStartInfo;",
+        "$p.FileName=[Text.Encoding]::UTF8.GetString([byte[]]([regex]::Matches('",
+    );
+    #[cfg(windows)]
+    pub const HOOK_LAUNCHER_ARGUMENTS: &str = concat!(
+        "','..')|ForEach-Object{[Convert]::ToByte($_.Value,16)}));",
+        "$p.Arguments='",
+    );
+    #[cfg(windows)]
+    pub const HOOK_LAUNCHER_SUFFIX: &str = concat!(
+        "';",
+        "$p.UseShellExecute=$false;",
+        "$c=[Diagnostics.Process]::Start($p);",
+        "$c.WaitForExit();exit $c.ExitCode\"",
+    );
 
     pub const HOOKS_LABEL: &str = "Hooks";
     pub const LEGACY_IDE_LABEL: &str = "Legacy MCP server";
@@ -572,7 +591,24 @@ fn uninstall_legacy_cli_plugin(plugin_path: &Path) {
 // Lifecycle hooks helpers (hooks.json)
 // ---------------------------------------------------------------------------
 
+#[cfg(windows)]
+fn windows_hook_launcher(binary: &str) -> String {
+    let prefix = constants::HOOK_LAUNCHER_PREFIX;
+    let suffix = constants::HOOK_LAUNCHER_SUFFIX;
+    let arguments = constants::HOOK_LAUNCHER_ARGUMENTS;
+    let subcommand = constants::PRE_TOOL_USE_SUBCOMMAND;
+    // Keep characters interpreted by cmd.exe out of the command line.
+    // ProcessStartInfo inherits stdin, stdout, and stderr from the hook runner.
+    let binary = hex::encode(binary);
+    format!("{prefix}{binary}{arguments}{subcommand}{suffix}")
+}
+
 fn format_hook_command(binary: &str) -> String {
+    #[cfg(windows)]
+    if binary.contains(['%', '!']) {
+        return windows_hook_launcher(binary);
+    }
+
     let quoted = if cfg!(windows) {
         if binary.chars().any(|c| {
             c.is_whitespace()
@@ -597,6 +633,15 @@ fn format_hook_command(binary: &str) -> String {
 }
 
 fn is_tokensave_hook_command(command: &str) -> bool {
+    #[cfg(windows)]
+    if let Some(script) = command.trim().strip_prefix(constants::HOOK_LAUNCHER_PREFIX) {
+        return script
+            .split_once(constants::HOOK_LAUNCHER_ARGUMENTS)
+            .and_then(|(encoded, _)| hex::decode(encoded).ok())
+            .and_then(|bytes| String::from_utf8(bytes).ok())
+            .is_some_and(|binary| command.trim() == windows_hook_launcher(&binary));
+    }
+
     let Some((binary, subcommand)) = command.trim().rsplit_once(' ') else {
         return false;
     };
@@ -610,6 +655,21 @@ fn is_tokensave_hook_command(command: &str) -> bool {
         .file_stem()
         .and_then(|stem| stem.to_str())
         .is_some_and(|stem| stem.eq_ignore_ascii_case(constants::TOKENSAVE_COMMAND_STEM))
+}
+
+fn matches_run_command(group: &Value) -> bool {
+    group.get(constants::MATCHER_KEY).and_then(Value::as_str)
+        == Some(constants::RUN_COMMAND_MATCHER)
+}
+
+fn is_tokensave_handler(handler: &Value) -> bool {
+    handler
+        .get(constants::TYPE_KEY)
+        .is_none_or(|value| value.as_str() == Some(constants::COMMAND_TYPE))
+        && handler
+            .get(constants::COMMAND_KEY)
+            .and_then(Value::as_str)
+            .is_some_and(is_tokensave_hook_command)
 }
 
 fn install_hooks(hooks_path: &Path, binary: &str) -> Result<()> {
@@ -639,23 +699,44 @@ fn install_hooks(hooks_path: &Path, binary: &str) -> Result<()> {
         });
     };
 
-    let mut entry = root
-        .get(constants::HOOK_NAME)
-        .filter(|v| v.is_object())
-        .cloned()
-        .unwrap_or_else(|| json!({}));
-    entry[constants::PRE_TOOL_USE_KEY] = json!([
-        {
+    let groups = root
+        .entry(constants::HOOK_NAME)
+        .or_insert_with(|| json!({}))
+        .as_object_mut()
+        .and_then(|entry| {
+            entry
+                .entry(constants::PRE_TOOL_USE_KEY)
+                .or_insert_with(|| json!([]))
+                .as_array_mut()
+        })
+        .ok_or_else(|| TokenSaveError::Config {
+            message: format!(
+                "expected an array at {}.{} in {}",
+                constants::HOOK_NAME,
+                constants::PRE_TOOL_USE_KEY,
+                hooks_path.display()
+            ),
+        })?;
+    let command = format_hook_command(binary);
+    if let Some(handler) = groups
+        .iter_mut()
+        .filter(|group| matches_run_command(group))
+        .filter_map(|group| group.get_mut(constants::HOOKS_KEY)?.as_array_mut())
+        .flatten()
+        .find(|handler| is_tokensave_handler(handler))
+    {
+        handler[constants::COMMAND_KEY] = json!(command);
+    } else {
+        groups.push(json!({
             constants::MATCHER_KEY: constants::RUN_COMMAND_MATCHER,
             constants::HOOKS_KEY: [
                 {
                     constants::TYPE_KEY: constants::COMMAND_TYPE,
-                    constants::COMMAND_KEY: format_hook_command(binary),
+                    constants::COMMAND_KEY: command,
                 }
             ]
-        }
-    ]);
-    root.insert(constants::HOOK_NAME.to_string(), entry);
+        }));
+    }
 
     fs::safe_write_json_file(hooks_path, &hooks, backup.as_deref())?;
     crate::agent_note!(
@@ -666,10 +747,59 @@ fn install_hooks(hooks_path: &Path, binary: &str) -> Result<()> {
 }
 
 fn remove_tokensave_hook(config: &mut Value) -> bool {
-    config
-        .as_object_mut()
-        .and_then(|root| root.remove(constants::HOOK_NAME))
-        .is_some()
+    let Some(root) = config.as_object_mut() else {
+        return false;
+    };
+    let Some(entry) = root
+        .get_mut(constants::HOOK_NAME)
+        .and_then(Value::as_object_mut)
+    else {
+        return false;
+    };
+    let Some(groups) = entry
+        .get_mut(constants::PRE_TOOL_USE_KEY)
+        .and_then(Value::as_array_mut)
+    else {
+        return false;
+    };
+
+    let mut removed = false;
+    groups.retain_mut(|group| {
+        if !matches_run_command(group) {
+            return true;
+        }
+        let Some(handlers) = group
+            .get_mut(constants::HOOKS_KEY)
+            .and_then(Value::as_array_mut)
+        else {
+            return true;
+        };
+        let before = handlers.len();
+        handlers.retain(|handler| !is_tokensave_handler(handler));
+        if handlers.len() == before {
+            return true;
+        }
+        removed = true;
+        !handlers.is_empty()
+            || group.as_object().is_some_and(|group| {
+                group
+                    .keys()
+                    .any(|key| key != constants::MATCHER_KEY && key != constants::HOOKS_KEY)
+            })
+    });
+
+    if removed && groups.is_empty() {
+        entry.remove(constants::PRE_TOOL_USE_KEY);
+        if entry.is_empty()
+            || (entry.len() == 1
+                && entry
+                    .get(constants::HOOK_ENABLED_KEY)
+                    .is_some_and(Value::is_boolean))
+        {
+            root.remove(constants::HOOK_NAME);
+        }
+    }
+    removed
 }
 
 fn uninstall_hooks(hooks_path: &Path) {
@@ -711,24 +841,11 @@ fn has_valid_pre_tool_use_hook(entry: &serde_json::Map<String, Value>) -> bool {
         .and_then(Value::as_array)
         .is_some_and(|groups| {
             groups.iter().any(|group| {
-                group.get(constants::MATCHER_KEY).and_then(Value::as_str)
-                    == Some(constants::RUN_COMMAND_MATCHER)
+                matches_run_command(group)
                     && group
                         .get(constants::HOOKS_KEY)
                         .and_then(Value::as_array)
-                        .is_some_and(|handlers| {
-                            handlers.iter().any(|handler| {
-                                let is_command_type = handler
-                                    .get(constants::TYPE_KEY)
-                                    .and_then(Value::as_str)
-                                    .is_none_or(|t| t == constants::COMMAND_TYPE);
-                                is_command_type
-                                    && handler
-                                        .get(constants::COMMAND_KEY)
-                                        .and_then(Value::as_str)
-                                        .is_some_and(is_tokensave_hook_command)
-                            })
-                        })
+                        .is_some_and(|handlers| handlers.iter().any(is_tokensave_handler))
             })
         })
 }
