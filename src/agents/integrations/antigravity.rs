@@ -1,15 +1,21 @@
 //! Google Antigravity agent integration.
 //!
-//! Handles registration of the tokensave MCP server in Antigravity's native
-//! MCP configuration files:
+//! Handles registration of the tokensave MCP server, managed steering rules,
+//! and lifecycle hooks in Antigravity's native configuration directories:
 //!
 //! - Global (Antigravity CLI `agy`, Antigravity 2.0, and Antigravity IDE):
-//!   `~/.gemini/config/mcp_config.json`
+//!   - `~/.gemini/config/mcp_config.json`
+//!   - `~/.gemini/config/rules/tokensave.md`
+//!   - `~/.gemini/config/hooks.json`
 //! - Project-local (`--local`):
-//!   `<project>/.agents/mcp_config.json`
+//!   - `<project>/.agents/mcp_config.json`
+//!   - `<project>/.agents/rules/tokensave.md`
+//!   - `<project>/.agents/hooks.json`
 //!
-//! Both use the `{"mcpServers": {"tokensave": {"command": "...", "args": ["serve"]}}}`
-//! shape. Older `TokenSave` releases wrote `~/.gemini/antigravity/mcp_config.json`
+//! MCP configs use the `{"mcpServers": {"tokensave": {"command": "...", "args": ["serve"]}}}`
+//! shape. Lifecycle hooks register a `tokensave` `PreToolUse` entry matching
+//! `run_command` that invokes `tokensave hook-pre-tool-use-antigravity`.
+//! Older `TokenSave` releases wrote `~/.gemini/antigravity/mcp_config.json`
 //! and a flat `~/.gemini/antigravity-cli/plugins/tokensave.json` (#85), which
 //! current Antigravity releases ignore (#1261); global `install` and `uninstall`
 //! clean up those `TokenSave`-owned legacy artifacts while preserving unrelated
@@ -22,19 +28,21 @@ use serde_json::{json, Value};
 
 use crate::agents::fs;
 use crate::agents::preserve_mcp_command;
+use crate::agents::rules;
 use crate::agents::traits::{
     AgentIntegration, DoctorCounters, HealthcheckContext, InstallContext, InstallScope,
 };
 use crate::agents::uninstall::{self, Removal, UninstallPlan};
 use crate::errors::{Result, TokenSaveError};
 
-/// Named paths, JSON keys, and diagnostic labels for Antigravity (#1261).
+/// Named paths, JSON keys, and diagnostic labels for Antigravity (#1261, #1262).
 mod constants {
     pub const AGENT_NAME: &str = "Antigravity";
     pub const AGENT_ID: &str = "antigravity";
 
     pub const GEMINI_DIR: &str = ".gemini";
     pub const CONFIG_DIR: &str = "config";
+    pub const RULES_DIR: &str = "rules";
     pub const LEGACY_APP_DIR: &str = "antigravity";
     pub const LEGACY_CLI_DIR: &str = "antigravity-cli";
     pub const IDE_DIR: &str = "antigravity-ide";
@@ -42,6 +50,8 @@ mod constants {
     pub const WORKSPACE_AGENTS_DIR: &str = ".agents";
 
     pub const MCP_CONFIG_FILE: &str = "mcp_config.json";
+    pub const RULES_FILE: &str = "tokensave.md";
+    pub const HOOKS_FILE: &str = "hooks.json";
     pub const LEGACY_CLI_PLUGIN_FILE: &str = "tokensave.json";
 
     pub const MCP_SERVERS_KEY: &str = "mcpServers";
@@ -52,6 +62,19 @@ mod constants {
     pub const DISABLED_KEY: &str = "disabled";
     pub const SERVE_ARG: &str = "serve";
 
+    pub const HOOK_NAME: &str = "tokensave";
+    pub const HOOK_ENABLED_KEY: &str = "enabled";
+    pub const PRE_TOOL_USE_KEY: &str = "PreToolUse";
+    pub const MATCHER_KEY: &str = "matcher";
+    pub const HOOKS_KEY: &str = "hooks";
+    pub const TYPE_KEY: &str = "type";
+    pub const COMMAND_TYPE: &str = "command";
+    pub const RUN_COMMAND_MATCHER: &str = "run_command";
+    pub const PRE_TOOL_USE_SUBCOMMAND: &str = "hook-pre-tool-use-antigravity";
+    pub const LEGACY_PRE_TOOL_USE_SUBCOMMAND: &str = "hook-pre-tool-use";
+    pub const TOKENSAVE_COMMAND_STEM: &str = "tokensave";
+
+    pub const HOOKS_LABEL: &str = "Hooks";
     pub const LEGACY_IDE_LABEL: &str = "Legacy MCP server";
     pub const LEGACY_CLI_PLUGIN_LABEL: &str = "Legacy CLI plugin";
 }
@@ -75,6 +98,51 @@ fn mcp_config_path_for(ctx: &InstallContext) -> PathBuf {
     match &ctx.scope {
         InstallScope::Global => global_mcp_config_path(&ctx.home),
         InstallScope::Local { project_path } => project_mcp_config_path(project_path),
+    }
+}
+
+/// Path to the user-level managed tokensave rules file for Antigravity.
+pub fn antigravity_managed_rules_path(home: &Path) -> PathBuf {
+    global_rules_path(home)
+}
+
+fn global_rules_path(home: &Path) -> PathBuf {
+    home.join(constants::GEMINI_DIR)
+        .join(constants::CONFIG_DIR)
+        .join(constants::RULES_DIR)
+        .join(constants::RULES_FILE)
+}
+
+fn project_rules_path(project_path: &Path) -> PathBuf {
+    project_path
+        .join(constants::WORKSPACE_AGENTS_DIR)
+        .join(constants::RULES_DIR)
+        .join(constants::RULES_FILE)
+}
+
+fn rules_path_for(ctx: &InstallContext) -> PathBuf {
+    match &ctx.scope {
+        InstallScope::Global => global_rules_path(&ctx.home),
+        InstallScope::Local { project_path } => project_rules_path(project_path),
+    }
+}
+
+fn global_hooks_path(home: &Path) -> PathBuf {
+    home.join(constants::GEMINI_DIR)
+        .join(constants::CONFIG_DIR)
+        .join(constants::HOOKS_FILE)
+}
+
+fn project_hooks_path(project_path: &Path) -> PathBuf {
+    project_path
+        .join(constants::WORKSPACE_AGENTS_DIR)
+        .join(constants::HOOKS_FILE)
+}
+
+fn hooks_path_for(ctx: &InstallContext) -> PathBuf {
+    match &ctx.scope {
+        InstallScope::Global => global_hooks_path(&ctx.home),
+        InstallScope::Local { project_path } => project_hooks_path(project_path),
     }
 }
 
@@ -178,6 +246,11 @@ impl AgentIntegration for AntigravityIntegration {
             mcp_path.display()
         );
 
+        let rules_body = rules::rules_for_agent(constants::AGENT_ID)?;
+        rules::write_managed_rules_file(&rules_path_for(ctx), &rules_body)?;
+
+        install_hooks(&hooks_path_for(ctx), &bin)?;
+
         if !ctx.is_local() {
             cleanup_legacy_install(&ctx.home);
         }
@@ -194,6 +267,8 @@ impl AgentIntegration for AntigravityIntegration {
     fn uninstall(&self, ctx: &InstallContext) -> Result<()> {
         let mcp_path = mcp_config_path_for(ctx);
         uninstall_mcp_server(&mcp_path);
+        rules::remove_managed_rules_file(&rules_path_for(ctx));
+        uninstall_hooks(&hooks_path_for(ctx));
 
         if !ctx.is_local() {
             let legacy_ide = legacy_ide_mcp_config_path(&ctx.home);
@@ -217,6 +292,13 @@ impl AgentIntegration for AntigravityIntegration {
     fn plan_uninstall(&self, ctx: &InstallContext, plan: &mut UninstallPlan) -> Result<()> {
         let mcp_path = mcp_config_path_for(ctx);
         plan.mcp(&mcp_path, &[constants::MCP_SERVERS_KEY], false);
+        plan.managed_rules(&rules_path_for(ctx));
+        plan.json(
+            constants::HOOKS_LABEL,
+            &hooks_path_for(ctx),
+            false,
+            remove_tokensave_hook,
+        );
 
         if !ctx.is_local() {
             let legacy_ide = legacy_ide_mcp_config_path(&ctx.home);
@@ -239,7 +321,11 @@ impl AgentIntegration for AntigravityIntegration {
     fn healthcheck(&self, dc: &mut DoctorCounters, ctx: &HealthcheckContext) {
         crate::agent_note!("\n\x1b[1mAntigravity integration\x1b[0m");
         let project_ok = self.healthcheck_project(dc, ctx);
-        doctor_check_global_settings(dc, &ctx.home, project_ok);
+        let global_mcp_present = doctor_check_global_settings(dc, &ctx.home, project_ok);
+        if global_mcp_present || !project_ok {
+            rules::check_managed_rules_file(dc, &global_rules_path(&ctx.home), constants::AGENT_ID);
+            doctor_check_hooks(dc, &global_hooks_path(&ctx.home), false);
+        }
         doctor_check_legacy_locations(dc, &ctx.home);
     }
 
@@ -289,6 +375,12 @@ impl AgentIntegration for AntigravityIntegration {
                     "Antigravity project MCP server registered in {}",
                     mcp_path.display()
                 ));
+                rules::check_managed_rules_file(
+                    dc,
+                    &project_rules_path(&ctx.project_path),
+                    constants::AGENT_ID,
+                );
+                doctor_check_hooks(dc, &project_hooks_path(&ctx.project_path), true);
                 true
             }
         }
@@ -477,10 +569,175 @@ fn uninstall_legacy_cli_plugin(plugin_path: &Path) {
 }
 
 // ---------------------------------------------------------------------------
+// Lifecycle hooks helpers (hooks.json)
+// ---------------------------------------------------------------------------
+
+fn format_hook_command(binary: &str) -> String {
+    let quoted = if cfg!(windows) {
+        if binary.chars().any(|c| {
+            c.is_whitespace()
+                || matches!(c, '"' | '&' | '^' | '(' | ')' | '%' | '!' | '|' | '<' | '>')
+        }) {
+            format!("\"{}\"", binary.replace('"', "\\\""))
+        } else {
+            binary.to_string()
+        }
+    } else if binary.chars().any(|c| {
+        c.is_whitespace()
+            || matches!(
+                c,
+                '\'' | '"' | '$' | '`' | '\\' | ';' | '&' | '|' | '<' | '>' | '(' | ')'
+            )
+    }) {
+        format!("'{}'", binary.replace('\'', "'\\''"))
+    } else {
+        binary.to_string()
+    };
+    format!("{quoted} {}", constants::PRE_TOOL_USE_SUBCOMMAND)
+}
+
+fn is_tokensave_hook_command(command: &str) -> bool {
+    let Some((binary, subcommand)) = command.trim().rsplit_once(' ') else {
+        return false;
+    };
+    if subcommand != constants::PRE_TOOL_USE_SUBCOMMAND
+        && subcommand != constants::LEGACY_PRE_TOOL_USE_SUBCOMMAND
+    {
+        return false;
+    }
+    let unquoted = binary.trim().trim_matches(['\'', '"']);
+    Path::new(unquoted)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .is_some_and(|stem| stem.eq_ignore_ascii_case(constants::TOKENSAVE_COMMAND_STEM))
+}
+
+fn install_hooks(hooks_path: &Path, binary: &str) -> Result<()> {
+    if let Some(parent) = hooks_path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| TokenSaveError::Config {
+            message: format!("failed to create directory {}: {e}", parent.display()),
+        })?;
+    }
+
+    let backup = fs::backup_config_file(hooks_path)?;
+    let mut hooks = match fs::load_json_file_strict(hooks_path) {
+        Ok(v) => v,
+        Err(e) => {
+            if let Some(ref b) = backup {
+                crate::agent_note!("  Backup preserved at: {}", b.display());
+            }
+            return Err(e);
+        }
+    };
+
+    let Some(root) = hooks.as_object_mut() else {
+        if let Some(ref b) = backup {
+            crate::agent_note!("  Backup preserved at: {}", b.display());
+        }
+        return Err(TokenSaveError::Config {
+            message: format!("expected a JSON object in {}", hooks_path.display()),
+        });
+    };
+
+    let mut entry = root
+        .get(constants::HOOK_NAME)
+        .filter(|v| v.is_object())
+        .cloned()
+        .unwrap_or_else(|| json!({}));
+    entry[constants::PRE_TOOL_USE_KEY] = json!([
+        {
+            constants::MATCHER_KEY: constants::RUN_COMMAND_MATCHER,
+            constants::HOOKS_KEY: [
+                {
+                    constants::TYPE_KEY: constants::COMMAND_TYPE,
+                    constants::COMMAND_KEY: format_hook_command(binary),
+                }
+            ]
+        }
+    ]);
+    root.insert(constants::HOOK_NAME.to_string(), entry);
+
+    fs::safe_write_json_file(hooks_path, &hooks, backup.as_deref())?;
+    crate::agent_note!(
+        "\x1b[32m✔\x1b[0m Configured Antigravity PreToolUse hook in {}",
+        hooks_path.display()
+    );
+    Ok(())
+}
+
+fn remove_tokensave_hook(config: &mut Value) -> bool {
+    config
+        .as_object_mut()
+        .and_then(|root| root.remove(constants::HOOK_NAME))
+        .is_some()
+}
+
+fn uninstall_hooks(hooks_path: &Path) {
+    if !hooks_path.exists() {
+        crate::agent_note!("  {} not found, skipping", hooks_path.display());
+        return;
+    }
+
+    let Ok(contents) = std::fs::read_to_string(hooks_path) else {
+        return;
+    };
+    let Ok(mut hooks) = serde_json::from_str::<Value>(&contents) else {
+        return;
+    };
+
+    if !remove_tokensave_hook(&mut hooks) {
+        crate::agent_note!("  No tokensave hook in {}, skipping", hooks_path.display());
+        return;
+    }
+
+    let is_empty = hooks.as_object().is_some_and(serde_json::Map::is_empty);
+    if is_empty {
+        std::fs::remove_file(hooks_path).ok();
+        crate::agent_note!(
+            "\x1b[32m✔\x1b[0m Removed {} (was empty)",
+            hooks_path.display()
+        );
+    } else if fs::backup_and_write_json(hooks_path, &hooks) {
+        crate::agent_note!(
+            "\x1b[32m✔\x1b[0m Removed tokensave hook from {}",
+            hooks_path.display()
+        );
+    }
+}
+
+fn has_valid_pre_tool_use_hook(entry: &serde_json::Map<String, Value>) -> bool {
+    entry
+        .get(constants::PRE_TOOL_USE_KEY)
+        .and_then(Value::as_array)
+        .is_some_and(|groups| {
+            groups.iter().any(|group| {
+                group.get(constants::MATCHER_KEY).and_then(Value::as_str)
+                    == Some(constants::RUN_COMMAND_MATCHER)
+                    && group
+                        .get(constants::HOOKS_KEY)
+                        .and_then(Value::as_array)
+                        .is_some_and(|handlers| {
+                            handlers.iter().any(|handler| {
+                                let is_command_type = handler
+                                    .get(constants::TYPE_KEY)
+                                    .and_then(Value::as_str)
+                                    .is_none_or(|t| t == constants::COMMAND_TYPE);
+                                is_command_type
+                                    && handler
+                                        .get(constants::COMMAND_KEY)
+                                        .and_then(Value::as_str)
+                                        .is_some_and(is_tokensave_hook_command)
+                            })
+                        })
+            })
+        })
+}
+
+// ---------------------------------------------------------------------------
 // Healthcheck helpers
 // ---------------------------------------------------------------------------
 
-fn doctor_check_global_settings(dc: &mut DoctorCounters, home: &Path, project_ok: bool) {
+fn doctor_check_global_settings(dc: &mut DoctorCounters, home: &Path, project_ok: bool) -> bool {
     let mcp_path = global_mcp_config_path(home);
 
     match inspect_mcp_config(&mcp_path) {
@@ -497,18 +754,22 @@ fn doctor_check_global_settings(dc: &mut DoctorCounters, home: &Path, project_ok
                     constants::AGENT_ID
                 ));
             }
+            false
         }
         ConfigReadOutcome::ReadError(err) => {
             dc.fail(&format!("cannot read {}: {err}", mcp_path.display()));
+            false
         }
         ConfigReadOutcome::ParseError(err) => {
             dc.fail(&format!(
                 "cannot parse {} as JSON: {err}",
                 mcp_path.display()
             ));
+            false
         }
         ConfigReadOutcome::NotObject => {
             dc.fail(&format!("expected a JSON object in {}", mcp_path.display()));
+            false
         }
         ConfigReadOutcome::Loaded(settings) => {
             let Some(server) = tokensave_server_object(&settings) else {
@@ -525,7 +786,7 @@ fn doctor_check_global_settings(dc: &mut DoctorCounters, home: &Path, project_ok
                         constants::AGENT_ID
                     ));
                 }
-                return;
+                return false;
             };
 
             if !has_serve_arg(server) {
@@ -536,7 +797,7 @@ fn doctor_check_global_settings(dc: &mut DoctorCounters, home: &Path, project_ok
                     constants::SERVE_ARG,
                     constants::AGENT_ID
                 ));
-                return;
+                return true;
             }
 
             if is_server_disabled(server) {
@@ -548,6 +809,68 @@ fn doctor_check_global_settings(dc: &mut DoctorCounters, home: &Path, project_ok
             }
 
             dc.pass(&format!("MCP server registered in {}", mcp_path.display()));
+            true
+        }
+    }
+}
+
+fn doctor_check_hooks(dc: &mut DoctorCounters, hooks_path: &Path, is_local: bool) {
+    let install_cmd = if is_local {
+        format!("tokensave install --local --agent {}", constants::AGENT_ID)
+    } else {
+        format!("tokensave install --agent {}", constants::AGENT_ID)
+    };
+    match inspect_mcp_config(hooks_path) {
+        ConfigReadOutcome::Missing => {
+            dc.warn(&format!(
+                "Antigravity PreToolUse hook not found at {} — run `{install_cmd}`",
+                hooks_path.display()
+            ));
+        }
+        ConfigReadOutcome::ReadError(err) => {
+            dc.fail(&format!("cannot read {}: {err}", hooks_path.display()));
+        }
+        ConfigReadOutcome::ParseError(err) => {
+            dc.fail(&format!(
+                "cannot parse {} as JSON: {err}",
+                hooks_path.display()
+            ));
+        }
+        ConfigReadOutcome::NotObject => {
+            dc.fail(&format!(
+                "expected a JSON object in {}",
+                hooks_path.display()
+            ));
+        }
+        ConfigReadOutcome::Loaded(hooks) => {
+            let Some(entry) = hooks.get(constants::HOOK_NAME).and_then(Value::as_object) else {
+                dc.warn(&format!(
+                    "Antigravity PreToolUse hook missing in {} — run `{install_cmd}`",
+                    hooks_path.display()
+                ));
+                return;
+            };
+            if entry
+                .get(constants::HOOK_ENABLED_KEY)
+                .and_then(Value::as_bool)
+                == Some(false)
+            {
+                dc.warn(&format!(
+                    "Antigravity PreToolUse hook is disabled in {}",
+                    hooks_path.display()
+                ));
+            }
+            if has_valid_pre_tool_use_hook(entry) {
+                dc.pass(&format!(
+                    "Antigravity PreToolUse hook configured in {}",
+                    hooks_path.display()
+                ));
+            } else {
+                dc.warn(&format!(
+                    "Antigravity PreToolUse hook in {} is incomplete — run `{install_cmd}`",
+                    hooks_path.display()
+                ));
+            }
         }
     }
 }

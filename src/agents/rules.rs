@@ -322,9 +322,8 @@ pub fn expected_rules_markdown(agent_id: &str) -> Option<String> {
             "{OPENCODE_OVERLAY_MARKDOWN}\n\n{}",
             canonical_rules_markdown()
         )),
-        "codex" | "copilot" | "droid" | "gemini" | "grok" | "kimi" | "qwen" | "vibe" => {
-            Some(canonical_rules_markdown().to_string())
-        }
+        "antigravity" | "codex" | "copilot" | "droid" | "gemini" | "grok" | "kimi" | "qwen"
+        | "vibe" => Some(canonical_rules_markdown().to_string()),
         _ => None,
     }
 }
@@ -1157,8 +1156,20 @@ mod tests {
     #[test]
     fn expected_rules_for_known_agents() {
         for id in [
-            "claude", "auggie", "codex", "droid", "copilot", "opencode", "pi", "gemini", "grok",
-            "kimi", "qwen", "vibe", "kiro",
+            "antigravity",
+            "claude",
+            "auggie",
+            "codex",
+            "droid",
+            "copilot",
+            "opencode",
+            "pi",
+            "gemini",
+            "grok",
+            "kimi",
+            "qwen",
+            "vibe",
+            "kiro",
         ] {
             assert!(
                 expected_rules_markdown(id).is_some(),
