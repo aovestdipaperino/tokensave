@@ -31,7 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ inputs.revision || github.sha }}
+          ref: ${{ github.sha }}
 
       - uses: actions/setup-python@v6
         with:
@@ -40,6 +40,13 @@ jobs:
       - name: Test the release validation harness
         if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
         run: python -B -m unittest discover -s scripts/release-smoke
+
+      # Older release tags can predate the workflow's harness tests.
+      - name: Check out the source to package
+        if: inputs.revision != '' && inputs.revision != github.sha
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.revision }}
 
       - name: Read the pinned Rust toolchain
         id: rust
