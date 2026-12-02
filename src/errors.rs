@@ -7,6 +7,15 @@ pub enum TokenSaveError {
     #[error("file error: {message} (path: {path})")]
     File { message: String, path: String },
 
+    #[error(
+        "file not found: '{requested}' (resolved candidate: '{candidate}', effective repository root: '{root}'). Use tokensave_files with a path or glob filter to find indexed files in the same graph. If the tool is hidden, use tokensave_more with area='navigate'. Retry tokensave_read with the corrected path."
+    )]
+    ReadFileNotFound {
+        requested: String,
+        candidate: String,
+        root: String,
+    },
+
     #[error("parse error: {message} (path: {path}, line: {line:?})")]
     Parse {
         message: String,

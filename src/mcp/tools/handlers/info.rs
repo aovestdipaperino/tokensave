@@ -3,6 +3,8 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
+use std::io;
+use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
@@ -1491,6 +1493,80 @@ fn indexed_rel_path(root: &std::path::Path, path: &std::path::Path) -> Option<St
     Some(crate::tokensave::normalize_rel_path(&rel.to_string_lossy()))
 }
 
+fn checked_read_relative_path(root: &Path, path: &Path, file: &str) -> Result<String> {
+    let relative = indexed_rel_path(root, path).ok_or_else(|| TokenSaveError::Config {
+        message: "tokensave_read: path resolves outside selected graph root; choose a repository file or use the host's authorized reader for external files".to_string(),
+    })?;
+    // Check the canonical path so aliases into .git are refused as well.
+    if relative
+        .split('/')
+        .any(|component| component.eq_ignore_ascii_case(".git"))
+    {
+        return Err(TokenSaveError::Config {
+            message: format!(
+                "tokensave_read refuses '{file}': it is inside .git, which holds repository metadata"
+            ),
+        });
+    }
+    Ok(relative)
+}
+
+fn read_file_error(file: &str, operation: &str, error: &io::Error) -> TokenSaveError {
+    TokenSaveError::File {
+        message: format!("{operation} ({:?}): {error}", error.kind()),
+        path: file.to_string(),
+    }
+}
+
+fn read_file_not_found(file: &str, candidate: &Path, root: &Path) -> TokenSaveError {
+    TokenSaveError::ReadFileNotFound {
+        requested: file.to_string(),
+        candidate: candidate.display().to_string(),
+        root: root.display().to_string(),
+    }
+}
+
+/// Resolve the existing ancestor before exposing a missing candidate. Only
+/// append missing normal components, and never step over a dangling symlink.
+/// The result is for diagnostics only and must never authorize a file read.
+fn missing_read_candidate(candidate: &Path, root: &Path, file: &str) -> Result<PathBuf> {
+    let mut existing = candidate;
+    let mut missing = Vec::new();
+    loop {
+        match std::fs::symlink_metadata(existing) {
+            Ok(_) => break,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                let (Some(name), Some(parent)) = (existing.file_name(), existing.parent()) else {
+                    return Err(read_file_error(file, "cannot resolve file path", &error));
+                };
+                missing.push(name);
+                existing = parent;
+            }
+            Err(error) => return Err(read_file_error(file, "cannot resolve file path", &error)),
+        }
+    }
+
+    let mut resolved = existing
+        .canonicalize()
+        .map_err(|error| read_file_error(file, "cannot resolve file path", &error))?;
+    checked_read_relative_path(root, &resolved, file)?;
+    if !missing.is_empty() {
+        let metadata = resolved
+            .metadata()
+            .map_err(|error| read_file_error(file, "cannot inspect file path", &error))?;
+        if !metadata.is_dir() {
+            return Err(read_file_error(
+                file,
+                "cannot resolve file path",
+                &io::Error::from(io::ErrorKind::NotADirectory),
+            ));
+        }
+    }
+    resolved.extend(missing.into_iter().rev());
+    checked_read_relative_path(root, &resolved, file)?;
+    Ok(resolved)
+}
+
 /// Reads the `lines` mode range from the tool arguments: `lines: "A-B"`, or
 /// `start`/`end` as `tokensave_replace_lines` takes them, each a number or a
 /// numeric string. `end` absent means the end of the file. Agents copy the
@@ -1602,17 +1678,20 @@ pub(super) async fn handle_read(cg: &TokenSave, args: Value) -> Result<ToolResul
         None
     };
 
-    let project_root = cg.project_root().to_path_buf();
-    let rel_path = file.trim_start_matches('/').to_string();
-    let mut abs_path = if std::path::Path::new(file).is_absolute() {
-        std::path::PathBuf::from(file)
+    if file.is_empty() || file.contains('\0') {
+        return Err(TokenSaveError::Config {
+            message: "tokensave_read requires a nonempty file path without NUL characters"
+                .to_string(),
+        });
+    }
+    let project_root = cg.project_root();
+    let candidate = if Path::new(file).is_absolute() {
+        PathBuf::from(file)
     } else {
-        project_root.join(&rel_path)
+        project_root.join(file.trim_start_matches('/'))
     };
-    // Contain the resolved path to the graph root for EVERY graph, not just
-    // read-only (federated) ones: the primary project is read-write, and without
-    // this an absolute or `..`-escaping `file` arg reads files outside the
-    // project (#636).
+    // Canonical containment is required for every graph, including the
+    // primary project (#636). Keep root failures separate from target I/O.
     let canonical_root = project_root
         .canonicalize()
         .map_err(|error| TokenSaveError::Config {
@@ -1621,66 +1700,34 @@ pub(super) async fn handle_read(cg: &TokenSave, args: Value) -> Result<ToolResul
                 project_root.display()
             ),
         })?;
-    let canonical_path = abs_path
-        .canonicalize()
-        .map_err(|error| TokenSaveError::Config {
-            message: format!("cannot canonicalize selected tokensave_read path '{file}': {error}"),
-        })?;
-    if !canonical_path.starts_with(&canonical_root) {
-        return Err(TokenSaveError::Config {
-            message: "tokensave_read: path resolves outside selected graph root; choose a repository file or use the host's authorized reader for external files".to_string(),
-        });
-    }
-    // Map/signatures look symbols up by this path, so it must be the exact
-    // key the indexer stored: relative to the root, forward slashes (#644).
-    // Derive it from the two canonical paths; the raw `project_root` may be
-    // non-canonical (symlinked temp dir, or no `\\?\` verbatim prefix on
-    // Windows) and the raw `file` may carry `./`, `..` or backslashes.
-    let display_file = indexed_rel_path(&canonical_root, &canonical_path).ok_or_else(|| {
-        TokenSaveError::Config {
-            message: "tokensave_read: path resolves outside selected graph root; choose a repository file or use the host's authorized reader for external files".to_string(),
+    let abs_path = match candidate.canonicalize() {
+        Ok(path) => path,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            let path = missing_read_candidate(&candidate, &canonical_root, file)?;
+            return Err(read_file_not_found(file, &path, &canonical_root));
         }
-    })?;
-    // `.git` holds repository metadata, not source, and `.git/config` can
-    // carry credentials in a remote URL. Indexed content could ask an agent to
-    // fetch it, so `tokensave_read` refuses it, as the edit tools and
-    // `tokensave_create_file` do (#866). Case-insensitive: `.GIT` is `.git` on
-    // Windows and default macOS. The path is the canonical one, so a symlink
-    // into `.git` is refused too.
-    if display_file
-        .split('/')
-        .any(|component| component.eq_ignore_ascii_case(".git"))
-    {
-        return Err(TokenSaveError::Config {
-            message: format!(
-                "tokensave_read refuses '{file}': it is inside .git, which holds repository \
-                 metadata rather than source"
-            ),
-        });
-    }
-    abs_path = canonical_path;
+        Err(error) => return Err(read_file_error(file, "cannot resolve file path", &error)),
+    };
+    let display_file = checked_read_relative_path(&canonical_root, &abs_path, file)?;
+    let file_error = |operation, error: io::Error| {
+        if error.kind() == io::ErrorKind::NotFound {
+            read_file_not_found(file, &abs_path, &canonical_root)
+        } else {
+            read_file_error(file, operation, &error)
+        }
+    };
 
-    let mtime_ns = read_cache::file_mtime_ns(&abs_path).map_err(|e| TokenSaveError::Config {
-        message: format!("cannot read file metadata for '{file}': {e}"),
-    })?;
+    let mtime_ns = read_cache::file_mtime_ns(&abs_path)
+        .map_err(|error| file_error("cannot read file metadata", error))?;
 
     let body_text = match mode {
-        ReadMode::Full => {
-            let source =
-                crate::sync::read_source_file(&abs_path).map_err(|e| TokenSaveError::Config {
-                    message: format!("cannot read '{file}': {e}"),
-                })?;
-            render_full(&source)
-        }
-        ReadMode::Lines => {
-            let range = line_range.ok_or_else(|| TokenSaveError::Config {
-                message: "internal error: lines mode reached without a parsed range".to_string(),
-            })?;
-            let source =
-                crate::sync::read_source_file(&abs_path).map_err(|e| TokenSaveError::Config {
-                    message: format!("cannot read '{file}': {e}"),
-                })?;
-            render_lines(&source, range)
+        ReadMode::Full | ReadMode::Lines => {
+            let source = crate::sync::read_source_file(&abs_path)
+                .map_err(|error| file_error("cannot read file", error))?;
+            line_range.map_or_else(
+                || render_full(&source),
+                |range| render_lines(&source, range),
+            )
         }
         ReadMode::Map => {
             let v = render_map(cg.db(), &display_file, None).await?;
@@ -2307,6 +2354,19 @@ async fn companion_doc_paths(cg: &TokenSave, file: &str) -> Vec<String> {
 mod tests {
     use super::indexed_rel_path;
     use std::path::Path;
+
+    #[test]
+    fn read_permission_failure_has_no_missing_file_guidance() {
+        let error = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        let converted = super::read_file_error("src/private.rs", "cannot read file", &error);
+        assert!(matches!(
+            converted,
+            crate::errors::TokenSaveError::File { .. }
+        ));
+        let message = converted.to_string();
+        assert!(message.contains("PermissionDenied"), "{message}");
+        assert!(!message.contains("tokensave_files"), "{message}");
+    }
 
     #[test]
     fn indexed_rel_path_uses_forward_slashes() {
