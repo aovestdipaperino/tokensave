@@ -68,6 +68,7 @@ jobs:
 
           status=0
           problems=()
+          deferred=()
           age_hours=""
 
           # The token has contents: read only, so a draft release is not
@@ -86,7 +87,7 @@ jobs:
                 problems+=("GitHub release $tag has no SHA256SUMS asset ${age_hours}h after publication, so \`tokensave upgrade\` cannot verify it. Check the Release workflow run for $tag.")
                 status=1
               else
-                echo "::notice::$tag was published ${age_hours}h ago and has no SHA256SUMS yet; assuming the Release workflow is still running."
+                deferred+=("$tag was published ${age_hours}h ago and has no SHA256SUMS yet. The Release workflow may still be running.")
               fi
             fi
           else
@@ -103,7 +104,7 @@ jobs:
                 --expected-version "$crate_version" \
                 --formula-file homebrew-formula.rb); then
               if [ -n "$age_hours" ] && [ "$age_hours" -lt "$ASSET_GRACE_HOURS" ]; then
-                echo "::notice::Homebrew tap formula is still at $homebrew_version (${age_hours}h after $tag publication); assuming the Release workflow is still running."
+                deferred+=("Homebrew tap formula is still at $homebrew_version (${age_hours}h after $tag publication). The Release workflow may still be running.")
               else
                 while IFS= read -r line; do
                   [ -n "$line" ] && problems+=("$line Run the Release workflow with tag=$tag and homebrew_only=true to recover.")
@@ -117,17 +118,17 @@ jobs:
           fi
 
           {
-            if [ "$status" -eq 0 ]; then
-              echo "### Release drift: none"
-              echo
-              echo "crates.io stable \`$crate_version\` matches GitHub release \`$tag\` and Homebrew tap \`$homebrew_version\`."
-            else
+            if [ "$status" -ne 0 ]; then
               echo "### Release drift: found"
-              echo
-              for p in "${problems[@]}"; do
-                echo "- $p"
-              done
+            elif [ "${#deferred[@]}" -ne 0 ]; then
+              echo "### Release drift: within grace period"
+            else
+              echo "### Release drift: none"
             fi
+            echo
+            for p in "${problems[@]}" "${deferred[@]}"; do
+              echo "- $p"
+            done
             echo
             echo "| Source | Version |"
             echo "|---|---|"
@@ -136,6 +137,9 @@ jobs:
             echo "| Homebrew tap \`Formula/tokensave.rb\` | \`$homebrew_version\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
+          for p in "${deferred[@]}"; do
+            echo "::notice::$p"
+          done
           for p in ${problems[@]+"${problems[@]}"}; do
             echo "::error::$p"
           done

@@ -81,6 +81,12 @@ tokensave channel stable --standalone    # return a verified standalone installa
 
 Standalone upgrades stay on their current channel. To change channels for a managed installation, use a channel supplied by its installer or install the requested channel separately.
 
+### Homebrew tap recovery
+
+If the Homebrew tap still points to an older version after a stable release, maintainers can run the Release workflow from the default branch with the published tag and `homebrew_only=true`. Leave the other recovery modes disabled. The tag must match the version in its `Cargo.toml`, and the GitHub release must already have the `arm64_sequoia` and `x86_64_linux` bottles. The workflow hashes those bottles and updates the tap formula.
+
+The Release drift workflow reports the tap version and flags stale formula metadata after the release grace period.
+
 ### Cargo upgrades on Windows
 
 Run the repository's `scripts/upgrade-windows.ps1` from a separate PowerShell
