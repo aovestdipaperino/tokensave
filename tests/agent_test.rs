@@ -1076,6 +1076,72 @@ fn test_kilo_install_preserves_existing_config() {
     assert_install_backs_up_and_preserves(&KiloIntegration, dir.path(), original, "other-bin");
 }
 
+/// Regression for #1259: a registration in `~/.config/kilo/kilo.json`, with
+/// `kilo.jsonc` absent, must be recognized by `has_tokensave` and `doctor`
+/// without writing anything.
+#[test]
+fn test_kilo_doctor_accepts_kilo_json_registration() {
+    let dir = TempDir::new().expect("temp home");
+    let home = dir.path();
+    let config_dir = home.join(".config").join("kilo");
+    std::fs::create_dir_all(&config_dir).expect("create kilo config dir");
+    let json_path = config_dir.join("kilo.json");
+    let original =
+        r#"{"mcp":{"tokensave":{"type":"local","command":["tokensave","serve"],"enabled":true}}}"#;
+    std::fs::write(&json_path, original).expect("seed kilo.json");
+
+    assert!(KiloIntegration.has_tokensave(home));
+
+    let mut dc = DoctorCounters::new();
+    let hctx = HealthcheckContext {
+        home: home.to_path_buf(),
+        project_path: home.join("other-project"),
+    };
+    KiloIntegration.healthcheck(&mut dc, &hctx);
+    assert_eq!(dc.issues, 0, "kilo.json registration must pass doctor");
+    assert_eq!(dc.warnings, 0, "kilo.json registration must not warn");
+
+    assert!(
+        !config_dir.join("kilo.jsonc").exists(),
+        "doctor must not write kilo.jsonc"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&json_path).expect("read kilo.json"),
+        original,
+        "doctor must not modify kilo.json"
+    );
+}
+
+/// Both Kilo configs exist: a registration in either one counts, and a
+/// `kilo.json` without tokensave is a failure only when no file registers it.
+#[test]
+fn test_kilo_doctor_with_both_config_files() {
+    let dir = TempDir::new().expect("temp home");
+    let home = dir.path();
+    let config_dir = home.join(".config").join("kilo");
+    std::fs::create_dir_all(&config_dir).expect("create kilo config dir");
+    std::fs::write(config_dir.join("kilo.jsonc"), r#"{"mcp":{}}"#).expect("seed kilo.jsonc");
+    let hctx = HealthcheckContext {
+        home: home.to_path_buf(),
+        project_path: home.join("other-project"),
+    };
+
+    let mut dc = DoctorCounters::new();
+    KiloIntegration.healthcheck(&mut dc, &hctx);
+    assert_eq!(dc.issues, 1, "no registration anywhere must fail");
+    assert!(!KiloIntegration.has_tokensave(home));
+
+    std::fs::write(
+        config_dir.join("kilo.json"),
+        r#"{"mcp":{"tokensave":{"type":"local","command":["tokensave","serve"]}}}"#,
+    )
+    .expect("seed kilo.json");
+    let mut dc = DoctorCounters::new();
+    KiloIntegration.healthcheck(&mut dc, &hctx);
+    assert_eq!(dc.issues, 0, "kilo.json registration must pass");
+    assert!(KiloIntegration.has_tokensave(home));
+}
+
 #[test]
 fn test_antigravity_install_preserves_existing_config() {
     let dir = TempDir::new().unwrap();
