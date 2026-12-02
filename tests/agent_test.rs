@@ -13,7 +13,7 @@ use tokensave::agents::{
     OpenCodeIntegration, QwenIntegration, RooCodeIntegration, VibeIntegration, ZedIntegration,
 };
 
-use crate::common::{make_install_ctx, make_install_ctx_with_real_bin};
+use crate::common::{in_isolated_user_config, make_install_ctx, make_install_ctx_with_real_bin};
 
 // ---------------------------------------------------------------------------
 // 1. Registry tests
@@ -2724,6 +2724,12 @@ fn test_home_dir_returns_some() {
 
 #[test]
 fn test_migrate_installed_agents_skips_when_already_populated() {
+    if !in_isolated_user_config(
+        module_path!(),
+        "test_migrate_installed_agents_skips_when_already_populated",
+    ) {
+        return;
+    }
     let dir = TempDir::new().unwrap();
     let home = dir.path();
     let mut config = tokensave::user_config::UserConfig::default();
@@ -2738,6 +2744,12 @@ fn test_migrate_installed_agents_skips_when_already_populated() {
 
 #[test]
 fn test_migrate_installed_agents_detects_installed_agents() {
+    if !in_isolated_user_config(
+        module_path!(),
+        "test_migrate_installed_agents_detects_installed_agents",
+    ) {
+        return;
+    }
     let dir = TempDir::new().unwrap();
     let home = dir.path();
 
@@ -2748,9 +2760,7 @@ fn test_migrate_installed_agents_detects_installed_agents() {
     let mut config = tokensave::user_config::UserConfig::default();
     assert!(config.installed_agents.is_empty());
 
-    // migrate will scan and detect copilot is installed
-    // Note: save() will try to write to ~/.tokensave/config.toml which may fail
-    // in CI, but the function still populates installed_agents in memory.
+    // Migration scans for Copilot and saves it to the isolated user state.
     migrate_installed_agents(home, &mut config);
 
     assert!(
@@ -2758,10 +2768,20 @@ fn test_migrate_installed_agents_detects_installed_agents() {
         "copilot should be detected, got: {:?}",
         config.installed_agents
     );
+    assert_eq!(
+        tokensave::user_config::UserConfig::load().installed_agents,
+        config.installed_agents
+    );
 }
 
 #[test]
 fn test_migrate_installed_agents_empty_home_no_change() {
+    if !in_isolated_user_config(
+        module_path!(),
+        "test_migrate_installed_agents_empty_home_no_change",
+    ) {
+        return;
+    }
     let dir = TempDir::new().unwrap();
     let home = dir.path();
     let mut config = tokensave::user_config::UserConfig::default();

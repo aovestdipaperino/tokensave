@@ -1,5 +1,7 @@
 #![cfg(not(windows))]
 
+mod common;
+
 use std::ffi::OsString;
 use std::path::Path;
 use std::sync::Mutex;
@@ -13,6 +15,8 @@ use tokensave::agents::{
 };
 use tokensave::errors::TokenSaveError;
 use tokensave::user_config::UserConfig;
+
+use crate::common::in_isolated_user_config;
 
 static ENV_LOCK: Mutex<()> = Mutex::new(());
 
@@ -432,6 +436,12 @@ fn doctor_skips_omp_when_neither_global_nor_project_install_is_detected() {
 #[test]
 fn missing_resolved_profile_is_not_detected_but_real_profiles_are() {
     let _guard = ENV_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+    if !in_isolated_user_config(
+        module_path!(),
+        "missing_resolved_profile_is_not_detected_but_real_profiles_are",
+    ) {
+        return;
+    }
     let temp = TempDir::new().unwrap();
     let home = temp.path().join("home");
     let bin_dir = temp.path().join("bin");
@@ -644,6 +654,12 @@ fn default_profile_detection_survives_resolver_failure() {
 #[test]
 fn custom_profile_without_registry_is_detected_migrated_and_reported() {
     let _guard = ENV_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+    if !in_isolated_user_config(
+        module_path!(),
+        "custom_profile_without_registry_is_detected_migrated_and_reported",
+    ) {
+        return;
+    }
     let temp = TempDir::new().unwrap();
     let home = temp.path().join("home");
     let project = temp.path().join("project");
@@ -666,6 +682,7 @@ fn custom_profile_without_registry_is_detected_migrated_and_reported() {
     let mut config = UserConfig::default();
     migrate_installed_agents(&home, &mut config);
     assert_eq!(config.installed_agents, vec!["omp"]);
+    assert_eq!(UserConfig::load().installed_agents, config.installed_agents);
     assert_eq!(healthcheck(&home, &project).issues, 0);
 }
 
