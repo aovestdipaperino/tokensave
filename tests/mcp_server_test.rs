@@ -1054,10 +1054,14 @@ async fn selected_read_rejects_paths_outside_canonical_selected_root() {
     drop(selected);
 
     let outside = container.path().join("outside-secret.txt");
+    let outside_missing = container.path().join("outside-missing.txt");
     let secret = "OUTSIDE_BYTES_MUST_NOT_BE_RETURNED";
     fs::write(&outside, secret).unwrap();
     #[cfg(unix)]
     std::os::unix::fs::symlink(&outside, selected_root.join("linked-secret.txt")).unwrap();
+
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(container.path(), selected_root.join("linked-parent")).unwrap();
 
     let server = McpServer::new(local, None).await;
     let graph_root = selected_root.display().to_string();
@@ -1066,9 +1070,14 @@ async fn selected_read_rejects_paths_outside_canonical_selected_root() {
     let mut paths = vec![
         outside.display().to_string(),
         "../outside-secret.txt".to_string(),
+        outside_missing.display().to_string(),
+        "../outside-missing.txt".to_string(),
     ];
     #[cfg(unix)]
-    paths.push("linked-secret.txt".to_string());
+    paths.extend([
+        "linked-secret.txt".to_string(),
+        "linked-parent/outside-missing.txt".to_string(),
+    ]);
 
     for (index, file) in paths.into_iter().enumerate() {
         let response = call_server(
@@ -1086,6 +1095,7 @@ async fn selected_read_rejects_paths_outside_canonical_selected_root() {
         assert_eq!(response["error"]["code"], -32602, "{response}");
         let serialized = serde_json::to_string(&response).unwrap();
         assert!(!serialized.contains(secret), "{serialized}");
+        assert!(!serialized.contains("resolved candidate"), "{serialized}");
         assert!(!serialized.contains("tokensave_graph:"), "{serialized}");
         assert!(
             response["error"]["message"]
@@ -1112,6 +1122,112 @@ async fn selected_read_rejects_paths_outside_canonical_selected_root() {
         "{inside}"
     );
     assert_eq!(read_cache_row_count(&db_path).await, cache_rows_before);
+}
+
+#[tokio::test]
+async fn read_reports_missing_relative_and_absolute_files_with_recovery_guidance() {
+    let (dir, project) = setup_nested_project().await;
+    let root = dir.path().canonicalize().unwrap();
+    let candidate = root.join("src").join("missing").join("service.rs");
+    let server = McpServer::new(project, None).await;
+
+    for (id, file) in [
+        (42, "src/missing/service.rs".to_string()),
+        (43, candidate.display().to_string()),
+    ] {
+        let response = call_server(
+            &server,
+            id,
+            "tokensave_read",
+            json!({ "file": file, "mode": "lines", "lines": "1-2" }),
+        )
+        .await;
+        let message = response["error"]["message"].as_str().expect("read error");
+        assert!(message.contains("file not found:"), "{message}");
+        assert!(message.contains(&file), "{message}");
+        assert!(
+            message.contains(&format!("resolved candidate: '{}'", candidate.display())),
+            "{message}"
+        );
+        assert!(
+            message.contains(&format!("effective repository root: '{}'", root.display())),
+            "{message}"
+        );
+        assert!(
+            message.contains("tokensave_files") && message.contains("tokensave_more"),
+            "{message}"
+        );
+    }
+
+    for (id, file, expected) in [
+        (44, "src/x/service.rs/child.rs", "NotADirectory"),
+        (45, "src/invalid\0.rs", "nonempty file path without NUL"),
+    ] {
+        let response = call_server(&server, id, "tokensave_read", json!({ "file": file })).await;
+        let message = response["error"]["message"].as_str().expect("read error");
+        assert!(message.contains(expected), "{message}");
+        assert!(!message.contains("tokensave_files"), "{message}");
+    }
+}
+
+#[tokio::test]
+async fn selected_read_uses_the_worktree_root_for_missing_and_existing_files() {
+    let (dir, _project) = setup_nested_project().await;
+    run_git(dir.path(), &["init", "-b", "main"]);
+    run_git(dir.path(), &["add", "src/x/service.rs"]);
+    run_git(dir.path(), &["commit", "-m", "add service"]);
+    let checkout = TempDir::new().unwrap();
+    let worktree = checkout.path().join("checkout");
+    run_git(
+        dir.path(),
+        &["worktree", "add", "--detach", worktree.to_str().unwrap()],
+    );
+
+    let selected = TokenSave::init(&worktree).await.unwrap();
+    selected.index_all().await.unwrap();
+    selected.checkpoint().await.unwrap();
+    drop(selected);
+
+    let (_local_dir, local) = setup_named_project("local_only").await;
+    let server = McpServer::new(local, None).await;
+    let root = worktree.canonicalize().unwrap();
+    let graph_root = worktree.display().to_string();
+    let valid = call_server(
+        &server,
+        46,
+        "tokensave_read",
+        json!({ "file": "src/x/service.rs", "mode": "map", "graph_root": graph_root }),
+    )
+    .await;
+    assert_nested_symbols(&valid, "selected worktree");
+
+    let protected = call_server(
+        &server,
+        48,
+        "tokensave_read",
+        json!({ "file": ".git", "graph_root": graph_root }),
+    )
+    .await;
+    assert!(
+        protected["error"]["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("inside .git")),
+        "{protected}"
+    );
+
+    let missing = call_server(
+        &server,
+        47,
+        "tokensave_read",
+        json!({ "file": "src/x/missing.rs", "graph_root": graph_root }),
+    )
+    .await;
+    let message = missing["error"]["message"].as_str().expect("read error");
+    assert!(message.contains("file not found:"), "{message}");
+    assert!(
+        message.contains(&format!("effective repository root: '{}'", root.display())),
+        "{message}"
+    );
 }
 
 /// #636: the primary project opens its DB read-write, and the containment
