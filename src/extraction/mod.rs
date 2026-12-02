@@ -14,6 +14,7 @@ mod svelte_extractor;
 pub(crate) mod swift_constants;
 mod swift_extractor;
 mod typescript_extractor;
+mod vue_extractor;
 pub(crate) mod winforms;
 
 pub mod complexity;
@@ -146,6 +147,7 @@ pub use scala_extractor::ScalaExtractor;
 pub use svelte_extractor::SvelteExtractor;
 pub use swift_extractor::SwiftExtractor;
 pub use typescript_extractor::TypeScriptExtractor;
+pub use vue_extractor::VueExtractor;
 
 // Medium
 #[cfg(feature = "lang-bash")]
@@ -300,6 +302,7 @@ impl LanguageRegistry {
             Box::new(SwiftExtractor),
             Box::new(SvelteExtractor),
             Box::new(AstroExtractor),
+            Box::new(VueExtractor),
         ];
 
         // Medium

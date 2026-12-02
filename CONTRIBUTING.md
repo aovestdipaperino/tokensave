@@ -77,7 +77,7 @@ tokensave supports more than 50 languages via feature flags (see the README for 
 
 | Feature | Languages |
 |---------|-----------|
-| `lite` (default subset) | Rust, Go, Java, Scala, TypeScript/JS, Python, C, C++, Kotlin, C#, Swift, Svelte, Astro |
+| `lite` (default subset) | Rust, Go, Java, Scala, TypeScript/JS, Python, C, C++, Kotlin, C#, Swift, Svelte, Astro, Vue |
 | `medium` | +Dart, Pascal, PHP, Ruby (including ERB and Slim templates), Bash, Protobuf, PowerShell, Nix, VB.NET |
 | `full` (default) | +ActionScript, Lua, Zig, Obj-C, Perl, Batch, Fortran, COBOL, the BASIC family, Dockerfile, shader languages (GLSL/WGSL/HLSL/Metal), CUDA/HIP, Markdown, R, SQL, Julia, Haskell, OCaml, Clojure, Erlang, Elixir, F#, F*, Quint, TOML, Lean |
 
@@ -332,7 +332,7 @@ cargo test --locked test_find_stale_files
 # Only sync-related tests
 cargo test --locked sync
 
-# Faster local loop: only the 11 lite-tier languages (language tests for the
+# Faster local loop: only the lite tier (language tests for the
 # other tiers are compiled out). CI runs the full set and also this lite run.
 cargo test-lite
 ```

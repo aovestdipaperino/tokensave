@@ -1,5 +1,5 @@
 [alias]
-# Local test loop over the 11 lite-tier languages only: every test binary links
+# Local test loop over the lite tier only: every test binary links
 # far fewer grammars. Language tests for other tiers are `#![cfg]`-gated out.
 test-lite = "test --workspace --no-default-features --features lite"
 

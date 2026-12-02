@@ -51,8 +51,9 @@ pkg-fmt = "zip"
 [features]
 default = ["full"]
 
-# Lite tier (11 languages) — always compiled, no feature flag needed:
-# Rust, Go, Java, Scala, TypeScript/JavaScript, Python, C, C++, Kotlin, C#, Swift
+# Lite tier — always compiled, no feature flag needed:
+# Rust, Go, Java, Scala, TypeScript/JavaScript, Python, C, C++, Kotlin, C#,
+# Swift, Svelte, Astro, Vue
 lite = []
 
 medium = ["lang-dart", "lang-pascal", "lang-php", "lang-ruby", "lang-bash", "lang-protobuf", "lang-powershell", "lang-nix", "lang-vbnet"]
@@ -104,7 +105,7 @@ lang-fstar = []
 lang-quint = []
 lang-toml = []
 lang-terraform = ["dep:tree-sitter-hcl"]
-lang-html = ["dep:tree-sitter-html"]
+lang-html = [] # The grammar is also used by Vue in lite builds.
 lang-css = ["dep:tree-sitter-css"]
 lang-lean = []
 lang-gdscript = []
@@ -167,7 +168,7 @@ sysinfo = { version = "0.32", default-features = false, features = ["system"] }
 tree-sitter-hlsl = { version = "0.2.0", optional = true }
 tree-sitter-systemverilog = { version = "0.4", optional = true }
 tree-sitter-hcl = { version = "1.1", optional = true }
-tree-sitter-html = { version = "0.23", optional = true }
+tree-sitter-html = "0.23"
 tree-sitter-css = { version = "0.25", optional = true }
 tree-sitter-vhdl = { version = "1.4", optional = true }
 # Opt-in filesystem watcher for `serve` (#937). Off by default; nothing
