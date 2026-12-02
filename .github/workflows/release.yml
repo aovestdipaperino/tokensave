@@ -19,6 +19,10 @@ on:
         description: Publish only to crates.io from an existing stable tag after packaged smoke tests.
         default: false
         type: boolean
+      homebrew_only:
+        description: Update only the Homebrew tap from an already published stable release whose bottles are uploaded. Do not combine with other modes.
+        default: false
+        type: boolean
       recover_checksums_from_run:
         description: Release run ID to restore missing SHA256SUMS on an already published stable tag. Do not combine with other modes.
         required: false
@@ -54,10 +58,11 @@ jobs:
           SOURCE_RUN: ${{ inputs.recover_checksums_from_run }}
           PUBLISH_DRAFT: ${{ inputs.publish_draft }}
           CRATE_ONLY: ${{ inputs.crate_only }}
+          HOMEBREW_ONLY: ${{ inputs.homebrew_only }}
         run: |
           set -euo pipefail
           if [[ ! "$TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ || ! "$SOURCE_RUN" =~ ^[0-9]+$ ||
-                "$PUBLISH_DRAFT" == true || "$CRATE_ONLY" == true ]]; then
+                "$PUBLISH_DRAFT" == true || "$CRATE_ONLY" == true || "$HOMEBREW_ONLY" == true ]]; then
             echo "::error::Checksum recovery requires a stable tag and a numeric Release run ID, without other modes."
             exit 1
           fi
@@ -108,6 +113,9 @@ jobs:
       # 'true' for a Windows-recovery dispatch: skip the unix archives, bottles, Homebrew
       # and crates.io, all of which already succeeded on the original release run.
       windows_only: ${{ steps.resolve.outputs.windows_only }}
+      # 'true' for a Homebrew-tap recovery dispatch: update only Formula/tokensave.rb
+      # from an already published stable release whose bottles are uploaded.
+      homebrew_only: ${{ steps.resolve.outputs.homebrew_only }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -129,11 +137,32 @@ jobs:
           INPUT_TAG: ${{ inputs.tag }}
           PUBLISH_DRAFT: ${{ inputs.publish_draft }}
           CRATE_ONLY: ${{ inputs.crate_only }}
+          HOMEBREW_ONLY: ${{ inputs.homebrew_only }}
           PREVIOUS_STABLE_TAG: ${{ inputs.previous_stable_tag }}
         run: |
           set -euo pipefail
-          TAG="$INPUT_TAG"; PUBLISH=false; WINDOWS_ONLY=false; PREVIOUS=""
-          if [[ "$CRATE_ONLY" == true ]]; then
+          TAG="$INPUT_TAG"; PUBLISH=false; WINDOWS_ONLY=false; HOMEBREW_ONLY_OUT=false; PREVIOUS=""
+          if [[ "$HOMEBREW_ONLY" == true ]]; then
+            if [[ "$PUBLISH_DRAFT" == true || "$CRATE_ONLY" == true || ! "$TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
+              echo "::error::Homebrew-only recovery requires a stable tag without publish_draft or crate_only."
+              exit 1
+            fi
+            version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+            if [[ "$TAG" != "v$version" ]]; then
+              echo "::error::Release tag does not match Cargo.toml version."
+              exit 1
+            fi
+            release_json=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets)
+            jq -e --arg version "$version" '
+              (.isDraft == false) and (.isPrerelease == false)
+              and any(.assets[]; .name == ("tokensave-" + $version + ".arm64_sequoia.bottle.tar.gz") and .state == "uploaded")
+              and any(.assets[]; .name == ("tokensave-" + $version + ".x86_64_linux.bottle.tar.gz") and .state == "uploaded")
+            ' <<< "$release_json" > /dev/null || {
+              echo "::error::Homebrew-only recovery requires a published stable release with uploaded arm64_sequoia and x86_64_linux bottles."
+              exit 1
+            }
+            HOMEBREW_ONLY_OUT=true
+          elif [[ "$CRATE_ONLY" == true ]]; then
             if [[ "$PUBLISH_DRAFT" == true || ! "$TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
               echo "::error::Crate-only publication requires a stable tag and publish_draft=false."
               exit 1
@@ -184,10 +213,12 @@ jobs:
             echo "previous_stable_tag=${PREVIOUS}"
             echo "publish=${PUBLISH}"
             echo "windows_only=${WINDOWS_ONLY}"
+            echo "homebrew_only=${HOMEBREW_ONLY_OUT}"
           } >> "$GITHUB_OUTPUT"
 
   packaged-smoke:
     name: Gate on packaged CLI smoke
+    if: inputs.homebrew_only == false
     needs: setup
     permissions:
       contents: read
@@ -197,7 +228,7 @@ jobs:
 
   build:
     name: Build ${{ matrix.name }}
-    if: inputs.crate_only == false
+    if: inputs.crate_only == false && inputs.homebrew_only == false
     needs: [setup, packaged-smoke]
     permissions:
       contents: write
@@ -607,19 +638,34 @@ jobs:
 
   update-homebrew:
     name: Update Homebrew tap
-    # `needs.build.result == 'success'` rather than only `!cancelled()`: the
-    # formula interpolates one sha per bottle, and a build leg that dies before
+    # Normal runs require both `needs.build.result == 'success'` and
+    # `needs.verify-public-release.result == 'success'`: the formula
+    # interpolates one sha per bottle, and a build leg that dies before
     # packaging its bottle leaves that shell variable unset, so the tap gets
-    # published with an empty hash. Homebrew verifies the bottle against it, so
-    # installs on that platform fail outright. v7.12.0 shipped
-    # `arm64_sonoma: ""` exactly this way. A skipped tap update is recoverable;
-    # a published broken formula is live breakage for every user on that
-    # platform.
+    # published with an empty hash (v7.12.0 shipped `arm64_sonoma: ""`).
+    # Recovery runs (`homebrew_only == 'true'`) are gated by `setup` verifying
+    # that the tag is an already-published non-draft, non-prerelease release
+    # matching Cargo.toml with both bottle assets uploaded.
+    if: >-
+      !cancelled() && needs.setup.result == 'success'
+      && ((needs.build.result == 'success' && needs.verify-public-release.result == 'success')
+          || needs.setup.outputs.homebrew_only == 'true')
     needs: [setup, build, verify-public-release]
     permissions:
       contents: write
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v5
+        with:
+          # Use the workflow commit (not the release tag) so recovery runs on
+          # older tags still have scripts/release-smoke/homebrew_formula.py.
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
       - name: Get version
         id: version
         env:
@@ -629,11 +675,35 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Download bottle artifacts
+        if: needs.setup.outputs.homebrew_only != 'true'
         uses: actions/download-artifact@v7
         with:
           pattern: bottle-*
           path: bottles
           merge-multiple: true
+
+      - name: Download published bottles from release
+        if: needs.setup.outputs.homebrew_only == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.setup.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p bottles
+          gh release download "${TAG}" \
+            --repo "${{ github.repository }}" \
+            --pattern "tokensave-${VERSION}.arm64_sequoia.bottle.tar.gz" \
+            --pattern "tokensave-${VERSION}.x86_64_linux.bottle.tar.gz" \
+            --dir bottles
+
+          for bottle_tag in arm64_sequoia x86_64_linux; do
+            bottle_file="bottles/tokensave-${VERSION}.${bottle_tag}.bottle.tar.gz"
+            if [ ! -f "$bottle_file" ]; then
+              echo "::error::required bottle ${bottle_file} is missing — aborting Homebrew tap update"
+              exit 1
+            fi
+          done
 
       - name: Download source tarball
         env:
@@ -646,59 +716,39 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
+          set -euo pipefail
           SOURCE_SHA=$(sha256sum source.tar.gz | awk '{print $1}')
           echo "source_sha=${SOURCE_SHA}" >> "$GITHUB_OUTPUT"
 
-          for f in bottles/tokensave-*.bottle.tar.gz; do
-            tag=$(basename "$f" | sed "s/tokensave-${VERSION}\.\(.*\)\.bottle\.tar\.gz/\1/")
+          for bottle_tag in arm64_sequoia x86_64_linux; do
+            f="bottles/tokensave-${VERSION}.${bottle_tag}.bottle.tar.gz"
+            if [ ! -f "$f" ]; then
+              echo "::error::missing bottle archive ${f} — aborting Homebrew tap update"
+              exit 1
+            fi
             sha=$(sha256sum "$f" | awk '{print $1}')
-            echo "${tag}_sha=${sha}" >> "$GITHUB_OUTPUT"
+            echo "${bottle_tag}_sha=${sha}" >> "$GITHUB_OUTPUT"
           done
 
       - name: Update formula
         env:
           TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
+          TAG: ${{ needs.setup.outputs.tag }}
           VERSION: ${{ steps.version.outputs.version }}
           SOURCE_SHA: ${{ steps.hashes.outputs.source_sha }}
           ARM64_SEQUOIA_SHA: ${{ steps.hashes.outputs.arm64_sequoia_sha }}
           X86_64_LINUX_SHA: ${{ steps.hashes.outputs.x86_64_linux_sha }}
         run: |
-          # A bottle filename the sed above fails to match yields an empty
-          # hash; never publish a formula Homebrew cannot verify (v7.12.0).
-          for var in SOURCE_SHA ARM64_SEQUOIA_SHA X86_64_LINUX_SHA; do
-            if [ -z "${!var}" ]; then
-              echo "::error::${var} is empty — aborting Homebrew tap update"
-              exit 1
-            fi
-          done
-
+          set -euo pipefail
           git clone "https://x-access-token:${TAP_GITHUB_TOKEN}@github.com/aovestdipaperino/homebrew-tap.git" tap
 
-          cat > tap/Formula/tokensave.rb << EOF
-          class Tokensave < Formula
-            desc "Code intelligence tool that builds semantic knowledge graphs from source code"
-            homepage "https://github.com/aovestdipaperino/tokensave"
-            url "https://github.com/aovestdipaperino/tokensave/archive/refs/tags/v${VERSION}.tar.gz"
-            sha256 "${SOURCE_SHA}"
-            license "MIT"
-
-            bottle do
-              root_url "https://github.com/aovestdipaperino/tokensave/releases/download/v${VERSION}"
-              sha256 cellar: :any_skip_relocation, arm64_sequoia: "${ARM64_SEQUOIA_SHA}"
-              sha256 cellar: :any_skip_relocation, x86_64_linux: "${X86_64_LINUX_SHA}"
-            end
-
-            depends_on "rust" => :build
-
-            def install
-              system "cargo", "install", *std_cargo_args
-            end
-
-            test do
-              system "#{bin}/tokensave", "--help"
-            end
-          end
-          EOF
+          python3 scripts/release-smoke/homebrew_formula.py render \
+            --tag "${TAG}" \
+            --source-sha "${SOURCE_SHA}" \
+            --bottle "arm64_sequoia=${ARM64_SEQUOIA_SHA}" \
+            --bottle "x86_64_linux=${X86_64_LINUX_SHA}" \
+            --repo "${{ github.repository }}" \
+            --output tap/Formula/tokensave.rb
 
           cd tap
           git config user.name "github-actions[bot]"
