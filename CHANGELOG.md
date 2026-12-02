@@ -16,6 +16,7 @@ and this project uses [maintenance-based versioning](TOKENSAVE-VERSIONING.md), n
 
 ### Fixed
 
+- `tokensave install --agent antigravity` (global and `--local`) now writes managed steering rules (`~/.gemini/config/rules/tokensave.md` and `.agents/rules/tokensave.md`) and a `PreToolUse` `run_command` hook in `hooks.json` with `doctor` and `uninstall` support, and `hook-pre-tool-use-antigravity` / `hook-pre-tool-use` now parse Antigravity's camelCase protojson `toolCall` payload and emit `{"decision": "allow"|"deny", "reason": "..."}` (Refs #1262).
 - Add a fail-closed `homebrew_only` recovery mode to `.github/workflows/release.yml` to update `aovestdipaperino/homebrew-tap` from an already-published stable release with uploaded bottles, and check `Formula/tokensave.rb` for version and bottle-hash drift in `.github/workflows/release-drift.yml` (Refs #1267).
 - `tokensave doctor --agent kilo` recognizes a tokensave registration in `~/.config/kilo/kilo.json`, which Kilo merges with `kilo.jsonc`, instead of reporting `kilo.jsonc not found`. Doctor still writes nothing, and `tokensave uninstall` now also removes the entry from `kilo.json` (Refs #1259).
 - Gate stable release publication on verified draft archives and standalone upgrade smoke tests, then independently verify public downloads and stable discovery (Refs #1250).
