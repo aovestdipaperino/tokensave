@@ -1901,7 +1901,7 @@ impl<'a> ReferenceResolver<'a> {
             .get(simple_name)?
             .iter()
             .copied()
-            .filter(|n| kind_compatible(uref, &n.kind))
+            .filter(|n| self.is_candidate(uref, n))
             .collect();
         if !compatible.iter().any(|n| in_own_scope(n)) {
             return self.try_exact_name_match_simple(
@@ -1929,6 +1929,57 @@ impl<'a> ReferenceResolver<'a> {
             Reachability::Required,
             &self.node_id_cache,
         )
+    }
+
+    /// Dotted C# fallback may use a nearby name, but a private method in an
+    /// unrelated type is outside the caller's lexical scope.
+    fn is_foreign_private_csharp_call(&self, uref: &UnresolvedRef, node: &Node) -> bool {
+        if uref.reference_kind != EdgeKind::Calls
+            || !uref.reference_name.contains('.')
+            || !is_csharp(&uref.file_path)
+            || !is_csharp(&node.file_path)
+            || node.kind != NodeKind::Method
+            || node.visibility != Visibility::Private
+        {
+            return false;
+        }
+        let Some((owner, _)) = node.qualified_name.rsplit_once("::") else {
+            return false;
+        };
+        let Some(types) = self.qualified_name_cache.get(owner) else {
+            return false;
+        };
+        // Interface members without an explicit modifier are public in C#.
+        if !types
+            .iter()
+            .any(|ty| is_csharp_type(ty) && ty.kind != NodeKind::Interface)
+        {
+            return false;
+        }
+        let Some(caller) = self.node_id_cache.get(uref.from_node_id.as_str()) else {
+            return false;
+        };
+
+        // Compare enclosing types by qualified name so declarations in
+        // different files of a partial type share the same private scope.
+        let mut scope = owner;
+        loop {
+            if caller
+                .qualified_name
+                .strip_prefix(scope)
+                .is_some_and(|tail| tail.starts_with("::"))
+                && self
+                    .qualified_name_cache
+                    .get(scope)
+                    .is_some_and(|nodes| nodes.iter().any(|ty| is_csharp_type(ty)))
+            {
+                return false;
+            }
+            let Some((outer, _)) = scope.rsplit_once("::") else {
+                return true;
+            };
+            scope = outer;
+        }
     }
 
     fn ruby_constant_owners_at(&self, constant_path: &str) -> Option<Vec<&Node>> {
@@ -2416,6 +2467,7 @@ impl<'a> ReferenceResolver<'a> {
             && !self.is_own_type_via_other_value(uref, node)
             && !self.is_associated_type_of_bare_type_ref(uref, node)
             && !is_foreign_private_swift(uref, node)
+            && !self.is_foreign_private_csharp_call(uref, node)
             && self.swift_target_visible(&uref.file_path, &node.file_path)
     }
 

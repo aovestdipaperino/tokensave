@@ -348,6 +348,11 @@ async fn moving_partial_class_method_keeps_its_callees_owned_by_the_new_node() {
 
 public static partial class ClassA
 {
+    private static Product MethodX(System.Data.Common.DbConnection connection)
+    {
+        connection.Open();
+        return Factory.Make();
+    }
     private static Product MethodX(Credential credential)
     {
         _ = credential.GetToken();
@@ -368,6 +373,9 @@ public static partial class ClassA
 
 public static partial class ClassA
 {
+    private static Product MethodX(System.Data.Common.DbConnection connection)
+    {
+        connection.Open();
     private static Product MethodX(Credential credential)
     {
         _ = credential.GetToken();
@@ -395,7 +403,11 @@ public sealed class Credential
 
 public static class ClassB
 {
-    private static void Open() { }
+    private static void Open()
+    {
+        Release();
+        ValidatePath();
+    }
     private static void Release() { }
     private static void ValidatePath() { }
     private static void Execute() { }
@@ -438,6 +450,17 @@ public static class ClassB
         BTreeSet::from(["GetToken".to_string(), "Make".to_string()]),
         "the moved method must not inherit ClassB.Orchestrate's outgoing calls"
     );
+
+    let nodes = cg.get_all_nodes().await.unwrap();
+    let moved = node(&nodes, "src/ClassA.Part2.cs", "MethodX");
+    let callees = cg.get_callees(&moved.id, 3).await.unwrap();
+    assert!(
+        callees
+            .iter()
+            .all(|(callee, _)| callee.file_path != "src/ClassB.cs"),
+        "the traversal must not reach ClassB through a false Open edge: {callees:?}"
+    );
+
     assert!(
         incremental.is_disjoint(&BTreeSet::from([
             "Execute".to_string(),
