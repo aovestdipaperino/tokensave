@@ -1142,6 +1142,48 @@ fn test_kilo_doctor_with_both_config_files() {
     assert!(KiloIntegration.has_tokensave(home));
 }
 
+/// Uninstall must remove a registration that lives only in `kilo.json`, keep
+/// the other keys, and the plan must see it.
+#[test]
+fn test_kilo_uninstall_removes_kilo_json_only_registration() {
+    let dir = TempDir::new().expect("temp home");
+    let home = dir.path();
+    let config_dir = home.join(".config").join("kilo");
+    std::fs::create_dir_all(&config_dir).expect("create kilo config dir");
+    let json_path = config_dir.join("kilo.json");
+    std::fs::write(
+        &json_path,
+        r#"{"theme":"dark","mcp":{"other":{"type":"local"},"tokensave":{"type":"local","command":["tokensave","serve"]}}}"#,
+    )
+    .expect("seed kilo.json");
+    let ctx = InstallContext {
+        home: home.to_path_buf(),
+        tokensave_bin: "/usr/local/bin/tokensave".to_string(),
+        tool_permissions: expected_tool_perms(),
+        scope: tokensave::agents::InstallScope::Global,
+        force_permission_style: false,
+    };
+
+    assert!(KiloIntegration.has_tokensave(home));
+    let mut plan = tokensave::agents::uninstall::UninstallPlan::for_scope(&ctx.scope);
+    plan.plan_agent(&KiloIntegration, &ctx);
+    assert!(
+        plan.has_owned_content(),
+        "plan must include the kilo.json registration"
+    );
+
+    KiloIntegration.uninstall(&ctx).expect("uninstall ok");
+
+    let after: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&json_path).expect("read kilo.json"))
+            .expect("parse kilo.json");
+    assert!(after["mcp"].get("tokensave").is_none());
+    assert!(after["mcp"].get("other").is_some());
+    assert_eq!(after["theme"], "dark");
+    assert!(!KiloIntegration.has_tokensave(home));
+    assert!(!config_dir.join("kilo.jsonc").exists());
+}
+
 #[test]
 fn test_antigravity_install_preserves_existing_config() {
     let dir = TempDir::new().unwrap();

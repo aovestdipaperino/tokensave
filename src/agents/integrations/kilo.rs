@@ -6,8 +6,8 @@
 //! `enabled` fields.
 //!
 //! Kilo also reads `~/.config/kilo/kilo.json` and merges it with
-//! `kilo.jsonc`, with `kilo.jsonc` taking precedence. Install and uninstall
-//! only use `kilo.jsonc`; the doctor check and `has_tokensave` also accept a
+//! `kilo.jsonc`, with `kilo.jsonc` taking precedence. Install only writes
+//! `kilo.jsonc`; the doctor check, `has_tokensave` and uninstall also handle a
 //! registration found in `kilo.json` (#1259).
 
 use std::path::Path;
@@ -35,6 +35,10 @@ const KILO_JSON_FILE: &str = "kilo.json";
 
 fn kilo_config_path(home: &Path) -> std::path::PathBuf {
     kilo_config_dir(home).join(KILO_JSONC_FILE)
+}
+
+fn kilo_json_path(home: &Path) -> std::path::PathBuf {
+    kilo_config_dir(home).join(KILO_JSON_FILE)
 }
 
 /// Global config files Kilo reads that can hold the tokensave registration,
@@ -104,6 +108,10 @@ impl AgentIntegration for KiloIntegration {
     fn uninstall(&self, ctx: &InstallContext) -> Result<()> {
         let config_path = kilo_config_path(&ctx.home);
         uninstall_mcp_server(&config_path);
+        let json_path = kilo_json_path(&ctx.home);
+        if json_path.exists() {
+            uninstall_mcp_server(&json_path);
+        }
 
         crate::agent_note!();
         crate::agent_note!("Uninstall complete. Tokensave has been removed from Kilo CLI.");
@@ -118,6 +126,7 @@ impl AgentIntegration for KiloIntegration {
     ) -> Result<()> {
         let config_path = kilo_config_path(&ctx.home);
         plan.mcp(&config_path, &["mcp"], true);
+        plan.mcp(&kilo_json_path(&ctx.home), &["mcp"], true);
         Ok(())
     }
 
