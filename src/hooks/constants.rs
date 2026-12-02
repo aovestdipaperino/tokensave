@@ -187,3 +187,16 @@ pub(super) const POWERSHELL_SHELL_NAMES: &[&str] =
     &["powershell", "powershell.exe", "pwsh", "pwsh.exe"];
 /// GNU grep short switches that take no argument and can precede `-r` or `-R` in a cluster.
 pub(super) const GREP_NO_VALUE_FLAGS: &str = "EFGPVabchilnorsvwxzHLRZqI";
+
+/// Antigravity `PreToolUse` protojson field names and decision values (#1262).
+pub(super) const ANTIGRAVITY_HOOK_EVENT_KEY: &str = "hookEventName";
+pub(super) const ANTIGRAVITY_PRE_TOOL_USE_EVENT: &str = "PreToolUse";
+pub(super) const ANTIGRAVITY_TOOL_CALL_KEY: &str = "toolCall";
+pub(super) const ANTIGRAVITY_TOOL_NAME_KEY: &str = "name";
+pub(super) const ANTIGRAVITY_TOOL_ARGS_KEY: &str = "args";
+pub(super) const ANTIGRAVITY_RUN_COMMAND_TOOL: &str = "run_command";
+pub(super) const ANTIGRAVITY_COMMAND_LINE_ARG: &str = "CommandLine";
+pub(super) const ANTIGRAVITY_DECISION_KEY: &str = "decision";
+pub(super) const ANTIGRAVITY_DECISION_ALLOW: &str = "allow";
+pub(super) const ANTIGRAVITY_DECISION_DENY: &str = "deny";
+pub(super) const ANTIGRAVITY_REASON_KEY: &str = "reason";

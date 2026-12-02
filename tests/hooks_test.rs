@@ -1,8 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use tokensave::hooks::{
-    evaluate_claude_pre_tool_use_with_env, evaluate_droid_pre_tool_use_with_env,
-    evaluate_hook_decision_with_env, evaluate_kiro_pre_tool_use_with_env, HookEnv,
+    evaluate_antigravity_pre_tool_use_with_env, evaluate_claude_pre_tool_use_with_env,
+    evaluate_droid_pre_tool_use_with_env, evaluate_hook_decision_with_env,
+    evaluate_kiro_pre_tool_use_with_env, HookEnv,
 };
 
 fn env_indexed() -> HookEnv {
@@ -2384,4 +2385,332 @@ fn test_686_bash_grep_indexed_symbol_denied() {
         is_blocked(&result),
         "an indexed symbol should still redirect: {result}"
     );
+}
+
+// ============================================================================
+// Antigravity PreToolUse protojson contract (#1262)
+// ============================================================================
+
+fn antigravity_run_command_event(command: &str, cwd: Option<&Path>) -> String {
+    let mut payload = serde_json::json!({
+        "hookEventName": "PreToolUse",
+        "toolCall": {
+            "id": "toolu_01",
+            "name": "run_command",
+            "args": {
+                "CommandLine": command
+            }
+        }
+    });
+    if let Some(dir) = cwd {
+        payload["cwd"] = serde_json::json!(dir.to_string_lossy());
+    }
+    payload.to_string()
+}
+
+#[test]
+fn test_antigravity_pre_tool_use_denies_rg_grep_git_grep_and_find_on_code() {
+    let (_tmp, root) = indexed_project_with_nodes(&["AntigravityIntegration"]);
+    let target_file = root
+        .join("src")
+        .join("agents")
+        .join("integrations")
+        .join("antigravity.rs");
+    std::fs::create_dir_all(target_file.parent().expect("parent")).expect("create dirs");
+    std::fs::write(&target_file, "pub struct AntigravityIntegration;").expect("seed file");
+
+    let env = env_rooted_at(&root);
+
+    for (label, command, expected_tool) in [
+        (
+            "rg",
+            "rg -n AntigravityIntegration src/agents/integrations/antigravity.rs",
+            "tokensave_search",
+        ),
+        (
+            "grep",
+            "grep -n AntigravityIntegration src/agents/integrations/antigravity.rs",
+            "tokensave_search",
+        ),
+        (
+            "git grep",
+            "git grep -n AntigravityIntegration src/agents/integrations/antigravity.rs",
+            "tokensave_search",
+        ),
+        ("find", "find src -name '*.rs'", "tokensave_files"),
+    ] {
+        let raw = antigravity_run_command_event(command, Some(&root));
+        let out = evaluate_antigravity_pre_tool_use_with_env(&raw, &env);
+        let parsed: serde_json::Value =
+            serde_json::from_str(&out).expect("valid Antigravity JSON output");
+        assert_eq!(
+            parsed.get("decision").and_then(|v| v.as_str()),
+            Some("deny"),
+            "{label} should be denied: {out}"
+        );
+        let reason = parsed
+            .get("reason")
+            .and_then(|v| v.as_str())
+            .expect("deny decision must include reason");
+        assert!(
+            reason.contains(expected_tool),
+            "{label} reason must suggest {expected_tool}: {reason}"
+        );
+        assert!(
+            parsed.get("permission").is_none(),
+            "Antigravity contract must not emit Claude/Cursor permission field: {out}"
+        );
+    }
+}
+
+#[test]
+fn test_antigravity_pre_tool_use_allows_legitimate_commands_and_opt_outs() {
+    let (_tmp, root) = indexed_project_with_nodes(&["AntigravityIntegration"]);
+    let env = env_rooted_at(&root);
+
+    for (label, raw, test_env) in [
+        (
+            "git status",
+            antigravity_run_command_event("git status", Some(&root)),
+            env.clone(),
+        ),
+        (
+            "cargo version",
+            antigravity_run_command_event("cargo --version", Some(&root)),
+            env.clone(),
+        ),
+        (
+            "non-code markdown search",
+            antigravity_run_command_event("rg AntigravityIntegration README.md", Some(&root)),
+            env.clone(),
+        ),
+        (
+            "git grep revision",
+            antigravity_run_command_event("git grep AntigravityIntegration HEAD~1", Some(&root)),
+            env.clone(),
+        ),
+        (
+            "inline opt-out",
+            antigravity_run_command_event(
+                "TOKENSAVE_DISABLE_GREP_HOOK=1 rg AntigravityIntegration src/lib.rs",
+                Some(&root),
+            ),
+            env.clone(),
+        ),
+        (
+            "env opt-out",
+            antigravity_run_command_event("rg AntigravityIntegration src/lib.rs", Some(&root)),
+            HookEnv {
+                disable_grep_hook: true,
+                ..env.clone()
+            },
+        ),
+        (
+            "unindexed project",
+            antigravity_run_command_event("rg AntigravityIntegration src/lib.rs", None),
+            env_not_indexed(),
+        ),
+        (
+            "non-run_command tool",
+            serde_json::json!({
+                "hookEventName": "PreToolUse",
+                "cwd": root.to_string_lossy(),
+                "toolCall": {
+                    "id": "toolu_02",
+                    "name": "view_file",
+                    "args": {"AbsolutePath": "/tmp/file.rs"}
+                }
+            })
+            .to_string(),
+            env.clone(),
+        ),
+        (
+            "empty command line",
+            antigravity_run_command_event("   ", Some(&root)),
+            env.clone(),
+        ),
+        ("malformed json", "{not json".to_string(), env),
+    ] {
+        let out = evaluate_antigravity_pre_tool_use_with_env(&raw, &test_env);
+        let parsed: serde_json::Value =
+            serde_json::from_str(&out).expect("valid Antigravity JSON output");
+        assert_eq!(
+            parsed.get("decision").and_then(|v| v.as_str()),
+            Some("allow"),
+            "{label} must be allowed: {out}"
+        );
+        assert!(
+            parsed.get("reason").is_none(),
+            "{label} allow decision should omit reason: {out}"
+        );
+    }
+}
+
+#[test]
+fn test_antigravity_pre_tool_use_honors_event_cwd() {
+    let (_tmp, indexed_root) = indexed_project_with_nodes(&["AntigravityIntegration"]);
+    let unindexed_tmp = tempfile::tempdir().expect("unindexed tempdir");
+
+    // Unindexed base env, indexed event cwd -> deny.
+    let raw_indexed = antigravity_run_command_event(
+        "rg -n AntigravityIntegration src/lib.rs",
+        Some(&indexed_root),
+    );
+    let out_indexed = evaluate_antigravity_pre_tool_use_with_env(&raw_indexed, &env_not_indexed());
+    let parsed_indexed: serde_json::Value = serde_json::from_str(&out_indexed).expect("valid JSON");
+    assert_eq!(
+        parsed_indexed.get("decision").and_then(|v| v.as_str()),
+        Some("deny"),
+        "indexed event cwd must override unindexed base env: {out_indexed}"
+    );
+
+    // Indexed base env, unindexed event cwd -> allow.
+    let raw_unindexed = antigravity_run_command_event(
+        "rg -n AntigravityIntegration src/lib.rs",
+        Some(unindexed_tmp.path()),
+    );
+    let out_unindexed =
+        evaluate_antigravity_pre_tool_use_with_env(&raw_unindexed, &env_rooted_at(&indexed_root));
+    let parsed_unindexed: serde_json::Value =
+        serde_json::from_str(&out_unindexed).expect("valid JSON");
+    assert_eq!(
+        parsed_unindexed.get("decision").and_then(|v| v.as_str()),
+        Some("allow"),
+        "unindexed event cwd must override indexed base env: {out_unindexed}"
+    );
+}
+
+#[test]
+fn test_antigravity_cli_subcommands_handle_protojson_contract() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let (_tmp, root) = indexed_project_with_nodes(&["AntigravityIntegration"]);
+    let target_file = root
+        .join("src")
+        .join("agents")
+        .join("integrations")
+        .join("antigravity.rs");
+    std::fs::create_dir_all(target_file.parent().expect("parent")).expect("create dirs");
+    std::fs::write(&target_file, "pub struct AntigravityIntegration;").expect("seed file");
+
+    let bin = env!("CARGO_BIN_EXE_tokensave");
+    let deny_payload = antigravity_run_command_event(
+        "rg -n AntigravityIntegration src/agents/integrations/antigravity.rs",
+        Some(&root),
+    );
+    let allow_payload = antigravity_run_command_event("git status", Some(&root));
+
+    for subcommand in ["hook-pre-tool-use-antigravity", "hook-pre-tool-use"] {
+        for (label, payload, expected_decision) in [
+            ("deny rg", &deny_payload, "deny"),
+            ("allow git status", &allow_payload, "allow"),
+        ] {
+            let mut child = Command::new(bin)
+                .arg(subcommand)
+                .env_remove("TOKENSAVE_DISABLE_GREP_HOOK")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .expect("spawn tokensave hook");
+            child
+                .stdin
+                .as_mut()
+                .expect("stdin pipe")
+                .write_all(payload.as_bytes())
+                .expect("write stdin");
+            let output = child.wait_with_output().expect("wait hook");
+            assert!(
+                output.status.success(),
+                "{subcommand} ({label}) exited non-zero: {:?}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let parsed: serde_json::Value =
+                serde_json::from_str(stdout.trim()).expect("stdout must be valid JSON");
+            assert_eq!(
+                parsed.get("decision").and_then(|v| v.as_str()),
+                Some(expected_decision),
+                "{subcommand} ({label}) unexpected decision: {stdout}"
+            );
+        }
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn test_antigravity_installed_hook_runs_through_cmd_with_special_path() {
+    use std::io::Write;
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
+
+    use tokensave::agents::{
+        expected_tool_perms, AgentIntegration, AntigravityIntegration, InstallContext, InstallScope,
+    };
+
+    let (temp, root) = indexed_project_with_nodes(&["AntigravityIntegration"]);
+    let bin_dir = temp
+        .path()
+        .join("Program Files %OS% & !TOKENSAVE_HOOK_PATH!");
+    std::fs::create_dir(&bin_dir).expect("create binary directory");
+    let bin = bin_dir.join("tokensave.exe");
+    std::fs::copy(env!("CARGO_BIN_EXE_tokensave"), &bin).expect("copy tokensave");
+
+    let ctx = InstallContext {
+        home: temp.path().join("home"),
+        tokensave_bin: bin.to_str().expect("Unicode executable path").to_owned(),
+        tool_permissions: expected_tool_perms(),
+        scope: InstallScope::Local {
+            project_path: root.clone(),
+        },
+        force_permission_style: false,
+    };
+    AntigravityIntegration.install(&ctx).expect("install hook");
+    // Reinstall must recognize its own launcher and keep exactly one handler.
+    AntigravityIntegration
+        .install(&ctx)
+        .expect("reinstall hook");
+    let hooks_path = root.join(".agents").join("hooks.json");
+    let hooks: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(hooks_path).expect("read hooks"))
+            .expect("parse hooks");
+    assert_eq!(
+        hooks["tokensave"]["PreToolUse"]
+            .as_array()
+            .expect("groups")
+            .len(),
+        1
+    );
+    let hook = hooks["tokensave"]["PreToolUse"][0]["hooks"][0]["command"]
+        .as_str()
+        .expect("generated hook command");
+
+    let payload =
+        antigravity_run_command_event(r"rg AntigravityIntegration src\lib.rs", Some(&root));
+    let mut child = Command::new("cmd.exe")
+        .args(["/d", "/v:on", "/s", "/c"])
+        .raw_arg(format!("\"{hook}\""))
+        .env("TOKENSAVE_HOOK_PATH", "expanded")
+        .env_remove("TOKENSAVE_DISABLE_GREP_HOOK")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn generated hook through cmd");
+    child
+        .stdin
+        .take()
+        .expect("stdin pipe")
+        .write_all(payload.as_bytes())
+        .expect("write hook event");
+    let output = child.wait_with_output().expect("wait for generated hook");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let response: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("hook stdout contains only decision JSON");
+    assert_eq!(response["decision"], "deny");
 }

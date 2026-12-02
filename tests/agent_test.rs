@@ -1266,6 +1266,46 @@ fn test_antigravity_install_writes_unified_config() {
         "{config_path:?} must invoke `serve`"
     );
 
+    let rules_path = home
+        .join(".gemini")
+        .join("config")
+        .join("rules")
+        .join("tokensave.md");
+    assert!(
+        rules_path.exists(),
+        "managed Antigravity rules must be written: {rules_path:?}"
+    );
+    let rules_text = std::fs::read_to_string(&rules_path).expect("read rules");
+    assert!(rules_text.starts_with("---\ntrigger: always_on\n---\n"));
+    assert!(
+        rules_text.contains("## Prefer tokensave MCP tools"),
+        "Antigravity rules must contain canonical guidance"
+    );
+
+    let hooks_path = home.join(".gemini").join("config").join("hooks.json");
+    assert!(
+        hooks_path.exists(),
+        "Antigravity hooks.json must be written: {hooks_path:?}"
+    );
+    let hooks_body: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&hooks_path).expect("read hooks"))
+            .expect("parse hooks");
+    assert_eq!(
+        hooks_body
+            .pointer("/tokensave/PreToolUse/0/matcher")
+            .and_then(|v| v.as_str()),
+        Some("run_command"),
+        "Antigravity PreToolUse hook must match run_command"
+    );
+    let hook_cmd = hooks_body
+        .pointer("/tokensave/PreToolUse/0/hooks/0/command")
+        .and_then(|v| v.as_str())
+        .expect("hook command");
+    assert!(
+        hook_cmd.ends_with("hook-pre-tool-use-antigravity"),
+        "hook command must invoke hook-pre-tool-use-antigravity: {hook_cmd}"
+    );
+
     let mut dc = DoctorCounters::new();
     let hctx = HealthcheckContext {
         home: home.to_path_buf(),
@@ -1426,9 +1466,23 @@ fn test_antigravity_uninstall_removes_unified_and_legacy_locations() {
         .expect("uninstall ok");
 
     let unified = home.join(".gemini").join("config").join("mcp_config.json");
+    let rules_path = home
+        .join(".gemini")
+        .join("config")
+        .join("rules")
+        .join("tokensave.md");
+    let hooks_path = home.join(".gemini").join("config").join("hooks.json");
     assert!(
         !unified.exists(),
         "unified config must be deleted when empty, still exists at {unified:?}"
+    );
+    assert!(
+        !rules_path.exists(),
+        "managed rules file must be deleted on uninstall, still exists at {rules_path:?}"
+    );
+    assert!(
+        !hooks_path.exists(),
+        "hooks.json must be deleted when empty on uninstall, still exists at {hooks_path:?}"
     );
     assert!(
         !legacy_ide.exists(),
@@ -1490,18 +1544,25 @@ fn test_antigravity_doctor_reports_read_errors_and_disabled_server() {
         project_path: unreadable_home.path().join("project"),
     };
     AntigravityIntegration.healthcheck(&mut dc, &hctx);
-    assert_eq!(
-        dc.issues, 1,
+    assert!(
+        dc.issues >= 1,
         "doctor must fail when mcp_config.json cannot be read"
     );
 
     let disabled_home = TempDir::new().expect("disabled home");
+    let ctx = InstallContext {
+        home: disabled_home.path().to_path_buf(),
+        tokensave_bin: "tokensave".to_string(),
+        tool_permissions: expected_tool_perms(),
+        scope: tokensave::agents::InstallScope::Global,
+        force_permission_style: false,
+    };
+    AntigravityIntegration.install(&ctx).expect("install ok");
     let config_path = disabled_home
         .path()
         .join(".gemini")
         .join("config")
         .join("mcp_config.json");
-    std::fs::create_dir_all(config_path.parent().expect("parent")).expect("create dir");
     std::fs::write(
         &config_path,
         r#"{"mcpServers":{"tokensave":{"command":"tokensave","args":["serve"],"disabled":true}}}"#,
@@ -1519,6 +1580,162 @@ fn test_antigravity_doctor_reports_read_errors_and_disabled_server() {
     assert_eq!(
         disabled_dc.warnings, 1,
         "doctor must warn when Antigravity MCP server is disabled"
+    );
+}
+
+/// Regression for #1262: project-local Antigravity installs write
+/// `.agents/mcp_config.json`, `.agents/rules/tokensave.md`, and
+/// `.agents/hooks.json`, preserve unrelated user hooks, pass doctor without a
+/// global install, and clean up cleanly on uninstall.
+#[test]
+fn test_antigravity_local_install_rules_hooks_and_uninstall_preserve_user_hooks() {
+    let home = TempDir::new().expect("temp home");
+    let project = TempDir::new().expect("temp project");
+    let agents_dir = project.path().join(".agents");
+    std::fs::create_dir_all(&agents_dir).expect("create .agents");
+    let hooks_path = agents_dir.join("hooks.json");
+    let custom_handler = serde_json::json!({"type": "command", "command": "./check.sh"});
+    let post_tool_use =
+        serde_json::json!([{"matcher": "run_command", "hooks": [{"command": "./log.sh"}]}]);
+    let original_hooks = serde_json::json!({
+        "lint-checker": {"PostToolUse": [{"matcher": "run_command", "hooks": [{"command": "./lint.sh"}]}]},
+        "tokensave": {
+            "PreToolUse": [{"matcher": "run_command", "hooks": [
+                {"command": "/previous/tokensave hook-pre-tool-use", "timeout": 12},
+                custom_handler.clone()
+            ]}],
+            "PostToolUse": post_tool_use.clone()
+        }
+    });
+    std::fs::write(&hooks_path, original_hooks.to_string()).expect("seed user hooks");
+
+    let ctx = InstallContext {
+        home: home.path().to_path_buf(),
+        tokensave_bin: "/path with spaces/tokensave".to_string(),
+        tool_permissions: expected_tool_perms(),
+        scope: tokensave::agents::InstallScope::Local {
+            project_path: project.path().to_path_buf(),
+        },
+        force_permission_style: false,
+    };
+
+    AntigravityIntegration
+        .install(&ctx)
+        .expect("local install ok");
+
+    let mcp_path = agents_dir.join("mcp_config.json");
+    let rules_path = agents_dir.join("rules").join("tokensave.md");
+    assert!(mcp_path.exists(), "local mcp_config.json must exist");
+    assert!(rules_path.exists(), "local rules/tokensave.md must exist");
+    assert!(hooks_path.exists(), "local hooks.json must exist");
+    assert!(std::fs::read_to_string(&rules_path)
+        .expect("read local rules")
+        .starts_with("---\ntrigger: always_on\n---\n"));
+
+    let hooks_body: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&hooks_path).expect("read hooks"))
+            .expect("parse hooks");
+    assert!(
+        hooks_body.get("lint-checker").is_some(),
+        "existing user hooks must be preserved"
+    );
+    let cmd = hooks_body
+        .pointer("/tokensave/PreToolUse/0/hooks/0/command")
+        .and_then(|v| v.as_str())
+        .expect("tokensave hook command");
+    assert!(
+        cmd.contains("path with spaces/tokensave")
+            && cmd.ends_with("hook-pre-tool-use-antigravity"),
+        "hook command with spaces must be quoted: {cmd}"
+    );
+    assert_eq!(
+        hooks_body.pointer("/tokensave/PreToolUse/0/hooks/0/timeout"),
+        original_hooks.pointer("/tokensave/PreToolUse/0/hooks/0/timeout")
+    );
+    assert_eq!(
+        hooks_body.pointer("/tokensave/PreToolUse/0/hooks/1"),
+        Some(&custom_handler)
+    );
+
+    let mut dc = DoctorCounters::new();
+    AntigravityIntegration.healthcheck(
+        &mut dc,
+        &HealthcheckContext {
+            home: home.path().to_path_buf(),
+            project_path: project.path().to_path_buf(),
+        },
+    );
+    assert_eq!(dc.issues, 0, "local install must pass doctor with 0 issues");
+    assert_eq!(
+        dc.warnings, 0,
+        "local install must pass doctor with 0 warnings"
+    );
+
+    // Preserving user-disabled hook across reinstall and warning in doctor.
+    let mut disabled_hooks = hooks_body.clone();
+    disabled_hooks["tokensave"]["enabled"] = serde_json::json!(false);
+    std::fs::write(
+        &hooks_path,
+        serde_json::to_string_pretty(&disabled_hooks).expect("serialize"),
+    )
+    .expect("write disabled hook");
+    AntigravityIntegration
+        .install(&ctx)
+        .expect("reinstall preserves disabled flag");
+    let reinstalled_hooks: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&hooks_path).expect("read hooks"))
+            .expect("parse hooks");
+    assert_eq!(
+        reinstalled_hooks
+            .pointer("/tokensave/enabled")
+            .and_then(|v| v.as_bool()),
+        Some(false),
+        "reinstall must preserve user enabled: false on tokensave hook"
+    );
+    let mut disabled_dc = DoctorCounters::new();
+    AntigravityIntegration.healthcheck(
+        &mut disabled_dc,
+        &HealthcheckContext {
+            home: home.path().to_path_buf(),
+            project_path: project.path().to_path_buf(),
+        },
+    );
+    assert_eq!(disabled_dc.issues, 0);
+    assert_eq!(
+        disabled_dc.warnings, 1,
+        "doctor must warn when Antigravity PreToolUse hook is disabled"
+    );
+
+    let mut plan = tokensave::agents::uninstall::UninstallPlan::for_scope(&ctx.scope);
+    plan.plan_agent(&AntigravityIntegration, &ctx);
+    assert!(plan.has_owned_content());
+
+    let summary = plan.apply(tokensave::agents::uninstall::UninstallOutput::default());
+    assert_eq!(summary.failed, 0, "local uninstall must succeed");
+    let remaining_mcp: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(&mcp_path).expect("read remaining MCP config"),
+    )
+    .expect("parse remaining MCP config");
+    assert!(remaining_mcp.pointer("/mcpServers/tokensave").is_none());
+    assert!(
+        !rules_path.exists(),
+        "local rules/tokensave.md must be removed"
+    );
+    assert!(
+        hooks_path.exists(),
+        "hooks.json with user hooks must stay after uninstall"
+    );
+    let remaining: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&hooks_path).expect("read hooks"))
+            .expect("parse remaining hooks");
+    assert_eq!(remaining["lint-checker"], original_hooks["lint-checker"]);
+    assert_eq!(
+        remaining["tokensave"],
+        serde_json::json!({
+            "enabled": false,
+            "PreToolUse": [{"matcher": "run_command", "hooks": [custom_handler]}],
+            "PostToolUse": post_tool_use
+        })
     );
 }
 

@@ -196,6 +196,10 @@ enum PatternShape {
 /// stdin is empty.
 pub fn hook_pre_tool_use() {
     let raw = read_stdin_to_string();
+    if !raw.trim().is_empty() && is_antigravity_pre_tool_use_payload(&raw) {
+        println!("{}", evaluate_antigravity_pre_tool_use(&raw));
+        return;
+    }
     let decision = if raw.trim().is_empty() {
         evaluate_hook_decision(&std::env::var("TOOL_INPUT").unwrap_or_default())
     } else {
@@ -211,6 +215,97 @@ pub fn hook_pre_tool_use() {
     } else {
         println!("{decision}");
     }
+}
+
+/// Antigravity `PreToolUse` hook handler (#1262).
+///
+/// Reads Antigravity's camelCase protojson event from stdin (`toolCall.name ==
+/// "run_command"`, `toolCall.args.CommandLine`, `cwd`) and emits Antigravity's
+/// `{"decision": "allow"}` or `{"decision": "deny", "reason": "..."}` JSON
+/// contract on stdout.
+pub fn hook_pre_tool_use_antigravity() {
+    let raw = read_stdin_to_string();
+    println!("{}", evaluate_antigravity_pre_tool_use(&raw));
+}
+
+/// Parse Antigravity's `PreToolUse` stdin JSON using the live process
+/// environment and return the Antigravity stdout decision JSON string.
+pub fn evaluate_antigravity_pre_tool_use(raw: &str) -> String {
+    evaluate_antigravity_pre_tool_use_with_env(raw, &HookEnv::from_runtime())
+}
+
+/// Pure decision logic for Antigravity's `PreToolUse` protojson contract with
+/// an explicit environment snapshot.
+///
+/// Honors `cwd` from the event when it points to an existing absolute
+/// directory, redirects eligible `run_command` search invocations (`rg`,
+/// `grep`, `git grep`, `find`) to `tokensave` MCP tools, and allows all other
+/// commands, non-code targets, unindexed projects, and opt-outs.
+pub fn evaluate_antigravity_pre_tool_use_with_env(raw: &str, env: &HookEnv) -> String {
+    let Ok(event) = serde_json::from_str::<Value>(raw) else {
+        return build_antigravity_allow_message();
+    };
+    let env = env.for_event(&event);
+    let Some(tool_call) = event
+        .get(constants::ANTIGRAVITY_TOOL_CALL_KEY)
+        .and_then(Value::as_object)
+    else {
+        return build_antigravity_allow_message();
+    };
+    if tool_call
+        .get(constants::ANTIGRAVITY_TOOL_NAME_KEY)
+        .and_then(Value::as_str)
+        != Some(constants::ANTIGRAVITY_RUN_COMMAND_TOOL)
+    {
+        return build_antigravity_allow_message();
+    }
+    let Some(command) = tool_call
+        .get(constants::ANTIGRAVITY_TOOL_ARGS_KEY)
+        .and_then(Value::as_object)
+        .and_then(|args| args.get(constants::ANTIGRAVITY_COMMAND_LINE_ARG))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|cmd| !cmd.is_empty())
+    else {
+        return build_antigravity_allow_message();
+    };
+
+    if let Some(reason) =
+        evaluate_bash_command(command, &env).or_else(|| evaluate_find_command(command, &env))
+    {
+        return build_antigravity_deny_message(&reason);
+    }
+    build_antigravity_allow_message()
+}
+
+/// Returns `true` when `raw` parses as an Antigravity camelCase protojson
+/// `PreToolUse` payload (carrying `toolCall` or `hookEventName == "PreToolUse"`).
+fn is_antigravity_pre_tool_use_payload(raw: &str) -> bool {
+    let Ok(event) = serde_json::from_str::<Value>(raw) else {
+        return false;
+    };
+    event
+        .get(constants::ANTIGRAVITY_TOOL_CALL_KEY)
+        .is_some_and(Value::is_object)
+        || event
+            .get(constants::ANTIGRAVITY_HOOK_EVENT_KEY)
+            .and_then(Value::as_str)
+            == Some(constants::ANTIGRAVITY_PRE_TOOL_USE_EVENT)
+}
+
+fn build_antigravity_allow_message() -> String {
+    serde_json::json!({
+        constants::ANTIGRAVITY_DECISION_KEY: constants::ANTIGRAVITY_DECISION_ALLOW,
+    })
+    .to_string()
+}
+
+fn build_antigravity_deny_message(reason: &str) -> String {
+    serde_json::json!({
+        constants::ANTIGRAVITY_DECISION_KEY: constants::ANTIGRAVITY_DECISION_DENY,
+        constants::ANTIGRAVITY_REASON_KEY: reason,
+    })
+    .to_string()
 }
 
 /// Codex `PreToolUse` hook handler. Reuses tokensave's hook decision logic but

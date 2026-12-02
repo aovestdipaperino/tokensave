@@ -725,6 +725,16 @@ async fn run(cli: Cli) -> tokensave::errors::Result<()> {
                         let _ = tokensave::agents::write_managed_rules_file(&claude_rules, &body);
                     }
                 }
+                let antigravity_rules =
+                    tokensave::agents::integrations::antigravity::antigravity_managed_rules_path(
+                        &home,
+                    );
+                if antigravity_rules.exists() {
+                    if let Ok(body) = tokensave::agents::rules_for_agent("antigravity") {
+                        let _ =
+                            tokensave::agents::write_managed_rules_file(&antigravity_rules, &body);
+                    }
+                }
             }
             tokensave::agents::set_quiet_install(false);
             if outcome.refreshed > 0 {
@@ -1613,6 +1623,9 @@ async fn run(cli: Cli) -> tokensave::errors::Result<()> {
         Commands::HookPreToolUse => {
             tokensave::hooks::hook_pre_tool_use();
         }
+        Commands::HookPreToolUseAntigravity => {
+            tokensave::hooks::hook_pre_tool_use_antigravity();
+        }
         Commands::HookPreToolUseCodex => {
             tokensave::hooks::hook_pre_tool_use_codex();
         }
@@ -2462,6 +2475,7 @@ fn should_skip_agent_install_maintenance(command: &Commands) -> bool {
             // silent-reinstall loop, and stdout must stay JSON-only for the
             // permission gate (see hooks.rs `hook_pre_tool_use`).
             | Commands::HookPreToolUse
+            | Commands::HookPreToolUseAntigravity
             | Commands::HookPreToolUseCodex
             | Commands::HookPromptSubmit
             | Commands::HookStop
@@ -2825,6 +2839,7 @@ mod startup_tests {
         // that rewrites every tracked agent's config) on each invocation.
         for command in [
             Commands::HookPreToolUse,
+            Commands::HookPreToolUseAntigravity,
             Commands::HookPreToolUseCodex,
             Commands::HookPromptSubmit,
             Commands::HookStop,

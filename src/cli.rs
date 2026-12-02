@@ -378,6 +378,9 @@ pub enum Commands {
     /// PreToolUse hook handler (called by Claude Code, not by users directly)
     #[command(name = "hook-pre-tool-use", hide = true)]
     HookPreToolUse,
+    /// Antigravity PreToolUse hook handler (called by Antigravity, not by users directly)
+    #[command(name = "hook-pre-tool-use-antigravity", hide = true)]
+    HookPreToolUseAntigravity,
     /// Codex PreToolUse hook handler (called by Codex, not by users directly)
     #[command(name = "hook-pre-tool-use-codex", hide = true)]
     HookPreToolUseCodex,
