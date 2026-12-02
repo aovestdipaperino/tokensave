@@ -243,6 +243,7 @@ mod vbnet_extraction_test;
 mod vendored_libsql_test;
 mod version_cli_test;
 mod vhdl_extraction_test;
+mod vue_extraction_test;
 mod wal_sidecar_guard_test;
 mod walk_up_test;
 mod warn_skipped_hidden_dirs_test;

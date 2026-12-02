@@ -4,7 +4,7 @@
 /// source files and emits nodes and edges for the code graph.
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use tree_sitter::{Node as TsNode, Parser, Tree};
+use tree_sitter::{Node as TsNode, Parser, Range, Tree};
 
 use crate::extraction::complexity::{count_complexity, TYPESCRIPT_COMPLEXITY};
 use crate::extraction::ts_state::{find_child_by_kind, strip_type_arguments};
@@ -78,18 +78,18 @@ impl TypeScriptExtractor {
     /// `file_path` is used for qualified names and node IDs (not for I/O).
     /// `source` is the source code to parse.
     pub fn extract_typescript(file_path: &str, source: &str) -> ExtractionResult {
+        let ext = file_path.rsplit('.').next().unwrap_or("ts");
+        Self::extract_regions(file_path, source, std::iter::once((ext, None)))
+    }
+
+    /// Extract independent script regions while retaining their original source positions.
+    pub(super) fn extract_regions<'a>(
+        file_path: &str,
+        source: &str,
+        regions: impl IntoIterator<Item = (&'a str, Option<Range>)>,
+    ) -> ExtractionResult {
         let start = Instant::now();
         let mut state = ExtractionState::new(file_path, source);
-
-        let ext = file_path.rsplit('.').next().unwrap_or("ts");
-
-        let tree = match Self::parse_source(source, ext) {
-            Ok(tree) => tree,
-            Err(msg) => {
-                state.errors.push(msg);
-                return Self::build_result(state, start);
-            }
-        };
 
         // Create the File root node.
         let file_node = Node {
@@ -126,9 +126,17 @@ impl TypeScriptExtractor {
         state.nodes.push(file_node);
         state.node_stack.push((file_path.to_string(), file_node_id));
 
-        // Walk the AST.
-        let root = tree.root_node();
-        Self::visit_children(&mut state, root);
+        for (extension, range) in regions {
+            match Self::parse_source(source, extension, range) {
+                Ok(tree) => Self::visit_children(&mut state, tree.root_node()),
+                Err(message) if range.is_none() => {
+                    state.nodes.clear();
+                    state.errors.push(message);
+                    break;
+                }
+                Err(message) => state.errors.push(message),
+            }
+        }
 
         state.node_stack.pop();
 
@@ -136,7 +144,7 @@ impl TypeScriptExtractor {
     }
 
     /// Parse source code into a tree-sitter AST, selecting grammar by file extension.
-    fn parse_source(source: &str, extension: &str) -> Result<Tree, String> {
+    fn parse_source(source: &str, extension: &str, range: Option<Range>) -> Result<Tree, String> {
         let mut parser = Parser::new();
         let (key, label) = match extension {
             "tsx" => ("tsx", "TSX"),
@@ -147,6 +155,11 @@ impl TypeScriptExtractor {
         parser
             .set_language(&language)
             .map_err(|e| format!("failed to load {label} grammar: {e}"))?;
+        if let Some(range) = range {
+            parser
+                .set_included_ranges(&[range])
+                .map_err(|e| format!("invalid {label} script range: {e}"))?;
+        }
         parser
             .parse(source, None)
             .ok_or_else(|| "tree-sitter parse returned None".to_string())

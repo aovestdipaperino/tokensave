@@ -12,7 +12,7 @@ Markdown headers are extracted as `Module` nodes with hierarchical `Contains` ed
 
 ### Lite -- `--no-default-features`
 
-Always compiled. The smallest binary for the most popular languages, plus Svelte and Astro (script-block extraction via the TypeScript extractor, no extra grammar dependency).
+Always compiled. The smallest binary for the most popular languages, including script extraction for Svelte, Astro, and Vue.
 
 | Language | Extensions |
 |----------|-----------|
@@ -30,6 +30,13 @@ Always compiled. The smallest binary for the most popular languages, plus Svelte
 | Swift | `.swift` |
 | Svelte | `.svelte` |
 | Astro | `.astro` |
+| Vue | `.vue` |
+
+Vue single-file components get a class node named after the file stem. Inline
+`<script>` and `<script setup>` blocks use JavaScript by default and support
+`lang="ts"`, `lang="jsx"`, and `lang="tsx"`. Script symbols, imports, and calls
+retain their original file positions. Template expressions, styles, and
+external scripts referenced by `src` are outside Vue script extraction.
 
 ### Medium (Lite + 9 more) -- `--features medium`
 
@@ -140,7 +147,7 @@ If you are upgrading an existing extractor, its grammar is already wired. For a 
 2. **Optional crates.io grammar dependency**: declared as `optional = true` in [Cargo.toml](../../Cargo.toml), activated by `lang-<name> = ["dep:tree-sitter-..."]`, and inserted into `LANGUAGES` in `src/extraction/ts_provider.rs` behind `#[cfg(feature = "lang-<name>")]` (or loaded directly by the extractor, as [TerraformExtractor](../../src/extraction/terraform_extractor.rs) does with `tree-sitter-hcl`).
 3. **Vendored C grammar**: placed under `vendor/<grammar>/src/`, registered in `VENDORED_GRAMMARS` in [build/constants.rs](../../build/constants.rs) so [build.rs](../../build.rs) compiles it with `cc` when `CARGO_FEATURE_LANG_<NAME>` is set, and linked via `unsafe extern "C"` and `tree_sitter_language::LanguageFn::from_raw` in `src/extraction/ts_provider.rs` (used by `wgsl`, `actionscript`, and `gdscript`).
 
-Some extractors need no new grammar at all: `SvelteExtractor` and `AstroExtractor` reuse the TypeScript extractor, `RubyTemplateExtractor` reuses the Ruby grammar, and `CanvasExtractor` parses JSON directly.
+Some extractors reuse existing grammars. `SvelteExtractor` and `AstroExtractor` reuse the TypeScript extractor, `VueExtractor` uses the HTML grammar to find script blocks and delegates to the JavaScript or TypeScript parser, `RubyTemplateExtractor` reuses the Ruby grammar, and `CanvasExtractor` parses JSON directly. The HTML grammar is compiled in every tier for Vue, while standalone HTML extraction still uses the `lang-html` feature.
 
 ### 2. Feature flags
 
