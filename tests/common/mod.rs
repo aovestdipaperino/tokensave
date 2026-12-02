@@ -6,6 +6,7 @@
 #![allow(dead_code)]
 
 use std::path::Path;
+use std::process::Command;
 
 use tokensave::agents::{expected_tool_perms, InstallContext, InstallScope};
 use tokensave::types::{ExtractionResult, NodeKind};
@@ -68,6 +69,51 @@ pub fn qualified_test_name(module_path: &str, test: &str) -> String {
         Some((_, module)) => format!("{module}::{test}"),
         None => test.to_string(),
     }
+}
+
+mod user_config_constants {
+    pub(super) const CHILD_CONFIG_DIR_ENV: &str = "TOKENSAVE_MIGRATION_TEST_CONFIG_DIR";
+    pub(super) const USER_CONFIG_DIR_ENV: &str = "TOKENSAVE_USER_CONFIG_DIR";
+}
+
+/// Re-run one test with a temporary user config directory. Only the child
+/// returns true and may run code that loads or saves user state.
+pub fn in_isolated_user_config(module_path: &str, test: &str) -> bool {
+    use tokensave::user_config::{config_path, state_path};
+    use user_config_constants::{CHILD_CONFIG_DIR_ENV, USER_CONFIG_DIR_ENV};
+
+    if let Some(dir) = std::env::var_os(CHILD_CONFIG_DIR_ENV) {
+        let dir = Path::new(&dir);
+        for path in [config_path(), state_path()] {
+            assert_eq!(
+                path.as_deref().and_then(Path::parent),
+                Some(dir),
+                "migration must use the child test's configuration directory"
+            );
+        }
+        return true;
+    }
+
+    let dir = tempfile::tempdir().expect("create isolated user config directory");
+    let config_dir = dir
+        .path()
+        .canonicalize()
+        .expect("resolve user config directory");
+    let test_name = qualified_test_name(module_path, test);
+    let output = Command::new(std::env::current_exe().expect("locate test executable"))
+        .args(["--exact", &test_name, "--nocapture"])
+        .env(CHILD_CONFIG_DIR_ENV, &config_dir)
+        .env(USER_CONFIG_DIR_ENV, &config_dir)
+        .output()
+        .expect("run migration test with isolated user config");
+    assert!(
+        output.status.success(),
+        "isolated {test_name} failed ({}):\n{}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    false
 }
 
 /// `path` canonicalized and spelled the way tokensave reports a root: without
