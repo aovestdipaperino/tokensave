@@ -5,6 +5,7 @@
 //! best-effort; accounting snapshot schema and write failures are reported.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use libsql::{params, Builder, Connection, Database as LibsqlDatabase};
 
@@ -230,7 +231,10 @@ impl GlobalDb {
         if let Err(error) = crate::db::compatibility::preflight_with_busy_timeout(
             db_path,
             0,
-            constants::BUSY_TIMEOUT,
+            // Use a busy timeout to wait for concurrent SQLite locks instead of failing immediately.
+            // Without this, concurrent processes fail immediately with "database is locked".
+            // The value of 5000 ms matches the PRAGMA busy_timeout set later in this function.
+            Duration::from_millis(5000),
         )
         .await
         {
