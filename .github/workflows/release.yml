@@ -116,6 +116,9 @@ jobs:
       # 'true' for a Homebrew-tap recovery dispatch: update only Formula/tokensave.rb
       # from an already published stable release whose bottles are uploaded.
       homebrew_only: ${{ steps.resolve.outputs.homebrew_only }}
+      # 'true' when the tagged version is already on crates.io. Its source can
+      # no longer change, so packaged build warnings are reported, not fatal.
+      crate_published: ${{ steps.crate.outputs.published }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -129,6 +132,27 @@ jobs:
       - name: Read the pinned Rust toolchain
         id: rust
         run: python3 -c 'import tomllib; print("channel=" + tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])' >> "$GITHUB_OUTPUT"
+
+      # A tag whose crate is already published (for example after a crates.io-only
+      # run, or when recovering missing Windows archives) predates later warning
+      # fixes and cannot be republished, so the warning gate must not block its
+      # binary assets. Build-only candidate runs (no tag) always keep the strict gate.
+      - name: Check whether the tagged crate is already published
+        id: crate
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          published=false
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+          if [[ -n "$INPUT_TAG" && "$INPUT_TAG" == "v$version" ]]; then
+            index=$(curl --fail --silent --show-error --retry 3 https://index.crates.io/to/ke/tokensave)
+            if jq -es --arg version "$version" 'any(.[]; .vers == $version and .yanked == false)' <<< "$index" > /dev/null; then
+              published=true
+              echo "::notice::tokensave $version is already on crates.io; packaged build warnings will not block this run."
+            fi
+          fi
+          echo "published=$published" >> "$GITHUB_OUTPUT"
 
       - name: Resolve tag and mode
         id: resolve
@@ -225,6 +249,7 @@ jobs:
     uses: ./.github/workflows/release-smoke.yml
     with:
       revision: ${{ needs.setup.outputs.revision }}
+      allow_package_warnings: ${{ needs.setup.outputs.crate_published == 'true' }}
 
   build:
     name: Build ${{ matrix.name }}
