@@ -185,6 +185,82 @@ pub(super) const POWERSHELL_MAX_COMMAND_BYTES: usize = 8 * 1024;
 pub(super) const POWERSHELL_SEARCH_NAMES: &[&str] = &["Select-String", "sls"];
 pub(super) const POWERSHELL_SHELL_NAMES: &[&str] =
     &["powershell", "powershell.exe", "pwsh", "pwsh.exe"];
+
+/// How the advisory `Select-String` classifier treats a bound parameter (#1289).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum PowerShellParameter {
+    /// `-Pattern`: the searched text.
+    Pattern,
+    /// `-Path`: paths that may contain wildcards.
+    Path,
+    /// `-LiteralPath`: paths taken verbatim.
+    LiteralPath,
+    /// A switch that does not change which definitions the search can find.
+    Switch,
+    /// A parameter whose literal value does not change which files are read
+    /// or which lines match a single identifier.
+    Value,
+    /// A parameter that changes matching, input or path filtering semantics,
+    /// or has side effects. The search stays native without advice.
+    Unsupported,
+}
+
+/// `Select-String` parameters plus the PowerShell common parameters, so that
+/// abbreviated names resolve, or are found to be ambiguous, as in PowerShell.
+pub(super) const POWERSHELL_SEARCH_PARAMETERS: &[(&str, PowerShellParameter)] = &[
+    ("AllMatches", PowerShellParameter::Switch),
+    ("CaseSensitive", PowerShellParameter::Switch),
+    ("Context", PowerShellParameter::Value),
+    ("Culture", PowerShellParameter::Unsupported),
+    ("Debug", PowerShellParameter::Switch),
+    ("Encoding", PowerShellParameter::Value),
+    ("ErrorAction", PowerShellParameter::Value),
+    ("ErrorVariable", PowerShellParameter::Unsupported),
+    ("Exclude", PowerShellParameter::Unsupported),
+    ("Include", PowerShellParameter::Unsupported),
+    ("InformationAction", PowerShellParameter::Value),
+    ("InformationVariable", PowerShellParameter::Unsupported),
+    ("InputObject", PowerShellParameter::Unsupported),
+    ("List", PowerShellParameter::Switch),
+    ("LiteralPath", PowerShellParameter::LiteralPath),
+    ("NoEmphasis", PowerShellParameter::Switch),
+    ("NotMatch", PowerShellParameter::Unsupported),
+    ("OutBuffer", PowerShellParameter::Value),
+    ("OutVariable", PowerShellParameter::Unsupported),
+    ("Path", PowerShellParameter::Path),
+    ("Pattern", PowerShellParameter::Pattern),
+    ("PipelineVariable", PowerShellParameter::Unsupported),
+    ("ProgressAction", PowerShellParameter::Value),
+    ("Quiet", PowerShellParameter::Switch),
+    ("Raw", PowerShellParameter::Switch),
+    ("SimpleMatch", PowerShellParameter::Switch),
+    ("Verbose", PowerShellParameter::Switch),
+    ("WarningAction", PowerShellParameter::Value),
+    ("WarningVariable", PowerShellParameter::Unsupported),
+];
+
+/// Parameter aliases, which PowerShell matches exactly rather than by prefix.
+pub(super) const POWERSHELL_SEARCH_PARAMETER_ALIASES: &[(&str, &str)] = &[
+    ("db", "Debug"),
+    ("ea", "ErrorAction"),
+    ("ev", "ErrorVariable"),
+    ("infa", "InformationAction"),
+    ("iv", "InformationVariable"),
+    ("LP", "LiteralPath"),
+    ("ob", "OutBuffer"),
+    ("ov", "OutVariable"),
+    ("proga", "ProgressAction"),
+    ("PSPath", "LiteralPath"),
+    ("pv", "PipelineVariable"),
+    ("vb", "Verbose"),
+    ("wa", "WarningAction"),
+    ("wv", "WarningVariable"),
+];
+
+/// Characters that make a `-Path` value a wildcard pattern.
+pub(super) const POWERSHELL_WILDCARD_CHARS: [char; 3] = ['*', '?', '['];
+/// Separators PowerShell accepts between path components.
+pub(super) const POWERSHELL_PATH_SEPARATORS: [char; 2] = ['/', '\\'];
 /// GNU grep short switches that take no argument and can precede `-r` or `-R` in a cluster.
 pub(super) const GREP_NO_VALUE_FLAGS: &str = "EFGPVabchilnorsvwxzHLRZqI";
 
