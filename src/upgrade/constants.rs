@@ -150,7 +150,3 @@ pub const TEST_CRATES_URL_ENV: &str = "TOKENSAVE_UPGRADE_TEST_CRATES_URL";
 #[cfg(all(windows, any(test, feature = "test-transport")))]
 #[cfg(all(windows, any(test, feature = "test-transport")))]
 pub const TEST_LOCK_WAIT_MS_ENV: &str = "TOKENSAVE_UPGRADE_TEST_LOCK_WAIT_MS";
-
-/// Advisory lock for TokenSave replacement transactions on Unix.
-#[cfg(unix)]
-pub(super) const UNIX_UPGRADE_LOCK_FILE: &str = ".tokensave-upgrade.lock";

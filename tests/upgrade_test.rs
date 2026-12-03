@@ -53,6 +53,13 @@ fn cargo_upgrade_and_channel_switch_preserve_the_managed_executable() {
                 stderr.contains("Repeat the original cargo install command"),
                 "{stderr}"
             );
+        } else if args.contains(&"--dry-run") {
+            assert!(
+                stderr.contains(
+                    "build a newer stable crates.io release and update this Cargo installation"
+                ),
+                "{stderr}"
+            );
         } else {
             assert!(
                 stderr.contains("cargo install tokensave --locked --force"),

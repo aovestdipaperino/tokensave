@@ -3,7 +3,9 @@
 
 use std::fs;
 use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(windows)]
+use std::path::PathBuf;
 
 #[cfg(windows)]
 use serde::{Deserialize, Serialize};
@@ -938,7 +940,9 @@ pub fn run_windows_upgrade_worker() -> Result<()> {
             message: "missing upgrade worker job path".into(),
         })?;
 
-    let helper = std::env::current_exe().map_err(io_err("cannot locate upgrade helper"))?;
+    let helper = std::env::current_exe()
+        .and_then(|path| path.canonicalize())
+        .map_err(io_err("cannot locate upgrade helper"))?;
     let helper_dir = helper.parent().ok_or_else(|| TokenSaveError::Update {
         message: "upgrade helper has no directory".into(),
     })?;
@@ -947,13 +951,19 @@ pub fn run_windows_upgrade_worker() -> Result<()> {
             .file_name()
             .and_then(|name| name.to_str())
             .is_some_and(|name| name.starts_with(super::constants::HELPER_DIR_PREFIX))
-        || helper.with_file_name(HELPER_JOB_FILENAME) != job_path
+        || job_path.file_name().and_then(|name| name.to_str()) != Some(HELPER_JOB_FILENAME)
+        || job_path
+            .parent()
+            .and_then(|parent| parent.canonicalize().ok())
+            .as_deref()
+            != Some(helper_dir)
     {
         return Err(TokenSaveError::Update {
             message: "upgrade job is outside its helper directory".into(),
         });
     }
 
+    let job_path = helper_dir.join(HELPER_JOB_FILENAME);
     let job_bytes = read_optional_bounded(&job_path)?.ok_or_else(|| TokenSaveError::Update {
         message: "upgrade worker job manifest not found".into(),
     })?;
