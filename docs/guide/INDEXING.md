@@ -11,6 +11,9 @@ tokensave init
 
 This creates a `.tokensave/` directory with the knowledge graph database. After `init`, use `tokensave sync` to incrementally update -- only changed files are re-indexed. A repository you start with `git init` can also be initialized for you; see [Automatic initialization](#automatic-initialization).
 
+When `init` opens the shared project registry, its SQLite connections can wait
+up to five seconds on a busy database lock, including during compatibility checks.
+
 The [user guide](../USER-GUIDE.md#your-first-index) covers skipped folders,
 `.gitignore` handling, forced re-indexing, and diagnosing slow syncs.
 

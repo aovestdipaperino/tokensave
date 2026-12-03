@@ -227,12 +227,19 @@ impl GlobalDb {
             std::fs::create_dir_all(parent).ok()?;
         }
 
-        if let Err(error) = crate::db::compatibility::preflight(db_path, 0).await {
+        if let Err(error) = crate::db::compatibility::preflight_with_busy_timeout(
+            db_path,
+            0,
+            constants::BUSY_TIMEOUT,
+        )
+        .await
+        {
             eprintln!("[tokensave] global database unavailable: {error}");
             return None;
         }
         let db = Builder::new_local(db_path).build().await.ok()?;
         let conn = db.connect().ok()?;
+        conn.busy_timeout(constants::BUSY_TIMEOUT).ok()?;
         if let Err(error) = crate::db::compatibility::check(&conn, 0).await {
             eprintln!("[tokensave] global database unavailable: {error}");
             return None;
@@ -241,7 +248,6 @@ impl GlobalDb {
 
         conn.execute_batch(
             "PRAGMA journal_mode = WAL;
-             PRAGMA busy_timeout = 5000;
              PRAGMA synchronous = NORMAL;",
         )
         .await
@@ -1155,6 +1161,38 @@ impl GlobalDb {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn open_waits_for_exclusive_database_lock() {
+        let temp = tempfile::tempdir().unwrap();
+        let db_path = temp.path().join("registry.db");
+        let db = Builder::new_local(&db_path).build().await.unwrap();
+        let conn = db.connect().unwrap();
+        crate::db::compatibility::mark_empty(&conn).await.unwrap();
+        // In rollback-journal mode, an exclusive transaction also blocks readers.
+        let transaction = conn
+            .transaction_with_behavior(libsql::TransactionBehavior::Exclusive)
+            .await
+            .unwrap();
+        let release = tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            transaction.rollback().await.unwrap();
+        });
+        let registry = tokio::task::spawn_blocking({
+            let runtime = tokio::runtime::Handle::current();
+            move || runtime.block_on(GlobalDb::open_at(&db_path))
+        })
+        .await
+        .unwrap();
+        release.await.unwrap();
+
+        let registry = registry.expect("global database opens after the lock clears");
+        registry.upsert(temp.path(), 0).await;
+        assert_eq!(
+            registry.list_project_paths().await,
+            vec![normalize_project_key(temp.path())]
+        );
+    }
 
     #[tokio::test]
     async fn codex_zero_cost_snapshot_reprices_without_usage_change() {
