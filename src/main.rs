@@ -2425,14 +2425,10 @@ fn resolve_install_scope(
 /// binary carries a `CARGO_PKG_VERSION` ahead of whatever the machine last
 /// installed, which is signal (b) below, so the resync fires against the
 /// developer's real home and rewrites `~/.claude/rules/tokensave.md`.
-/// Redirecting `HOME` does not contain it: the rules write resolves its home
-/// through [`tokensave::agents::home_dir`] (`HOME`, then `USERPROFILE`) while
-/// the version marker that gates it goes through `dirs::home_dir`, which on
-/// Windows asks `SHGetKnownFolderPath` and ignores both. The two homes
-/// disagree, so a sandboxed run advances the marker in the real home and the
-/// write escapes anyway. `.cargo/config.toml` sets this for every `cargo
-/// test` process, alongside the `core.hooksPath` isolation that exists for
-/// the same reason.
+/// The rules and version marker now use the same home resolver (#1263).
+/// `.cargo/config.toml` sets this flag for every `cargo test` process because
+/// tests can still inherit the real home, alongside the `core.hooksPath`
+/// setting that isolates test Git repositories from global hooks.
 ///
 /// Any value but the empty string and the usual falsey spellings enables it,
 /// matching `TOKENSAVE_AUTO_TRACK`.

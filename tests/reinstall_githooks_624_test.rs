@@ -262,10 +262,9 @@ fn reinstall_does_not_install_hooks_nobody_opted_into() {
 /// The silent resync after an upgrade refreshes hooks too, so a user who
 /// never runs `reinstall` still gets the new shape.
 ///
-/// Unix only, for the reason given in `agent_maintenance_env_test`: on
-/// Windows the version marker that gates the resync goes through
-/// `dirs::home_dir`, which ignores `HOME` and `USERPROFILE`, so the resync
-/// would be judged against the real profile and could no-op.
+/// Keep the write-based resync test on Unix as in `agent_maintenance_env_test`.
+/// `user_config_test` covers Windows version marker path isolation without
+/// writing to the real profile if the path regresses (#1263).
 #[cfg(unix)]
 #[test]
 fn the_upgrade_resync_refreshes_existing_hooks() {
