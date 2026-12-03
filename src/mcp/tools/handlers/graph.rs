@@ -835,13 +835,19 @@ fn context_task(args: &Value) -> Result<&str> {
             })
             .transpose()
     };
-    match (parse("task")?, parse("query")?) {
-        (Some(task), Some(query)) if task != query => Err(TokenSaveError::Config {
-            message: "tokensave_context: 'task' and its alias 'query' differ; pass just one"
-                .to_string(),
-        }),
-        (Some(task), _) | (None, Some(task)) => Ok(task),
-        (None, None) => Err(TokenSaveError::Config {
+    match (parse("task"), parse("query")) {
+        (Ok(Some(task)), Ok(Some(query))) if task != query => {
+            use std::io::Write;
+
+            let _ = writeln!(
+                std::io::stderr(),
+                "[tokensave] warning: tokensave_context received different 'task' and 'query' values; using 'task'"
+            );
+            Ok(task)
+        }
+        (Ok(Some(task)), _) | (_, Ok(Some(task))) => Ok(task),
+        (Err(error), _) | (_, Err(error)) => Err(error),
+        (Ok(None), Ok(None)) => Err(TokenSaveError::Config {
             message:
                 "tokensave_context requires 'task' (or 'query'), e.g. {\"task\":\"Find tests\"}"
                     .to_string(),
@@ -2827,23 +2833,26 @@ mod context_argument_tests {
     use serde_json::json;
 
     #[test]
-    fn accepts_task_query_and_equal_aliases() {
+    fn prefers_a_valid_task_and_falls_back_to_query() {
         for args in [
             json!({"task": "find tests"}),
             json!({"query": "find tests"}),
             json!({"task": "find tests", "query": "find tests"}),
+            json!({"task": "find tests", "query": "ignore this"}),
+            json!({"task": "find tests", "query": null}),
+            json!({"task": " ", "query": "find tests"}),
         ] {
             assert_eq!(context_task(&args).ok(), Some("find tests"));
         }
     }
 
     #[test]
-    fn rejects_missing_invalid_and_conflicting_arguments() {
+    fn rejects_requests_without_a_valid_argument() {
         for (args, expected) in [
             (json!({"question": "find tests"}), "requires 'task'"),
             (json!({"task": " "}), "'task' must be"),
             (json!({"query": null}), "'query' must be"),
-            (json!({"task": "first", "query": "second"}), "differ"),
+            (json!({"task": 42, "query": " "}), "'task' must be"),
         ] {
             assert!(context_task(&args).is_err_and(|error| error.to_string().contains(expected)));
         }
