@@ -22,6 +22,8 @@ use constants::{
     METADATA_TIMEOUT, STAGING_DIR_PREFIX, SUMS_ASSET,
 };
 
+#[cfg(all(windows, feature = "test-transport"))]
+pub use constants::TEST_WORKER_STDERR_ENV;
 #[cfg(windows)]
 pub use constants::WORKER_SUBCOMMAND;
 #[cfg(windows)]

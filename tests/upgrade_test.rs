@@ -95,6 +95,16 @@ mod crates_smoke {
     const NEXT: &str = "9999.1.0";
     const REGISTRY: &str = "registry+https://github.com/rust-lang/crates.io-index";
 
+    #[cfg(windows)]
+    mod windows {
+        use std::time::Duration;
+
+        pub(super) const WORKER_LOG: &str = "upgrade-worker.log";
+        // The detached worker rehashes the full debug CLI before committing
+        // the transaction, which can be slow on shared Windows runners.
+        pub(super) const COMPLETION_TIMEOUT: Duration = Duration::from_secs(90);
+    }
+
     const TOOLS: &str = r#"
 use std::{env, fs, path::PathBuf};
 
@@ -255,6 +265,7 @@ fn argument<'a>(args: &'a [String], key: &str) -> &'a str {
                 .current_dir(home)
                 .env("HOME", home)
                 .env("USERPROFILE", home)
+                .env("TOKENSAVE_USER_CONFIG_DIR", home.join(".tokensave"))
                 .env("CARGO_HOME", &root)
                 .env("PATH", &tools)
                 .env("RUSTC", tools.join(executable("rustc")))
@@ -308,20 +319,37 @@ fn argument<'a>(args: &'a [String], key: &str) -> &'a str {
                 .open(&binary)
                 .expect("deny rename while an executable handle is open")
         };
-        let success = command()
-            .arg("upgrade")
-            .output()
-            .expect("automatic Cargo upgrade");
-        assert_success(&success);
+        #[cfg(windows)]
+        let worker_log = home.join(windows::WORKER_LOG);
         #[cfg(windows)]
         {
+            let log = fs::File::create(&worker_log).expect("worker diagnostics file");
+            let status = command()
+                .arg("upgrade")
+                .env(tokensave::upgrade::TEST_WORKER_STDERR_ENV, "1")
+                .stderr(log)
+                .status()
+                .expect("automatic Cargo upgrade");
+            let diagnostics = fs::read_to_string(&worker_log).expect("upgrade diagnostics");
+            assert!(status.success(), "{diagnostics}");
             assert!(
-                String::from_utf8_lossy(&success.stderr).contains("scheduled deferred replacement")
+                diagnostics.contains("scheduled deferred replacement"),
+                "{diagnostics}"
             );
             drop(locked);
         }
+        #[cfg(not(windows))]
+        assert_success(
+            &command()
+                .arg("upgrade")
+                .output()
+                .expect("automatic Cargo upgrade"),
+        );
         server.join().expect("registry server");
 
+        #[cfg(windows)]
+        let deadline = Instant::now() + windows::COMPLETION_TIMEOUT;
+        #[cfg(not(windows))]
         let deadline = Instant::now() + Duration::from_secs(20);
         loop {
             let receipts = fs::read_to_string(&receipt).expect("Cargo receipt after upgrade");
@@ -335,10 +363,15 @@ fn argument<'a>(args: &'a [String], key: &str) -> &'a str {
                     break;
                 }
             }
-            assert!(
-                Instant::now() < deadline,
-                "deferred installation did not finish"
-            );
+            if Instant::now() >= deadline {
+                #[cfg(windows)]
+                panic!(
+                    "deferred installation did not finish\n{}",
+                    fs::read_to_string(&worker_log).expect("worker diagnostics")
+                );
+                #[cfg(not(windows))]
+                panic!("installation did not update both Cargo receipts");
+            }
             std::thread::sleep(Duration::from_millis(50));
         }
         let version = command()

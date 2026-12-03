@@ -829,6 +829,11 @@ fn spawn_windows_worker(
         .stderr(Stdio::null())
         .creation_flags(CREATE_NO_WINDOW);
 
+    #[cfg(feature = "test-transport")]
+    if std::env::var_os(super::constants::TEST_WORKER_STDERR_ENV).is_some() {
+        cmd.stderr(Stdio::inherit());
+    }
+
     #[cfg(any(test, feature = "test-transport"))]
     {
         use super::constants::TEST_LOCK_WAIT_MS_ENV;
