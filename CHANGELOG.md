@@ -9,6 +9,8 @@ and this project uses [maintenance-based versioning](TOKENSAVE-VERSIONING.md), n
 
 ### Added
 
+- Add `tokensave upgrade --source auto|github|crates` and stage Cargo builds when stable GitHub binaries are unavailable (Refs #1282).
+
 - MSBuild-scoped C# string discovery filters conditional branches using statically declared compiler symbols (Refs #1148).
 - Walk indexed dependencies and dependents in a selected build-context source scope (Refs #1103).
 - Report selected-configuration membership for one source path through `tokensave build-context --source` (Refs #1103).
