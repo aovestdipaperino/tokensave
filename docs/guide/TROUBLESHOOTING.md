@@ -75,6 +75,21 @@ target eligibility, pattern shape, index lookup result, and final redirect
 decision. The index probe also identifies failures that trigger the hook's
 fail-closed policy.
 
+For Codex PowerShell commands, send a Codex event that names the shell:
+
+```bash
+printf '%s\n' '{"hook_event_name":"PreToolUse","tool_name":"shell_command","tool_input":{"shell":"pwsh","command":"Select-String -Pattern KnownSymbol -Path src"}}' |
+  TOKENSAVE_LOG=debug tokensave hook-pre-tool-use-codex 2> /path/to/private/hook.stderr
+```
+
+Its `grep_decision` event has `tool` set to `PowerShell` and a `reason`, such
+as `indexed_symbol_lookup` when advice was given, or `parse_error`,
+`search_in_pipeline_or_chain`, `pattern_not_symbol`, `unsupported_parameter`,
+`path_not_found`, `shell_not_powershell`, `project_index_unavailable` or
+`hook_disabled` when the search stays native. `mcp_availability` is `unknown`
+because the hook event does not report whether the session's MCP server is
+connected. Check the server separately with `tokensave doctor --agent codex`.
+
 Each diagnostic event is a JSON line with a Unix timestamp in milliseconds,
 severity, subsystem, operation, process ID, and request ID. Match an MCP request's
 events using the process and request IDs together. Process-level and background

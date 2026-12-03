@@ -359,6 +359,105 @@ async fn codex_bash_events_advise_on_standalone_and_compound_powershell_searches
     }
 }
 
+/// #1289: run PowerShell search shapes through the real Codex hook event.
+/// The event names the shell, so the classifier runs on every platform.
+#[tokio::test]
+async fn codex_pwsh_events_scope_wildcard_arrays_and_explain_native_searches() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let project = TempDir::new().expect("project");
+    let src = project.path().join("src");
+    std::fs::create_dir_all(src.join("signing")).expect("source dirs");
+    std::fs::write(src.join("lib.rs"), "pub fn handle_request() {}").expect("source");
+    std::fs::write(src.join("signing").join("mod.rs"), "pub fn verify() {}").expect("source");
+    let _index = tokensave::tokensave::TokenSave::init(project.path())
+        .await
+        .expect("index");
+
+    let run = |command: &str, shell: &str| {
+        let event = serde_json::json!({
+            "session_id": "test-session",
+            "cwd": project.path(),
+            "hook_event_name": "PreToolUse",
+            "tool_name": "shell_command",
+            "tool_use_id": "test-call",
+            "tool_input": { "command": command, "shell": shell }
+        });
+        let mut hook = Command::new(env!("CARGO_BIN_EXE_tokensave"))
+            .arg("hook-pre-tool-use-codex")
+            .current_dir(project.path())
+            .env("TOKENSAVE_LOG", "debug")
+            .env_remove("TOKENSAVE_DISABLE_GREP_HOOK")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("start hook");
+        write!(hook.stdin.take().expect("hook stdin"), "{event}").expect("send event");
+        let output = hook.wait_with_output().expect("read hook output");
+        assert!(output.status.success(), "{output:?}");
+        let decision = String::from_utf8(output.stderr)
+            .expect("UTF-8 diagnostics")
+            .lines()
+            .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+            .find(|event| event["operation"] == "grep_decision")
+            .expect("PowerShell grep_decision event");
+        assert_eq!(decision["fields"]["tool"], "PowerShell", "{decision}");
+        let context = serde_json::from_slice::<serde_json::Value>(&output.stdout)
+            .ok()
+            .and_then(|out| {
+                out["hookSpecificOutput"]["additionalContext"]
+                    .as_str()
+                    .map(str::to_owned)
+            });
+        (context, decision["fields"]["reason"].clone())
+    };
+
+    let (context, reason) = run(
+        r"Write-Output marker; Select-String -Path 'src\*.rs', 'src\**\*.rs' -Pattern handle_request",
+        "pwsh",
+    );
+    let context = context.expect("advice for an indexed symbol");
+    assert!(
+        context.contains(r#""path_include":["src"]"#) && context.contains("handle_request"),
+        "{context}"
+    );
+    assert_eq!(reason, "indexed_symbol_lookup");
+
+    for (command, shell, expected) in [
+        (
+            r#"Select-String -Path src\*.rs, src\**\*.rs -Pattern "authenticode|signed|signing""#,
+            "powershell.exe",
+            "parse_error",
+        ),
+        (
+            r#"Select-String -Path 'src\*.rs', 'src\**\*.rs' -Pattern "authenticode|signed|signing""#,
+            "pwsh",
+            "pattern_not_symbol",
+        ),
+        (
+            "sls handle_request src -Include *.rs",
+            "pwsh",
+            "unsupported_parameter",
+        ),
+        (
+            "cargo build 2>&1 | Select-String -Pattern 'error|warning'",
+            "pwsh",
+            "search_in_pipeline_or_chain",
+        ),
+        (
+            "Select-String handle_request src",
+            "bash",
+            "shell_not_powershell",
+        ),
+    ] {
+        let (context, reason) = run(command, shell);
+        assert!(context.is_none(), "{command}: {context:?}");
+        assert_eq!(reason, expected, "{command}");
+    }
+}
+
 #[test]
 fn uninstall_targets_the_codex_home_override() {
     let home = TempDir::new().expect("home");
