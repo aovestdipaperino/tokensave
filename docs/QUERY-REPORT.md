@@ -14,6 +14,11 @@ origin constants and release-channel selection are in `compatibility.rs`.
 Existing connection, migration, global-open, branch-copy, hook, and verification
 contexts below include their compatibility checks and channel-aware paths.
 
+Global database open (#1290): libSQL's connection API sets the five-second busy
+timeout before both the read-only compatibility preflight and the writable
+connection's compatibility check. Q0255 sets WAL and synchronous mode after
+those checks. The number of inventoried SQL batches is unchanged.
+
 Recovery context (#864): on an abandoned dirty sentinel, `TokenSave::open_with`
 holds the writer lock across recovery and reindexing, and runs Q0029
 (`quick_check`), then Q0030 (`needs_bulk_load_finalization`) and,
@@ -3220,17 +3225,16 @@ begin
 
 #### Q0255 — `open_at`
 
-Source: [src/global_db.rs:237](../src/global_db.rs#L237).
+Source: [src/global_db.rs:250](../src/global_db.rs#L250).
 
 ```sql
 PRAGMA journal_mode = WAL;
-             PRAGMA busy_timeout = 5000;
              PRAGMA synchronous = NORMAL;
 ```
 
 #### Q0256 — `open_at`
 
-Source: [src/global_db.rs:245](../src/global_db.rs#L245).
+Source: [src/global_db.rs:257](../src/global_db.rs#L257).
 
 ```sql
 CREATE TABLE IF NOT EXISTS projects (
@@ -3241,7 +3245,7 @@ CREATE TABLE IF NOT EXISTS projects (
 
 #### Q0257 — `open_at`
 
-Source: [src/global_db.rs:260](../src/global_db.rs#L260).
+Source: [src/global_db.rs:266](../src/global_db.rs#L266).
 
 ```sql
 CREATE TABLE IF NOT EXISTS turns (
@@ -4144,7 +4148,7 @@ commit
 
 #### Q0343 — `check_channel`
 
-Source: [src/db/compatibility.rs:42](../src/db/compatibility.rs#L42).
+Source: [src/db/compatibility.rs:44](../src/db/compatibility.rs#L44).
 
 ```sql
 PRAGMA application_id
@@ -4152,7 +4156,7 @@ PRAGMA application_id
 
 #### Q0344 — `check_channel`
 
-Source: [src/db/compatibility.rs:54](../src/db/compatibility.rs#L54).
+Source: [src/db/compatibility.rs:56](../src/db/compatibility.rs#L56).
 
 ```sql
 PRAGMA user_version
@@ -4160,7 +4164,7 @@ PRAGMA user_version
 
 #### Q0345 — `mark_empty`
 
-Source: [src/db/compatibility.rs:91](../src/db/compatibility.rs#L91).
+Source: [src/db/compatibility.rs:118](../src/db/compatibility.rs#L118).
 
 ```sql
 SELECT count(*) FROM sqlite_schema
@@ -4168,7 +4172,7 @@ SELECT count(*) FROM sqlite_schema
 
 #### Q0346 — `mark_empty`
 
-Source: [src/db/compatibility.rs:92](../src/db/compatibility.rs#L92).
+Source: [src/db/compatibility.rs:119](../src/db/compatibility.rs#L119).
 
 ```sql
 PRAGMA application_id
@@ -4176,7 +4180,7 @@ PRAGMA application_id
 
 #### Q0347 — `mark_empty`
 
-Source: [src/db/compatibility.rs:99](../src/db/compatibility.rs#L99).
+Source: [src/db/compatibility.rs:126](../src/db/compatibility.rs#L126).
 
 ```sql
 PRAGMA application_id = {origin}
@@ -4184,7 +4188,7 @@ PRAGMA application_id = {origin}
 
 #### Q0348 — `channel_policy_preserves_origin`
 
-Source: [src/db/compatibility.rs:120](../src/db/compatibility.rs#L120).
+Source: [src/db/compatibility.rs:147](../src/db/compatibility.rs#L147).
 
 ```sql
 PRAGMA application_id = {origin}
@@ -4192,7 +4196,7 @@ PRAGMA application_id = {origin}
 
 #### Q0349 — `channel_policy_preserves_origin`
 
-Source: [src/db/compatibility.rs:126](../src/db/compatibility.rs#L126).
+Source: [src/db/compatibility.rs:153](../src/db/compatibility.rs#L153).
 
 ```sql
 PRAGMA application_id
@@ -13186,9 +13190,9 @@ Source: [src/global_db.rs:827](../src/global_db.rs#L827).
     }
 ```
 
-### `scalar` — src/db/compatibility.rs:26
+### `scalar` — src/db/compatibility.rs:27
 
-Source: [src/db/compatibility.rs:26](../src/db/compatibility.rs#L26).
+Source: [src/db/compatibility.rs:27](../src/db/compatibility.rs#L27).
 
 ```rust
 async fn scalar(conn: &Connection, sql: &str) -> Result<i64> {
@@ -13201,9 +13205,9 @@ async fn scalar(conn: &Connection, sql: &str) -> Result<i64> {
 }
 ```
 
-### `check_channel` — src/db/compatibility.rs:41
+### `check_channel` — src/db/compatibility.rs:43
 
-Source: [src/db/compatibility.rs:41](../src/db/compatibility.rs#L41).
+Source: [src/db/compatibility.rs:43](../src/db/compatibility.rs#L43).
 
 ```rust
 async fn check_channel(conn: &Connection, latest: u32, beta: bool) -> Result<()> {
@@ -13230,9 +13234,9 @@ async fn check_channel(conn: &Connection, latest: u32, beta: bool) -> Result<()>
 }
 ```
 
-### `mark_empty` — src/db/compatibility.rs:90
+### `mark_empty` — src/db/compatibility.rs:117
 
-Source: [src/db/compatibility.rs:90](../src/db/compatibility.rs#L90).
+Source: [src/db/compatibility.rs:117](../src/db/compatibility.rs#L117).
 
 ```rust
 pub async fn mark_empty(conn: &Connection) -> Result<()> {
@@ -13251,9 +13255,9 @@ pub async fn mark_empty(conn: &Connection) -> Result<()> {
 }
 ```
 
-### `channel_policy_preserves_origin` — src/db/compatibility.rs:111
+### `channel_policy_preserves_origin` — src/db/compatibility.rs:138
 
-Source: [src/db/compatibility.rs:111](../src/db/compatibility.rs#L111).
+Source: [src/db/compatibility.rs:138](../src/db/compatibility.rs#L138).
 
 ```rust
     async fn channel_policy_preserves_origin() {

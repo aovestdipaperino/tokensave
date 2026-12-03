@@ -3,6 +3,7 @@
 //! `application_id` is an additive SQLite header field ignored by old binaries.
 //! Zero means legacy/unknown origin and is never retroactively labelled.
 use std::path::Path;
+use std::time::Duration;
 
 use libsql::{Builder, Connection, OpenFlags};
 
@@ -79,6 +80,15 @@ pub fn check_wal_sidecar(path: &Path) -> Result<()> {
 /// SQLite may need existing WAL/SHM sidecars to read an active WAL database, so
 /// the sidecar is checked first.
 pub async fn preflight(path: &Path, latest: u32) -> Result<()> {
+    preflight_with_busy_timeout(path, latest, Duration::ZERO).await
+}
+
+/// Inspect the database with a bounded wait for concurrent SQLite locks.
+pub(crate) async fn preflight_with_busy_timeout(
+    path: &Path,
+    latest: u32,
+    busy_timeout: Duration,
+) -> Result<()> {
     check_wal_sidecar(path)?;
     if !path.exists() {
         return Ok(());
@@ -89,6 +99,7 @@ pub async fn preflight(path: &Path, latest: u32) -> Result<()> {
             .build()
             .await?;
         let conn = db.connect()?;
+        conn.busy_timeout(busy_timeout)?;
         check(&conn, latest).await
     }
     .await;
