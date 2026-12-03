@@ -126,19 +126,17 @@ jobs:
         include:
           - name: Linux
             runner: ubuntu-latest
-          - name: macOS
-            runner: macos-latest
           - name: Windows
             runner: windows-latest
 
-    steps:
+    steps: &workspace-test-steps
       - uses: actions/checkout@v5
 
       # The Linux runner ships with ~10 GB free, which our 713 MB cache restore
       # plus the cargo target dir (34 tree-sitter parsers compiled in) can
       # exceed. See v4.5.1 CI flake: "No space left on device" mid-test.
       - name: Free disk space (Linux only)
-        if: matrix.name == 'Linux'
+        if: runner.os == 'Linux'
         uses: jlumbroso/free-disk-space@v1.3.1
         with:
           tool-cache: false
@@ -168,10 +166,19 @@ jobs:
         run: cargo test --workspace --locked --features test-transport
 
       - name: Test Windows Cargo upgrades
-        if: matrix.name == 'Windows'
+        if: runner.os == 'Windows'
         env:
           TOKENSAVE_TEST_EXE: target/debug/tokensave.exe
         run: python tests/windows_cargo_upgrade_test.py
+
+  test-macos:
+    name: Test macOS
+    needs: changes
+    if: needs.changes.outputs.test == 'true'
+    # Use the Intel pool after repeated timeouts in the hosted arm64 queue.
+    # An unassigned macOS job must not mask Windows or Linux failures.
+    runs-on: macos-15-intel
+    steps: *workspace-test-steps
 
   clippy:
     name: Clippy
@@ -293,7 +300,7 @@ jobs:
   ci-ok:
     name: CI OK
     if: always()
-    needs: [changes, test, clippy, msrv, fmt, features, pi-extension, agent-bench, caveman-bench, comparison-bench]
+    needs: [changes, test, test-macos, clippy, msrv, fmt, features, pi-extension, agent-bench, caveman-bench, comparison-bench]
     runs-on: ubuntu-latest
     steps:
       - name: Fail if a gated job failed
