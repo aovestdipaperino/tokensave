@@ -185,6 +185,14 @@ async fn main() {
     }
 
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    #[cfg(windows)]
+    if args.len() == 1 && args[0] == tokensave::upgrade::WORKER_SUBCOMMAND {
+        if let Err(error) = tokensave::upgrade::run_windows_upgrade_worker() {
+            eprintln!("TokenSave upgrade: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     if args.len() == 2
         && args.iter().any(|arg| arg == "--version")
         && args.iter().any(|arg| arg == "--verbose")
@@ -445,8 +453,9 @@ async fn run(cli: Cli) -> tokensave::errors::Result<()> {
             kill,
             standalone,
             dry_run,
+            source,
         } => {
-            return tokensave::upgrade::run_upgrade_with_options(*kill, *standalone, *dry_run)
+            return tokensave::upgrade::run_upgrade_from(*kill, *standalone, *dry_run, *source)
                 .map(|_| ());
         }
         Commands::Channel {

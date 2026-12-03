@@ -93,6 +93,8 @@ pub const CARGO_CRATES2_INSTALLS_KEY: &str = "installs";
 pub const CARGO_CRATES2_BINS_KEY: &str = "bins";
 /// The TOML manifest's table of installed packages.
 pub const CARGO_CRATES_V1_KEY: &str = "v1";
+/// Cargo's canonical source identifier for crates.io installations.
+pub const CARGO_CRATES_IO_SOURCE: &str = "registry+https://github.com/rust-lang/crates.io-index";
 
 /// Removes a Cargo (or `cargo binstall`) installation.
 pub const CARGO_UNINSTALL: &str = "cargo uninstall tokensave";

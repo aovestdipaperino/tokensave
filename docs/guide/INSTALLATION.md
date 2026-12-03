@@ -69,9 +69,17 @@ index under `.tokensave/beta/`.
 
 ## Upgrading
 
-Run `tokensave upgrade --dry-run` to see the installation evidence and the proposed action. For a managed install, `tokensave upgrade` prints instructions for the original installer. Use Cargo with the original source, features and install root, Homebrew with the TokenSave tap, or Scoop in the original install scope. The command makes no changes to managed binaries or package records.
+Run `tokensave upgrade --dry-run` to see the installation evidence and proposed action without downloading or installing anything.
 
-If you installed a standalone archive from GitHub Releases, run `tokensave upgrade --standalone`. TokenSave verifies the running binary against its published release and checks the replacement archive against the release checksums. Binaries that cannot be verified can be updated manually with their original installer or release channel.
+- `tokensave upgrade` prefers a GitHub binary for a standalone release. On stable, if the release binary is unavailable or its download fails with a recoverable error, TokenSave can build a newer stable release from crates.io. A default-feature crates.io installation uses Cargo directly and keeps its existing install root and Cargo records.
+- `tokensave upgrade --source github` uses GitHub only. The existing `--standalone` flag selects the standalone path.
+- `tokensave upgrade --source crates` selects crates.io on stable. TokenSave skips yanked versions and prereleases, and upgrades only to a newer version.
+
+TokenSave verifies the running standalone binary against its published release. A missing, invalid, or mismatched release checksum stops the upgrade. Locally compiled binaries do not carry the GitHub release signature. After building a standalone fallback, use Cargo or install a verified GitHub release manually for the next upgrade.
+
+The crates.io path requires Cargo, Rust 1.95 or newer, and the system build tools needed by TokenSave. If Cargo reports a toolchain or linker error, check the [build requirements](#building-from-source) and retry. TokenSave builds the selected version in a temporary directory, validates the executable, then replaces it in place. On Windows a locked executable can defer replacement until processes using that copy exit. Close the processes and retry if the binary stays on the previous version.
+
+For Homebrew, Scoop, and Cargo installs from Git, another registry, or a custom feature set, use the original installer and its existing scope, source, and flags.
 
 ```bash
 tokensave channel                        # show the active channel
@@ -89,8 +97,8 @@ The Release drift workflow reports the tap version and flags stale formula metad
 
 ### Cargo upgrades on Windows
 
-Run the repository's `scripts/upgrade-windows.ps1` from a separate PowerShell
-session. This example uses the default Cargo root. If you installed with a
+For a manual Cargo upgrade, run the repository's `scripts/upgrade-windows.ps1`
+from a separate PowerShell session. This example uses the default Cargo root. If you installed with a
 custom root, use that directory and pass your original source and feature
 options with `-CargoArguments`.
 

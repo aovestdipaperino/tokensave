@@ -459,11 +459,14 @@ pub enum Commands {
         #[arg(long)]
         online: bool,
     },
-    /// Show installer-specific update instructions or upgrade a verified standalone release
+    /// Upgrade TokenSave in place or show instructions for its installer
     Upgrade {
         /// Verify and upgrade a standalone binary downloaded from GitHub
         #[arg(long)]
         standalone: bool,
+        /// Select the release source (default: auto)
+        #[arg(long, value_enum, default_value_t)]
+        source: tokensave::upgrade::UpgradeSource,
         /// Show installer evidence and the proposed action without making changes
         #[arg(long)]
         dry_run: bool,
