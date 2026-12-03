@@ -980,7 +980,7 @@ fn def_context() -> ToolDefinition {
                 "query": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Alias for task; must agree if both are supplied"
+                    "description": "Legacy alias for task. Send only task. It takes precedence."
                 },
                 "max_nodes": {
                     "type": "number",

@@ -454,6 +454,63 @@ fn search_fresh_index(mut child: std::process::Child) -> String {
 }
 
 #[test]
+fn context_alias_warning_stays_off_mcp_stdout() {
+    use std::io::Seek;
+
+    let sandbox = Sandbox::new();
+    let repo = new_repository();
+    let mut input = tempfile::tempfile().expect("create MCP stdin fixture");
+    let requests = [
+        json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+            "protocolVersion": "2024-11-05", "capabilities": {},
+            "clientInfo": {"name": "alias-test", "version": "1"}
+        }}),
+        json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+            "name": "tokensave_context", "arguments": {
+                "task": "freshly_initialized", "query": "unrelated_term"
+            }
+        }}),
+    ];
+    for request in requests {
+        writeln!(input, "{request}").expect("write MCP request");
+    }
+    input.rewind().expect("rewind MCP requests");
+
+    let output = sandbox
+        .apply(
+            Command::new(env!("CARGO_BIN_EXE_tokensave"))
+                .arg("serve")
+                .current_dir(repo.path()),
+        )
+        .env("TOKENSAVE_USER_CONFIG_DIR", sandbox.home.path())
+        .stdin(Stdio::from(input))
+        .output()
+        .expect("run MCP server with conflicting context arguments");
+    let diagnostics = stderr(&output);
+    assert!(output.status.success(), "{diagnostics}");
+    assert!(diagnostics.contains("warning: tokensave_context received different"));
+
+    let stdout = String::from_utf8(output.stdout).expect("MCP stdout must be UTF-8");
+    let mut context_response = None;
+    for line in stdout.lines() {
+        let frame: Value = serde_json::from_str(line).expect("each MCP stdout line is JSON");
+        assert_eq!(frame["jsonrpc"], "2.0", "{frame}");
+        if frame["id"] == 2 {
+            context_response = Some(frame);
+        }
+    }
+    let response = context_response.expect("context request should receive a response");
+    assert!(response.get("error").is_none(), "{response}");
+    assert_ne!(response["result"]["isError"], true, "{response}");
+    assert!(
+        response["result"]
+            .to_string()
+            .contains("freshly_initialized"),
+        "{response}"
+    );
+}
+
+#[test]
 fn serve_initializes_a_new_repository_before_answering() {
     let sandbox = Sandbox::new();
     let repo = new_repository();

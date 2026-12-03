@@ -133,7 +133,7 @@ and not a fallback to a parent branch's index).
 | `tokensave_vuln_reachability` | Report cached OSV advisories and indexed call evidence. Set `TOKENSAVE_OSV_ONLINE=1` in the server environment to allow refreshes. |
 | `tokensave_status` | Index status, statistics, tokens saved |
 
-Call `tokensave_context` with a non-empty `task` string, for example `{"task":"Find authentication tests"}`. The `query` alias also works. When both are supplied, their values must match.
+Call `tokensave_context` with a non-empty `task` string, for example `{"task":"Find authentication tests"}`. Use `query` alone for backward compatibility. If both are valid and differ, the server uses `task` and warns on stderr. A valid `query` can supply the task when `task` is missing or invalid. The server returns a validation error when neither argument is a non-blank string.
 
 Use `tokensave_read` for indexed and unindexed files inside the selected graph root, subject to its repository containment and protected-path checks. For files outside that root, such as global instructions or plugin skills, use the agent's native reader when the host authorizes access.
 

@@ -107,7 +107,7 @@ Before reading source files or scanning a codebase, use the tokensave MCP tools:
 `tokensave_files`, and `tokensave_affected`. Use core tools directly. If the host supports targeted \
 schema discovery, look up the exact tool name. For an unlisted tool, use \
 `tokensave_more` with its area, such as `navigate` for `tokensave_node` or \
-`git` for `tokensave_affected`.\n\n\
+`git` for `tokensave_affected`. For `tokensave_context`, send `task` alone.\n\n\
 For files inside the selected repository (the active graph root or an explicit \
 `graph_root`), use `tokensave_read`, including unindexed files outside `.git`. Use \
 the host's authorized reader for external files such as plugin skills, global \
