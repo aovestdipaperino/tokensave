@@ -32,6 +32,19 @@ same pointer files on `master` and `beta`.
   scope such as `fix(db):`), as described in
   [CONTRIBUTING.md](CONTRIBUTING.md#commit-messages).
 
+## Plugin work and repository scope
+
+- Do not create plugin-specific issues or pull requests in this repository, or
+  implement, package, publish, or maintain standalone agent plugins here.
+- Keep plugin-specific work in its designated repository. If the destination
+  is unknown or inaccessible, ask the maintainer instead of opening an issue,
+  pull request, or implementation branch here.
+- Keep core TokenSave agent integrations, MCP support, shared hooks, and CLI
+  compatibility work here when they are part of the core application. Split
+  mixed tasks at the repository boundary.
+- Do not disclose non-public repository names, URLs, or internal tracking
+  references in public issues, pull requests, comments, commits, or documentation.
+
 ## Keeping agent guidance current
 
 Treat `AGENTS.md` on the original repository's `master` branch
