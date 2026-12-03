@@ -43,7 +43,7 @@ pub fn collect() -> Value {
         "allocator": if cfg!(feature = "turso-mimalloc") { "mimalloc (turso default feature)" } else { "system" },
         "tokio_runtime": "multi_thread (default worker count)",
         "libsql": env!("LIBSQL_VERSION"),
-        "sqlite_bundled": "3.45.1 (vendored libsql, FTS5 enabled)",
+        "sqlite_bundled": "3.47.0 (vendored libsql, FTS5 enabled)",
         "turso": env!("TURSO_VERSION"),
         "turso_core": env!("TURSO_CORE_VERSION"),
         "tantivy": env!("TANTIVY_VERSION"),

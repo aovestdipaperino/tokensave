@@ -65,8 +65,9 @@ impl Connection {
         match err {
             ffi::SQLITE_OK => {}
             _ => {
-                // SQLite can return an allocated handle even when opening
-                // fails (for example SQLITE_CANTOPEN). It still needs closing.
+                // TOKENSAVE PATCH (tokensave#704): SQLite can return an
+                // allocated handle even when opening fails (for example
+                // SQLITE_CANTOPEN). It still needs closing.
                 if !raw.is_null() {
                     unsafe { ffi::sqlite3_close_v2(raw) };
                 }
@@ -82,7 +83,8 @@ impl Connection {
             writer: None,
             authorizer: Arc::new(RwLock::new(None)),
         };
-        // Put the handle under Drop ownership before any fallible setup.
+        // TOKENSAVE PATCH (tokensave#704): put the handle under Drop
+        // ownership before any fallible setup.
         #[cfg(feature = "replication")]
         let conn = {
             let mut conn = conn;
@@ -117,22 +119,12 @@ impl Connection {
     }
 
     /// Disconnect from the database.
-    ///
-    /// TOKENSAVE PATCH (tokensave#367, upstream libsql#2251 / PR libsql#2261):
-    /// `disconnect` was not idempotent, so every local connection was closed
-    /// twice. `LibsqlConnection::drop` (local/impls.rs) calls `disconnect()`,
-    /// then the inner `Connection` field's own `Drop` calls it again; the
-    /// `Arc::get_mut(drop_ref)` guard only proves unique ownership, which is
-    /// true on both passes, and `raw` was left dangling after the first
-    /// `sqlite3_close_v2`. The second call reads the freed `sqlite3` object —
-    /// benign on glibc/macOS (the page stays mapped, so it returns
-    /// `SQLITE_MISUSE`), a `STATUS_ACCESS_VIOLATION` on Windows once the block
-    /// has been recycled. Nulling `raw` after the close makes the second pass a
-    /// no-op. Remove this patch once the upstream fix ships.
     pub fn disconnect(&mut self) {
-        if Arc::get_mut(&mut self.drop_ref).is_some() && !self.raw.is_null() {
-            unsafe { libsql_sys::ffi::sqlite3_close_v2(self.raw) };
-            self.raw = std::ptr::null_mut();
+        if Arc::get_mut(&mut self.drop_ref).is_some() {
+            unsafe {
+                libsql_sys::ffi::sqlite3_close_v2(self.raw);
+                self.raw = std::ptr::null_mut();
+            };
         }
     }
 
@@ -843,18 +835,6 @@ mod tests {
         OpenFlags,
     };
 
-    /// Run alone under Valgrind with --leak-check=full --error-exitcode=99
-    /// to check the native SQLite allocations as well as the error result.
-    #[test]
-    fn failed_connections_release_native_handles() {
-        let dir = tempfile::tempdir().unwrap();
-        let missing = dir.path().join("missing").join("database.db");
-        let db = Database::new(missing.to_str().unwrap().to_string(), OpenFlags::default());
-        for _ in 0..100 {
-            assert!(Connection::connect(&db).is_err());
-        }
-    }
-
     #[tokio::test]
     pub async fn test_kek() {
         let temp_dir = tempfile::tempdir().unwrap();
@@ -940,6 +920,18 @@ mod tests {
             conn.wal_checkpoint(true).unwrap();
             let reserved = conn.get_reserved_bytes().unwrap();
             assert_eq!(reserved, reserved_bytes);
+        }
+    }
+
+    /// Run alone under Valgrind with --leak-check=full --error-exitcode=99
+    /// to check the native SQLite allocations as well as the error result.
+    #[test]
+    fn failed_connections_release_native_handles() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("missing").join("database.db");
+        let db = Database::new(missing.to_str().unwrap().to_string(), OpenFlags::default());
+        for _ in 0..100 {
+            assert!(Connection::connect(&db).is_err());
         }
     }
 }

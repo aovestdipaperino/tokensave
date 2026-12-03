@@ -170,9 +170,11 @@ serialized.
 
 ### FFI and native libraries
 
-- **libSQL/SQLite.** The known double-close use-after-free in libsql 0.9.30 is
-  already patched in `vendor/libsql` (#367), and
-  `tests/vendored_libsql_test.rs` guards that patch against drift. TokenSave
+- **libSQL/SQLite.** The double-close use-after-free in libsql before 0.10.0
+  (#367) is fixed upstream in 0.10.0, which `Cargo.toml` requires so that
+  published builds, which never see `[patch.crates-io]`, get the fix as well.
+  `vendor/libsql` adds only the failed-open handle fix (#704), and
+  `tests/vendored_libsql_test.rs` guards both the requirement and that patch. TokenSave
   uses only the safe libsql API.
 - **tree-sitter grammars.** These are about 50 C and C++ grammars plus
   external scanners, linked statically. Extraction runs them in authenticated

@@ -1,22 +1,31 @@
-//! Guards the vendored libsql patch (#367).
+//! Guards the libsql connection-lifetime fixes (#367, #704).
 //!
-//! `vendor/libsql` is a copy of the published libsql crate carrying a one-line
-//! fix for a use-after-free: upstream closes every local connection twice, which
-//! is an intermittent `STATUS_ACCESS_VIOLATION` on Windows. The patch lives in a
-//! dependency, so nothing in the normal test suite fails if it is lost — bumping
-//! the `libsql` requirement without re-vendoring, or re-copying the crate over
-//! the patched file, would silently reintroduce the crash. These tests fail
-//! loudly in both cases.
+//! libsql before 0.10.0 closes every local connection twice, which is an
+//! intermittent `STATUS_ACCESS_VIOLATION` on Windows (#367). `cargo package`
+//! strips `[patch.crates-io]` and leaves `vendor/libsql` out of the published
+//! archive, so a vendored fix never reaches `cargo install tokensave` or the
+//! packaged-crate smoke test. Only the version requirement does: these tests
+//! fail if it drops below the first release with the upstream fix.
 //!
-//! `cargo package` strips `[patch.crates-io]` and leaves `vendor/libsql` out of
-//! the published archive, so the invariant these tests enforce is conditional:
-//! the patch entry and a patched vendored copy must be present together, or
-//! neither. Inside a published `.crate` neither exists and the tests pass
-//! trivially — which is also the state to expect once an upstream release
-//! carries the fix and this file, the `[patch]` entry, and `vendor/libsql` are
-//! all deleted together.
+//! `vendor/libsql` is a copy of that release carrying one further fix that
+//! upstream lacks: closing the native handle when opening a connection fails
+//! (#704). The patch lives in a dependency, so nothing in the normal test suite
+//! fails if it is lost — bumping the `libsql` requirement without re-vendoring,
+//! or re-copying the crate over the patched file, would silently drop it. These
+//! tests fail loudly in both cases.
+//!
+//! The patch entry and a patched vendored copy must be present together, or
+//! neither. Inside a published `.crate` neither exists and the vendored checks
+//! pass trivially — which is also the state to expect once an upstream release
+//! carries the #704 fix and the `[patch]` entry and `vendor/libsql` are deleted
+//! together.
 
 use std::path::PathBuf;
+
+/// First libsql release whose `Connection::disconnect` is idempotent (#367,
+/// upstream libsql#2251 / libsql#2261). Published builds use the registry
+/// crate, so `Cargo.toml` must require at least this version.
+const FIRST_DOUBLE_CLOSE_FIXED_LIBSQL: (u64, u64, u64) = (0, 10, 0);
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -127,14 +136,14 @@ fn patch_entry_and_vendored_copy_agree_on_existing() {
         patch_is_active(&our_manifest()),
         vendored.is_dir(),
         "the `[patch.crates-io]` entry for libsql and {} must be added and removed \
-         together — one without the other either silently drops the double-close \
-         fix (#367) or leaves dead vendored source behind.",
+         together — one without the other either silently drops the failed-open \
+         fix (#704) or leaves dead vendored source behind.",
         vendored.display()
     );
 }
 
 /// Deleting the patch entry *and* `vendor/libsql` would satisfy every other
-/// assertion here while quietly restoring upstream 0.9.30 and its double free.
+/// assertion here while quietly dropping the failed-open fix (#704).
 /// A source checkout must therefore carry the patch outright; only a build from
 /// a published archive — which has no `.git`, because `cargo package` omits both
 /// the patch entry and the vendored copy — is allowed to run without it.
@@ -146,10 +155,50 @@ fn a_source_checkout_must_carry_the_patch() {
     assert!(
         patch_is_active(&our_manifest()),
         "this is a source checkout, so Cargo.toml must route libsql through \
-         vendor/libsql. Without it every database connection is closed twice, \
-         which is the Windows STATUS_ACCESS_VIOLATION of #367. Remove this test, \
-         the `[patch.crates-io]` entry, and vendor/libsql together — and only \
-         once an upstream libsql release carries the fix."
+         vendor/libsql. Without it a failed connection open leaks its native \
+         SQLite handle (#704). Remove this test, the `[patch.crates-io]` entry, \
+         and vendor/libsql together — and only once an upstream libsql release \
+         carries the fix."
+    );
+}
+
+/// Parses a plain `major.minor.patch` version, ignoring any pre-release or
+/// build suffix on the patch component.
+fn parse_version(version: &str) -> Option<(u64, u64, u64)> {
+    let mut parts = version.trim_start_matches(['^', '=', '~']).split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    let patch = parts.next()?.split(['-', '+']).next()?.parse().ok()?;
+    Some((major, minor, patch))
+}
+
+#[test]
+fn parse_version_reads_requirements() {
+    assert_eq!(parse_version("0.10.0"), Some((0, 10, 0)));
+    assert_eq!(parse_version("^0.9.30"), Some((0, 9, 30)));
+    assert_eq!(parse_version("0.10.0-pre.4"), Some((0, 10, 0)));
+    assert_eq!(parse_version("0.10"), None);
+}
+
+/// The `[patch]` table never reaches a published build, so the requirement
+/// itself must select a libsql release with the upstream double-close fix.
+/// A packaged build on Windows otherwise crashes with
+/// `STATUS_ACCESS_VIOLATION` when a connection closes (#367).
+#[test]
+fn requested_libsql_carries_the_upstream_double_close_fix() {
+    if !repo_root().join(".git").exists() {
+        // A published archive carries a normalized manifest that the line
+        // parser below does not read; the source checkout is checked instead.
+        return;
+    }
+    let requested = requested_libsql_version(&our_manifest())
+        .expect("Cargo.toml declares a libsql version requirement");
+    let parsed = parse_version(&requested).expect("libsql requirement is `major.minor.patch`");
+    assert!(
+        parsed >= FIRST_DOUBLE_CLOSE_FIXED_LIBSQL,
+        "Cargo.toml requires libsql {requested}, which closes every local \
+         connection twice (#367). `cargo package` drops `[patch.crates-io]`, so \
+         published builds would crash on Windows; require libsql 0.10.0 or later."
     );
 }
 
@@ -170,7 +219,7 @@ fn vendored_libsql_matches_the_requested_version() {
     assert_eq!(
         vendored, requested,
         "vendor/libsql is {vendored} but Cargo.toml asks for libsql {requested}. \
-         Re-vendor the new version and re-apply the double-close fix (#367), or \
+         Re-vendor the new version and re-apply the failed-open fix (#704), or \
          drop the patch entirely if the release already carries it."
     );
 }
@@ -201,26 +250,54 @@ fn vendored_libsql_still_carries_the_double_close_fix() {
     let close = body.find("sqlite3_close_v2(self.raw)");
     let null = body.find("self.raw = std::ptr::null_mut()");
 
+    // Upstream 0.10.0 nulls `raw` after closing; the second pass then calls
+    // `sqlite3_close_v2(NULL)`, which SQLite documents as a harmless no-op.
     assert!(
         null.is_some(),
         "the double-close fix is missing from {}: `disconnect` must null `raw` \
          after `sqlite3_close_v2`, or the handle is closed twice (#367).",
         connection.display()
     );
-    assert!(
-        body.contains("!self.raw.is_null()"),
-        "the double-close fix is incomplete in {}: `disconnect` must skip an \
-         already-closed handle (#367).",
-        connection.display()
-    );
     // Order matters as much as presence: nulling `raw` before the close would
-    // satisfy both assertions above while closing nothing, leaking every
+    // satisfy the assertion above while closing nothing, leaking every
     // connection and its file handles instead of double-freeing them.
     assert!(
         close.is_some() && close < null,
         "the double-close fix is inverted in {}: `disconnect` must close the \
          handle and only then null `raw`, otherwise no connection is ever closed \
          (#367).",
+        connection.display()
+    );
+}
+
+#[test]
+fn vendored_libsql_still_closes_handles_of_failed_opens() {
+    if !patch_is_active(&our_manifest()) {
+        return;
+    }
+
+    let connection = repo_root()
+        .join("vendor")
+        .join("libsql")
+        .join("src")
+        .join("local")
+        .join("connection.rs");
+    let source = read_lf(&connection).expect("read vendored connection.rs");
+
+    let connect = source
+        .split("pub(crate) fn connect(db: &Database) -> Result<Connection>")
+        .nth(1)
+        .expect("vendored libsql defines `Connection::connect`");
+    let failure = connect
+        .split("Unable to open connection to local database")
+        .next()
+        .expect("`connect` reports open failures");
+
+    assert!(
+        failure.contains("if !raw.is_null()") && failure.contains("sqlite3_close_v2(raw)"),
+        "the failed-open fix is missing from {}: `connect` must close a non-null \
+         handle that `sqlite3_open_v2` returns with an error, or every failed \
+         open leaks it (#704).",
         connection.display()
     );
 }

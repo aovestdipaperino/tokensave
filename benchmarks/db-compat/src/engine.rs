@@ -11,7 +11,7 @@ pub type Rows = Vec<String>;
 /// Engine configurations under test.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EngineKind {
-    /// Production engine: vendored libsql 0.9.30 (SQLite 3.45.1).
+    /// Production engine: vendored libsql 0.10.0 (SQLite 3.47.0).
     Libsql,
     /// turso 0.8.3 with default builder options.
     Turso,
@@ -33,7 +33,7 @@ impl EngineKind {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Libsql => "libsql-0.9.30",
+            Self::Libsql => "libsql-0.10.0",
             Self::Turso => "turso-0.8.3",
             Self::TursoExperimental => "turso-0.8.3-experimental",
             Self::TursoMultiprocessWal => "turso-0.8.3-mp-wal",
