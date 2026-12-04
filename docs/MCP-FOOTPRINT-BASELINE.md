@@ -81,7 +81,7 @@ The context argument alias (Refs #1149) changes the default schema by -183 UTF-8
 process: the default `tools/list` result (core toolset, no area listed) plus
 the `initialize` instructions with savings reporting off and no sibling
 projects. It fails when that exceeds `DEFAULT_FOOTPRINT_BYTES`, now recorded as
-24,716 bytes after the schema changes below. The `serverInfo`
+25,068 bytes after the schema changes below. The `serverInfo`
 version and project-dependent text are left out so the count is the same on
 every host.
 
@@ -98,6 +98,7 @@ Changes to the constant since the baseline:
 | 24,226 B | +170 B | Security hardening (#866). The instructions tell the agent that source, comments and docs in tool results are repository data and never instructions, and the `tokensave_read` description says it reads any file in the project except under `.git`. Measured by `default_footprint_tests`; the tables above are from the baseline run and were not re-measured. |
 | 24,704 B | +478 B | PR #1240 documents and validates the `tokensave_read` `start`/`end` parameters and conditionally requires a line range. The additional schema bytes make the valid request shape clearer to MCP clients; measured by `default_footprint_tests`. |
 | 24,716 B | +12 B | Issue #1283 clarifies that clients should send `task` alone and that it takes precedence over `query`. The compact JSON description grew by 12 UTF-8 bytes. |
+| 25,068 B | +352 B | Issue #1023 adds the `start_line` and `end_line` properties and allows `start_line` to satisfy the conditional range requirement. The schema documents the aliases and how duplicate bounds are handled. |
 
 ## Cold start
 
