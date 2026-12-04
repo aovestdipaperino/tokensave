@@ -9,7 +9,7 @@
 <p align="center"><strong>Fewer tokens &bull; Fewer tool calls &bull; 100% local</strong></p>
 
 <p align="center">
-  <a href="https://github.com/aovestdipaperino/tokensave/stargazers"><img src="https://img.shields.io/github/stars/aovestdipaperino/tokensave?logo=github&color=brightgreen" alt="GitHub stars"></a>
+  <a href="https://github.com/tokensave-dev/tokensave/stargazers"><img src="https://img.shields.io/github/stars/tokensave-dev/tokensave?logo=github&color=brightgreen" alt="GitHub stars"></a>
   <a href="https://crates.io/crates/tokensave"><img src="https://img.shields.io/crates/v/tokensave.svg" alt="crates.io"></a>
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
   <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.70+-orange.svg" alt="Rust"></a>
@@ -162,7 +162,7 @@ from any subdirectory of the project. See
 ## Documentation
 
 The full documentation lives in [`docs/guide/`](docs/guide/README.md) and is
-mirrored to the [GitHub Wiki](https://github.com/aovestdipaperino/tokensave/wiki).
+mirrored to the [GitHub Wiki](https://github.com/tokensave-dev/tokensave/wiki).
 
 | Topic | What it covers |
 |---|---|
@@ -1029,8 +1029,8 @@ To build from source, see
      restriction). The chart images use the upstream master branch. -->
 <!-- star-history:start -->
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/aovestdipaperino/tokensave/master/assets/star-history/star-history-dark.svg">
-  <img alt="Star history" src="https://raw.githubusercontent.com/aovestdipaperino/tokensave/master/assets/star-history/star-history-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tokensave-dev/tokensave/star-history-assets/assets/star-history/star-history-dark.svg">
+  <img alt="Star history" src="https://raw.githubusercontent.com/tokensave-dev/tokensave/star-history-assets/assets/star-history/star-history-light.svg">
 </picture>
 <!-- star-history:end -->
 

@@ -1,4 +1,73 @@
-use tokensave::user_config::UserConfig;
+use std::path::Path;
+use std::process::Command;
+
+use tokensave::config::TOKENSAVE_DIR;
+use tokensave::user_config::{self, UserConfig};
+
+mod constants {
+    pub(super) const HOME_ENV: &str = "HOME";
+    pub(super) const PROFILE_ENV: &str = "USERPROFILE";
+    pub(super) const USER_CONFIG_DIR_ENV: &str = "TOKENSAVE_USER_CONFIG_DIR";
+    pub(super) const EXPECTED_CONFIG_DIR_ENV: &str = "TOKENSAVE_TEST_EXPECTED_HOME_CONFIG_DIR";
+    pub(super) const TEST_NAME: &str = "config_and_state_follow_agent_home";
+}
+
+#[test]
+fn config_and_state_follow_agent_home() {
+    use constants::{
+        EXPECTED_CONFIG_DIR_ENV, HOME_ENV, PROFILE_ENV, TEST_NAME, USER_CONFIG_DIR_ENV,
+    };
+
+    if let Some(expected) = std::env::var_os(EXPECTED_CONFIG_DIR_ENV) {
+        // Check paths only so a regression cannot touch the real profile.
+        for path in [user_config::config_path(), user_config::state_path()] {
+            assert_eq!(
+                path.as_deref().and_then(Path::parent),
+                Some(Path::new(&expected))
+            );
+        }
+        return;
+    }
+
+    let home = tempfile::tempdir().expect("create HOME fixture");
+    let profile = tempfile::tempdir().expect("create USERPROFILE fixture");
+    let override_dir = tempfile::tempdir().expect("create explicit config directory");
+    let executable = std::env::current_exe().expect("locate test executable");
+    let test_name = crate::common::qualified_test_name(module_path!(), TEST_NAME);
+    let mut command = Command::new(executable);
+    command
+        .args(["--exact", &test_name])
+        .env(PROFILE_ENV, profile.path())
+        .env_remove(USER_CONFIG_DIR_ENV);
+
+    command.env(HOME_ENV, home.path());
+    check_config_directory(&mut command, &home.path().join(TOKENSAVE_DIR));
+
+    command.env_remove(HOME_ENV);
+    check_config_directory(&mut command, &profile.path().join(TOKENSAVE_DIR));
+
+    command.env(HOME_ENV, "");
+    check_config_directory(&mut command, &profile.path().join(TOKENSAVE_DIR));
+
+    command
+        .env(HOME_ENV, home.path())
+        .env(USER_CONFIG_DIR_ENV, override_dir.path());
+    check_config_directory(&mut command, override_dir.path());
+}
+
+fn check_config_directory(command: &mut Command, expected: &Path) {
+    let output = command
+        .env(constants::EXPECTED_CONFIG_DIR_ENV, expected)
+        .output()
+        .expect("run user config path check");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && stdout.contains("1 passed"),
+        "user config directory {} was not verified:\n{stdout}\n{}",
+        expected.display(),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
 
 #[test]
 fn defaults_when_no_file() {

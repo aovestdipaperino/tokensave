@@ -12,6 +12,7 @@ use crate::errors::{Result, TokenSaveError};
 use crate::tokensave::TokenSave;
 use crate::types::{FileKind, NodeKind, Visibility};
 
+use super::super::read_parameters::{END, END_LINE, START, START_LINE};
 use super::super::ToolResult;
 use super::symbol_target::{
     self, body_kind_preference, display_qualified_name, member_path_segments, resolve_symbol_nodes,
@@ -1608,10 +1609,37 @@ fn missing_read_candidate(candidate: &Path, root: &Path, file: &str) -> Result<P
     Ok(resolved)
 }
 
-/// Reads the `lines` mode range from the tool arguments: `lines: "A-B"`, or
-/// `start`/`end` as `tokensave_replace_lines` takes them, each a number or a
-/// numeric string. `end` absent means the end of the file. Agents copy the
-/// `start`/`end` shape from the edit tool, so rejecting it cost a round trip.
+fn line_number(value: &Value) -> Option<u32> {
+    match value {
+        Value::Number(number) => number.as_u64().and_then(|n| u32::try_from(n).ok()),
+        Value::String(number) => number.trim().parse().ok(),
+        _ => None,
+    }
+}
+
+fn normalize_read_range_aliases(parameters: &mut serde_json::Map<String, Value>) -> Result<()> {
+    for (canonical, alias) in [(START, START_LINE), (END, END_LINE)] {
+        let Some(alias_value) = parameters.remove(alias) else {
+            continue;
+        };
+        if let Some(value) = parameters.get(canonical) {
+            if value != &alias_value
+                && line_number(value).is_none_or(|number| line_number(&alias_value) != Some(number))
+            {
+                return Err(TokenSaveError::Config {
+                    message: format!(
+                        "conflicting tokensave_read parameters '{canonical}' and '{alias}'; provide matching line numbers or use only one spelling"
+                    ),
+                });
+            }
+        } else {
+            parameters.insert(canonical.to_string(), alias_value);
+        }
+    }
+    Ok(())
+}
+
+/// Reads the normalized range from `lines: "A-B"` or `start` and optional `end`.
 fn read_line_range(args: &Value) -> Result<crate::context::read_modes::LineRange> {
     use crate::context::read_modes::LineRange;
 
@@ -1620,19 +1648,14 @@ fn read_line_range(args: &Value) -> Result<crate::context::read_modes::LineRange
             message: format!("invalid 'lines' value '{raw}'; expected 'A' or 'A-B'"),
         });
     }
-    let Some(start_value) = args.get("start") else {
+    let Some(start_value) = args.get(START) else {
         return Err(TokenSaveError::Config {
-            message: "mode='lines' requires 'lines' (e.g. '120-180') or 'start'/'end'".to_string(),
+            message: format!(
+                "mode='lines' requires 'lines' (e.g. '120-180') or '{START}'/'{END}' (aliases '{START_LINE}'/'{END_LINE}')"
+            ),
         });
     };
-    let end_value = args.get("end");
-    let line_number = |v: &Value| -> Option<u32> {
-        match v {
-            Value::Number(n) => n.as_u64().and_then(|n| u32::try_from(n).ok()),
-            Value::String(s) => s.trim().parse().ok(),
-            _ => None,
-        }
-    };
+    let end_value = args.get(END);
     let invalid = || {
         TokenSaveError::Config {
         message: format!(
@@ -1653,7 +1676,7 @@ fn read_line_range(args: &Value) -> Result<crate::context::read_modes::LineRange
 
 /// Handles `tokensave_read` — mode-aware file read. The body is always sent
 /// unless the caller's `if_digest` matches the current body's digest (#650).
-pub(super) async fn handle_read(cg: &TokenSave, args: Value) -> Result<ToolResult> {
+pub(super) async fn handle_read(cg: &TokenSave, mut args: Value) -> Result<ToolResult> {
     use crate::context::read_cache;
     use crate::context::read_modes::{
         self, render_full, render_lines, render_map, render_signatures, ReadMode,
@@ -1661,7 +1684,8 @@ pub(super) async fn handle_read(cg: &TokenSave, args: Value) -> Result<ToolResul
 
     // Validate before file I/O or digest checks so a misspelled range cannot
     // silently become a full-file read or an unchanged response.
-    if let Some(parameters) = args.as_object() {
+    if let Some(parameters) = args.as_object_mut() {
+        normalize_read_range_aliases(parameters)?;
         let unknown: Vec<&str> = parameters
             .keys()
             .map(String::as_str)
@@ -1672,8 +1696,8 @@ pub(super) async fn handle_read(cg: &TokenSave, args: Value) -> Result<ToolResul
                         | "path"
                         | "mode"
                         | "lines"
-                        | "start"
-                        | "end"
+                        | START
+                        | END
                         | "if_digest"
                         | "force"
                         | "format"
@@ -1686,8 +1710,9 @@ pub(super) async fn handle_read(cg: &TokenSave, args: Value) -> Result<ToolResul
             return Err(TokenSaveError::Config {
                 message: format!(
                     "unknown tokensave_read parameter(s): {}; accepted parameters: file (alias: path), \
-                     mode, lines, start, end, if_digest, force, format, graph_root, graph_branch; \
-                     mode='lines' takes 'lines' (e.g. '120-180') or 'start'/'end'",
+                     mode, lines, {START} (alias: {START_LINE}), {END} (alias: {END_LINE}), \
+                     if_digest, force, format, graph_root, graph_branch; \
+                     mode='lines' takes 'lines' (e.g. '120-180') or '{START}'/'{END}'",
                     unknown.join(", ")
                 ),
             });
@@ -1699,7 +1724,7 @@ pub(super) async fn handle_read(cg: &TokenSave, args: Value) -> Result<ToolResul
     })?;
 
     // A range argument without a mode means `lines`; an explicit mode wins.
-    let has_range = args.get("lines").is_some() || args.get("start").is_some();
+    let has_range = args.get("lines").is_some() || args.get(START).is_some();
     let mode_str = args
         .get("mode")
         .and_then(|v| v.as_str())

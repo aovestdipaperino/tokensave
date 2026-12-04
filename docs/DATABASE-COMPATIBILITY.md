@@ -64,8 +64,8 @@ Updated stable wipe preserves the beta subtree.
 
 SQLite before 3.54.0 can return uninitialized page-cache memory when it
 replays a `-wal` file whose page size differs from the database's
-(CVE-2026-119375, RUSTSEC-2026-0459). The SQLite bundled with libSQL 0.9.30
-(3.45.1) does not have the fix. Before any connection opens a database,
+(CVE-2026-119375, RUSTSEC-2026-0459). The SQLite bundled with libSQL 0.10.0
+(3.47.0) does not have the fix. Before any connection opens a database,
 `compatibility::preflight` reads the `-wal` sidecar, if one exists, and
 refuses the database when SQLite would replay the WAL and:
 

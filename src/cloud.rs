@@ -472,12 +472,20 @@ pub fn fetch_latest_stable_version() -> Option<String> {
 /// or its response cannot be parsed, [`VersionCheckError::NoAssetForPlatform`]
 /// when GitHub answers but the release carries no asset for this platform.
 pub fn try_fetch_latest_stable_version() -> VersionResult {
+    try_fetch_latest_stable_version_from(GITHUB_RELEASES_URL)
+}
+
+/// Fetches the latest stable release version from the supplied GitHub releases URL.
+pub(crate) fn try_fetch_latest_stable_version_from(url: &str) -> VersionResult {
     let agent = agent_with_timeout(FETCH_TIMEOUT);
     let release: GitHubRelease = agent
-        .get(GITHUB_RELEASES_URL)
+        .get(url)
         .header("User-Agent", "tokensave")
         .call()
-        .map_err(unreachable)?
+        .map_err(|error| match error {
+            ureq::Error::StatusCode(404) => VersionCheckError::NoRelease { channel: "stable" },
+            other => unreachable(other),
+        })?
         .body_mut()
         .read_json()
         .map_err(unreachable)?;
@@ -499,9 +507,14 @@ pub fn fetch_latest_beta_version() -> Option<String> {
 /// As [`try_fetch_latest_stable_version`], plus
 /// [`VersionCheckError::NoRelease`] when the beta channel is empty.
 pub fn try_fetch_latest_beta_version() -> VersionResult {
+    try_fetch_latest_beta_version_from(GITHUB_RELEASES_LIST_URL)
+}
+
+/// Fetches the latest installable prerelease version from the supplied list URL.
+pub(crate) fn try_fetch_latest_beta_version_from(url: &str) -> VersionResult {
     let agent = agent_with_timeout(FETCH_TIMEOUT);
     let releases: Vec<GitHubRelease> = agent
-        .get(GITHUB_RELEASES_LIST_URL)
+        .get(url)
         .header("User-Agent", "tokensave")
         .call()
         .map_err(unreachable)?

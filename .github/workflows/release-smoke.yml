@@ -6,6 +6,12 @@ on:
       revision:
         required: true
         type: string
+      # Report packaged build warnings without failing. Set only for a tag whose
+      # crate is already on crates.io, where the source can no longer change.
+      allow_package_warnings:
+        required: false
+        default: false
+        type: boolean
   workflow_dispatch:
   pull_request:
     paths:
@@ -63,13 +69,18 @@ jobs:
           CARGO_HOME: ${{ runner.temp }}/tokensave-smoke-cargo
           CARGO_TERM_COLOR: never
           RUSTUP_TOOLCHAIN: ${{ steps.rust.outputs.channel }}
+          ALLOW_PACKAGE_WARNINGS: ${{ inputs.allow_package_warnings }}
         run: |
           set -o pipefail
           python -Bu scripts/release-smoke/install-package.py --source . 2>&1 | tee "$RUNNER_TEMP/packaged-smoke.log"
           # Cargo attributes compiler, build-script, and manifest warnings to a package.
           if grep -E '^warning: (`tokensave` \(|tokensave@[^:[:space:]]+:)' "$RUNNER_TEMP/packaged-smoke.log"; then
-            echo "::error::The packaged TokenSave build emitted warnings."
-            exit 1
+            if [[ "$ALLOW_PACKAGE_WARNINGS" == true ]]; then
+              echo "::warning::The packaged TokenSave build emitted warnings; allowed because this version is already published on crates.io."
+            else
+              echo "::error::The packaged TokenSave build emitted warnings."
+              exit 1
+            fi
           fi
 
       - name: Retain smoke log

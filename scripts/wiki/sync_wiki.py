@@ -49,7 +49,7 @@ import urllib.parse
 GUIDE_DIR = "docs/guide"
 INDEX_PAGE = "README.md"
 CHECKED_FILES = ("README.md", "CONTRIBUTING.md")
-DEFAULT_REPO = "aovestdipaperino/tokensave"
+DEFAULT_REPO = "tokensave-dev/tokensave"
 DEFAULT_REF = "master"
 
 FENCE_RE = re.compile(r"^\s*(```|~~~)")

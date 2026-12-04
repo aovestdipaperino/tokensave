@@ -21,9 +21,8 @@ concurrency:
 
 jobs:
   star-history:
-    # Only the upstream repository; forks would otherwise run this daily
-    # with `contents: write`.
-    if: github.repository == 'aovestdipaperino/tokensave'
+    # Publish only from the upstream default-branch workflow.
+    if: github.repository == 'tokensave-dev/tokensave' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     steps:
       - name: Verify stargazer access
@@ -39,9 +38,11 @@ jobs:
             exit 1
           fi
       - uses: actions/checkout@v5
+        with:
+          ref: star-history-assets
       - uses: narayann7/star-history-action@29310fc87122228fe128d811f14027be3ca99601 # v1.0.3
         with:
-          repos: aovestdipaperino/tokensave
-          # Preserve the README's absolute links to the upstream master chart.
+          repos: tokensave-dev/tokensave
+          # The README links to the generated branch from master and beta.
           update-readme: false
           token: ${{ secrets.STAR_HISTORY_TOKEN }}

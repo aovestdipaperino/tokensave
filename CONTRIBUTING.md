@@ -434,7 +434,7 @@ assertions or a large repository stress test.
 ## Documentation
 
 User documentation lives in [`docs/guide/`](docs/guide/README.md) and is published
-to the [GitHub Wiki](https://github.com/aovestdipaperino/tokensave/wiki). The
+to the [GitHub Wiki](https://github.com/tokensave-dev/tokensave/wiki). The
 guide is the single source: the wiki is generated from it by
 `.github/workflows/wiki.yml` on every push to `master` that changes it, and any
 edit made directly in the wiki is overwritten.

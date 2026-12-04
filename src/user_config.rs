@@ -893,8 +893,7 @@ fn set_test_write_failure(path: Option<PathBuf>) {
 }
 
 /// Returns the machine configuration directory. An explicit absolute
-/// override lets disposable CLI runs isolate config even on Windows, where
-/// the OS profile directory is independent of HOME and USERPROFILE.
+/// override takes precedence over the home shared with agent integrations.
 fn tokensave_dir() -> Option<PathBuf> {
     #[cfg(test)]
     {
@@ -905,7 +904,7 @@ fn tokensave_dir() -> Option<PathBuf> {
     std::env::var_os("TOKENSAVE_USER_CONFIG_DIR")
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
-        .or_else(|| dirs::home_dir().map(|h| h.join(".tokensave")))
+        .or_else(|| crate::agents::home_dir().map(|home| home.join(crate::config::TOKENSAVE_DIR)))
 }
 
 /// Returns the path to the config file: `~/.tokensave/config.toml`.

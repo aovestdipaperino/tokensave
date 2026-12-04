@@ -18,7 +18,7 @@ same pointer files on `master` and `beta`.
   working directly on `master`, unless the user explicitly requests a direct
   commit.
 - When the user explicitly requests a direct upstream push, push the intended
-  commit to the requested branch in `aovestdipaperino/tokensave`. Use a
+  commit to the requested branch in `tokensave-dev/tokensave`. Use a
   fast-forward push and skip the fork and pull request workflow.
 - Name branches `<type>/<short-description>`, using the same Conventional
   Commits types as commit messages (for example `feat/dart-annotations`,
@@ -48,7 +48,7 @@ same pointer files on `master` and `beta`.
 ## Keeping agent guidance current
 
 Treat `AGENTS.md` on the original repository's `master` branch
-(`aovestdipaperino/tokensave`) as the baseline for shared repository guidance.
+(`tokensave-dev/tokensave`) as the baseline for shared repository guidance.
 Before changing this file or preparing a branch for merge, compare it with the
 latest upstream `master` version and incorporate missing shared instructions.
 Preserve branch-specific instructions and intentional differences; do not
@@ -69,13 +69,15 @@ so GitHub can render it and contributors can edit it directly.
 ## Star history
 
 The README star-history chart must always represent
-`aovestdipaperino/tokensave`, including on branches and in forks (#1036).
+`tokensave-dev/tokensave`, including on branches and in forks (#1036).
 Keep its data source and any associated links tied to that repository; never
 replace its history with a fork's stars. Keep chart regeneration restricted to
 the upstream repository, and verify the configuration and generated assets
 when changing the chart or its workflow. Preserve the daily/manual schedule and
-avoid star-triggered runs unless a deliberate change is made (see #265). Keep
-this shared rule aligned between `master` and `beta`.
+avoid star-triggered runs unless a deliberate change is made (see #265).
+The workflow runs from `master` and publishes generated files to the
+`star-history-assets` branch. Both README versions load the charts from
+that branch. Keep this shared rule aligned between `master` and `beta`.
 
 ## README consistency and installation
 
@@ -119,7 +121,7 @@ and link to the beta changelog for details.
 ## Documentation and GitHub Wiki
 
 User documentation is published both as Markdown in `docs/guide/` and as the
-[GitHub Wiki](https://github.com/aovestdipaperino/tokensave/wiki), and the two
+[GitHub Wiki](https://github.com/tokensave-dev/tokensave/wiki), and the two
 MUST stay aligned. `docs/guide/` is the single source:
 `.github/workflows/wiki.yml` regenerates the whole wiki from it with
 `scripts/wiki/sync_wiki.py` on every relevant push to `master`. Never edit the
@@ -520,7 +522,7 @@ Pipeline: source files → tree-sitter parse → language extractors → nodes/e
 
 ## Gotchas and workflow quirks
 
-- **Vendored libsql patch (#367).** `vendor/libsql` is a copy of libsql 0.9.30 with a one-line fix for a double-close use-after-free (intermittent `STATUS_ACCESS_VIOLATION` on Windows). `tests/vendored_libsql_test.rs` fails if the patch and vendored copy drift. `cargo package` strips `[patch.crates-io]` and excludes `vendor/libsql`, so those tests pass trivially in a published crate. Delete the patch + vendor copy together once upstream ships the fix.
+- **Vendored libsql patch (#367, #704).** libsql before 0.10.0 closes every connection twice (intermittent `STATUS_ACCESS_VIOLATION` on Windows). `cargo package` strips `[patch.crates-io]` and excludes `vendor/libsql`, so only the `libsql` version requirement reaches published builds: keep it at 0.10.0 or later. `vendor/libsql` is a copy of libsql 0.10.0 that adds only the failed-open handle fix (#704). `tests/vendored_libsql_test.rs` fails if the requirement drops below 0.10.0 or the patch and vendored copy drift; its vendored checks pass trivially in a published crate. Delete the patch + vendor copy together once upstream ships the #704 fix.
 - **Versioning is not SemVer.** Patch/minor/major encode required maintenance: patch = no action, minor = silent reinstall of agent integrations, major = reinstall + forced full reindex. The DB schema has its own version (`LATEST_VERSION` in `src/db/migrations.rs`, stored in `PRAGMA user_version`); reindex detection is schema-driven, not release-version-driven. See `TOKENSAVE-VERSIONING.md`.
 - **CHANGELOG.md is huge (~500 KB).** The release workflow extracts the `## [<version>]` block; run `scripts/prepare-release.py` before a release to promote `[Unreleased]` content into it (idempotent).
 - **CI disk-space flake.** The Linux runner ships ~10 GB free; the ~713 MB cache restore plus the cargo target dir (34 tree-sitter parsers) can exceed it, so CI frees disk space first.
@@ -531,7 +533,5 @@ Pipeline: source files → tree-sitter parse → language extractors → nodes/e
 - **Multi-agent work assumes git worktrees.** tokensave detects nested worktrees and serves the correct branch graph; changes accumulate independently and reconcile via merge/rebase.
 - **`codegraph` is a git submodule** (`codegraph/`), not part of the crate.
 - **`test-transport` feature** adds test-only JSON-RPC transport hooks in `src/mcp/`.
-- **Release workflow** reads the Rust pin from `rust-toolchain.toml` at the selected commit. Stable build, publish and smoke jobs install and explicitly select that toolchain for locked Cargo operations. The workflow skips beta/prerelease tags. Beta installs from the `beta` branch.
-- **Publish through the Release workflow.** Create a stable draft with an existing tag, then dispatch `release.yml` with the tag and `publish_draft=true`. The same commit must pass the packaged-crate matrix and native release smoke checks. Before promoting the draft, verify all five uploaded archives against `SHA256SUMS` and smoke-test isolated upgrades from the previous installable stable release. Verify public stable discovery and downloads before publishing to other channels. See [release smoke tests](docs/RELEASE-SMOKE.md) for local commands, recovery and verification. A manual `cargo publish` bypasses the gate and leaves the binary distributions and checksums behind. The separate release-drift workflow checks the resulting stable package and GitHub release.
-- **Restore missing release checksums.** For a public stable release missing `SHA256SUMS`, dispatch `release.yml` with the tag and `recover_checksums_from_run` set to the original Release run ID. Recovery must match retained CI hashes against published archive digests and must not overwrite an existing manifest.
-- The packaged-crate smoke matrix fails on Cargo warnings attributed to the TokenSave crate or its manifest and retains the build log.
+- **Release workflow** reads the Rust pin from the selected commit. Publishing a stable GitHub release triggers the build and distribution jobs. For Windows recovery, dispatch Release with the already-published stable tag. SignPath requires separate approval for x64 and ARM64. The workflow adds both archive checksums to the existing manifest and updates Scoop for the latest stable release. Beta installs from the `beta` branch.
+- **Release preflight.** Run the separate [Packaged release smoke](docs/RELEASE-SMOKE.md) workflow before publishing. Release drift checks crates.io, GitHub releases and the Homebrew tap.

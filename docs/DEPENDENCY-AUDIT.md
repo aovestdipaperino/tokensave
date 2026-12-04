@@ -49,6 +49,13 @@ All seven packages are direct dependencies of TokenSave on master.
 | [tree-sitter](https://docs.rs/crate/tree-sitter/0.27.2/source/include/tree_sitter/api.h) | 0.26.9 | 0.26.9 | 0.27.2 | Defer both 0.26.13 and 0.27.2 to a parser-focused change. 0.27.2 retains the advertised grammar ABI range 13–15, but the grammar bundles and standalone grammars also constrain the Rust crate version. Check unified resolution, run the extraction matrix and native sanitizer evaluation, and compare indexing and search on the same pinned corpus. |
 | [dirs](https://docs.rs/crate/dirs/7.0.0/source/src/lib.rs) | 6.0.0 | 6.0.0 | 7.0.0 | Defer. Verify the resolved home, config, and data paths on native Windows, macOS, and Linux, including discovery of existing installations. |
 
+Update after this audit: libsql 0.10.0 was adopted for
+[#367](https://github.com/aovestdipaperino/tokensave/issues/367). It carries
+the upstream double-close fix, which published builds cannot get from the
+vendored patch because `cargo package` drops `[patch.crates-io]`. It also
+moves the bundled SQLite from 3.45.1 to 3.47.0. `vendor/libsql` now adds only
+the failed-open handle fix (#704) to 0.10.0.
+
 ## Security and release verification
 
 [#960](https://github.com/aovestdipaperino/tokensave/issues/960) has already

@@ -31,6 +31,8 @@ from smoke import isolated_env, run
 REPOSITORY = "aovestdipaperino/tokensave"
 API_HOST = "api.github.com"
 DOWNLOAD_HOST = "github.com"
+CRATES_HOST = "crates.io"
+CRATES_RELEASES = (CRATES_HOST, "/api/v1/crates/tokensave")
 RELEASES = f"/repos/{REPOSITORY}/releases"
 LATEST = (API_HOST, f"{RELEASES}/latest")
 CHUNK_BYTES = 256 * 1024
@@ -47,7 +49,7 @@ keyUsage = critical,keyCertSign,cRLSign
 basicConstraints = critical,CA:FALSE
 keyUsage = critical,digitalSignature,keyEncipherment
 extendedKeyUsage = serverAuth
-subjectAltName = DNS:{API_HOST},DNS:{DOWNLOAD_HOST}
+subjectAltName = DNS:{API_HOST},DNS:{DOWNLOAD_HOST},DNS:{CRATES_HOST}
 """
 
 
@@ -198,7 +200,7 @@ class FixtureHandler(http.server.BaseHTTPRequestHandler):
 
     def do_CONNECT(self):
         if isinstance(self.connection, ssl.SSLSocket) or \
-                self.path not in (f"{API_HOST}:443", f"{DOWNLOAD_HOST}:443") or \
+                self.path not in (f"{API_HOST}:443", f"{DOWNLOAD_HOST}:443", f"{CRATES_HOST}:443") or \
                 "Authorization" in self.headers or "Proxy-Authorization" in self.headers:
             self.reject(403)
             return
@@ -300,7 +302,11 @@ class ReleaseProxy(socketserver.TCPServer):
 
 
 def fixture_routes(previous, candidate, variant, standalone):
-    missing = {"no-manifest": CHECKSUM_NAME, "no-archive": candidate.archive.name}.get(variant)
+    missing = {
+        "no-manifest": CHECKSUM_NAME,
+        "no-archive": candidate.archive.name,
+        "no-archive-auto": candidate.archive.name,
+    }.get(variant)
     # Keep latest intact so no-archive exercises the tag lookup's refusal.
     routes = {
         LATEST: ("application/json", candidate.metadata(), False),
@@ -312,6 +318,9 @@ def fixture_routes(previous, candidate, variant, standalone):
     if variant in ("positive", "corrupt"):
         routes[candidate.archive_route] = ("application/octet-stream", candidate.archive,
                                            variant == "corrupt")
+    if variant == "no-archive-auto":
+        releases = {"versions": [{"num": candidate.tag[1:], "yanked": False}]}
+        routes[CRATES_RELEASES] = ("application/json", json.dumps(releases).encode(), False)
     if standalone:
         routes[previous.tag_route] = ("application/json", previous.metadata(), False)
         routes[previous.sums_route] = ("text/plain", previous.sums, False)
@@ -331,6 +340,7 @@ def exercise(root, previous, candidate, binary_name, tls, trust):
         "no-entry": f"{CHECKSUM_NAME} but it lists no hash for '{candidate.archive.name}'",
         "corrupt": "downloaded archive does not match the SHA256 published for it",
         "no-archive": f"asset '{candidate.archive.name}' is not yet available",
+        "no-archive-auto": "Cargo was not found",
     }
     with candidate.executable(binary_name) as stream:
         candidate_hash = sha256(stream)
@@ -352,17 +362,23 @@ def exercise(root, previous, candidate, binary_name, tls, trust):
                                   "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME",
                                   "XDG_DATA_HOME", "XDG_CACHE_HOME", "CARGO_HOME", "RUST_MIN_STACK")
                or key.startswith(("GIT_", "TOKENSAVE_"))}
-        env.update(trust, PATH=str(case), TEMP=str(scratch), TMP=str(scratch), TMPDIR=str(scratch))
+        env.update(trust, PATH=str(case), CARGO_HOME=str(case / "cargo-home"),
+                   TEMP=str(scratch), TMP=str(scratch), TMPDIR=str(scratch))
 
         def ts(*args, **kwargs):
             return run([binary, *args], cwd=case, env=env, **kwargs)
 
         check_version(ts("--version"), previous.tag)
-        standalone = "--standalone" in ts("upgrade", "--help")
+        help_output = ts("upgrade", "--help")
+        standalone = "--standalone" in help_output
+        if variant == "no-archive-auto" and "--source" not in help_output:
+            continue
         routes = fixture_routes(previous, candidate, variant, standalone)
         with ReleaseProxy(tls, routes) as server, server.running() as proxy:
             env.update(HTTPS_PROXY=proxy, HTTP_PROXY=proxy, ALL_PROXY=proxy)
             flags = ("--standalone",) if standalone else ()
+            if variant == "no-archive" and "--source" in help_output:
+                flags += ("--source", "github")
             ts("upgrade", *flags, error=error)
         if server.rejections or server.hits != collections.Counter(routes.keys()):
             raise RuntimeError(f"unexpected fixture traffic in {variant}: {server.hits}, "

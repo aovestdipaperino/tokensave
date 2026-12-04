@@ -13,7 +13,102 @@ use crate::errors::{Result, TokenSaveError};
 use crate::purge::provenance::{self, InstallMethod, Provenance};
 use crate::user_config::UserConfig;
 
-const GITHUB_REPO: &str = "aovestdipaperino/tokensave";
+mod constants;
+mod crates_io;
+mod replace;
+
+use constants::{
+    CRATES_IO_API_URL, DOWNLOAD_TIMEOUT, GITHUB_API_BASE, GITHUB_REPO, GITHUB_USER_AGENT,
+    METADATA_TIMEOUT, STAGING_DIR_PREFIX, SUMS_ASSET,
+};
+
+#[cfg(all(windows, feature = "test-transport"))]
+pub use constants::TEST_WORKER_STDERR_ENV;
+#[cfg(windows)]
+pub use constants::WORKER_SUBCOMMAND;
+#[cfg(windows)]
+pub use replace::run_windows_upgrade_worker;
+
+/// Source selection for an in-place upgrade.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, clap::ValueEnum)]
+pub enum UpgradeSource {
+    /// Prefer GitHub releases for standalone installs and use Cargo when eligible.
+    #[default]
+    Auto,
+    /// Use GitHub release assets exclusively.
+    Github,
+    /// Compile the newest eligible stable crates.io release.
+    Crates,
+}
+
+enum GitHubFailure {
+    Unavailable(TokenSaveError),
+    Rejected(TokenSaveError),
+}
+
+impl From<TokenSaveError> for GitHubFailure {
+    fn from(error: TokenSaveError) -> Self {
+        Self::Rejected(error)
+    }
+}
+
+impl From<GitHubFailure> for TokenSaveError {
+    fn from(failure: GitHubFailure) -> Self {
+        match failure {
+            GitHubFailure::Unavailable(error) | GitHubFailure::Rejected(error) => error,
+        }
+    }
+}
+
+fn github_request_error(context: &str, error: ureq::Error) -> GitHubFailure {
+    let detail = TokenSaveError::Update {
+        message: format!("{context}: {error}"),
+    };
+    match error {
+        ureq::Error::StatusCode(404 | 408 | 429 | 500 | 502 | 503 | 504)
+        | ureq::Error::Timeout(_) => GitHubFailure::Unavailable(detail),
+        ureq::Error::Io(error) if recoverable_download_io(&error) => {
+            GitHubFailure::Unavailable(detail)
+        }
+        _ => GitHubFailure::Rejected(detail),
+    }
+}
+
+fn recoverable_download_io(error: &std::io::Error) -> bool {
+    use std::io::ErrorKind;
+    matches!(
+        error.kind(),
+        ErrorKind::ConnectionAborted
+            | ErrorKind::ConnectionRefused
+            | ErrorKind::ConnectionReset
+            | ErrorKind::TimedOut
+            | ErrorKind::UnexpectedEof
+    )
+}
+
+fn exe_filename() -> &'static str {
+    if cfg!(windows) {
+        "tokensave.exe"
+    } else {
+        "tokensave"
+    }
+}
+
+fn github_api() -> String {
+    #[cfg(feature = "test-transport")]
+    if let Ok(url) = std::env::var(constants::TEST_GITHUB_API_ENV) {
+        return url;
+    }
+    GITHUB_API_BASE.to_string()
+}
+
+fn crates_api() -> String {
+    #[cfg(feature = "test-transport")]
+    if let Ok(url) = std::env::var(constants::TEST_CRATES_URL_ENV) {
+        return url;
+    }
+    CRATES_IO_API_URL.to_string()
+}
 
 // Asset-naming and platform helpers live in `crate::cloud` so the version-
 // detection path can use the same naming convention to filter out releases
@@ -32,12 +127,6 @@ fn io_err(msg: &str) -> impl Fn(std::io::Error) -> TokenSaveError + '_ {
         message: format!("{msg}: {e}"),
     }
 }
-
-/// The name of the release asset listing each other asset's SHA256.
-///
-/// Published by both release workflows in `sha256sum` format, one line per
-/// asset.
-const SUMS_ASSET: &str = "SHA256SUMS";
 
 /// One asset attached to a GitHub release.
 #[derive(serde::Deserialize)]
@@ -58,22 +147,20 @@ struct VerifiedAsset {
 /// One request serves both the binary lookup and the `SHA256SUMS` lookup —
 /// they come from the same release, so asking twice would only add a way for
 /// the two to disagree.
-fn fetch_release_assets(tag: &str) -> Result<Vec<Asset>> {
+fn fetch_release_assets(tag: &str) -> std::result::Result<Vec<Asset>, GitHubFailure> {
     #[derive(serde::Deserialize)]
     struct Release {
         assets: Vec<Asset>,
     }
 
-    let url = format!("https://api.github.com/repos/{GITHUB_REPO}/releases/tags/{tag}");
-    let agent = cloud::agent_with_timeout(std::time::Duration::from_secs(30));
+    let url = format!("{}/repos/{GITHUB_REPO}/releases/tags/{tag}", github_api());
+    let agent = cloud::agent_with_timeout(METADATA_TIMEOUT);
 
     let release: Release = agent
         .get(&url)
-        .header("User-Agent", "tokensave")
+        .header("User-Agent", GITHUB_USER_AGENT)
         .call()
-        .map_err(|e| TokenSaveError::Config {
-            message: format!("failed to reach GitHub: {e}"),
-        })?
+        .map_err(|e| github_request_error("failed to reach GitHub", e))?
         .body_mut()
         .read_json()
         .map_err(|e| TokenSaveError::Config {
@@ -85,15 +172,17 @@ fn fetch_release_assets(tag: &str) -> Result<Vec<Asset>> {
 
 /// Downloads a small text asset (the sums file) in full.
 fn fetch_text_asset(url: &str) -> Result<String> {
-    let agent = cloud::agent_with_timeout(std::time::Duration::from_secs(30));
+    let agent = cloud::agent_with_timeout(METADATA_TIMEOUT);
     agent
         .get(url)
-        .header("User-Agent", "tokensave")
+        .header("User-Agent", GITHUB_USER_AGENT)
         .call()
         .map_err(|e| TokenSaveError::Config {
             message: format!("failed to download {SUMS_ASSET}: {e}"),
         })?
         .body_mut()
+        .with_config()
+        .limit(constants::MAX_SUMS_BYTES)
         .read_to_string()
         .map_err(|e| TokenSaveError::Config {
             message: format!("failed to read {SUMS_ASSET}: {e}"),
@@ -124,19 +213,24 @@ fn sha256_for_asset(listing: &str, asset: &str) -> Option<String> {
 /// sums file started shipping. Treating "no sums" as "skip verification" would
 /// hand anyone who can suppress the file a silent downgrade to no integrity
 /// check at all, which is the property being bought here.
-fn locate_verified_asset(tag: &str, expected_asset: &str) -> Result<VerifiedAsset> {
+fn locate_verified_asset(
+    tag: &str,
+    expected_asset: &str,
+) -> std::result::Result<VerifiedAsset, GitHubFailure> {
     let assets = fetch_release_assets(tag)?;
 
     let url = assets
         .iter()
         .find(|a| a.name == expected_asset)
         .map(|a| a.browser_download_url.clone())
-        .ok_or_else(|| TokenSaveError::Config {
-            message: format!(
-                "release {tag} exists but asset '{expected_asset}' is not yet available.\n  \
+        .ok_or_else(|| {
+            GitHubFailure::Unavailable(TokenSaveError::Update {
+                message: format!(
+                    "release {tag} exists but asset '{expected_asset}' is not yet available.\n  \
                  CI build may still be in progress — try again in a few minutes.\n  \
                  https://github.com/{GITHUB_REPO}/releases/tag/{tag}",
-            ),
+                ),
+            })
         })?;
 
     let sums_url = assets
@@ -214,7 +308,7 @@ impl StagedBinary {
 /// extraction and install.
 fn new_staging_dir() -> Result<tempfile::TempDir> {
     let dir = tempfile::Builder::new()
-        .prefix("tokensave_upgrade_")
+        .prefix(STAGING_DIR_PREFIX)
         .tempdir()
         .map_err(io_err("create temp dir failed"))?;
 
@@ -230,14 +324,15 @@ fn new_staging_dir() -> Result<tempfile::TempDir> {
 
 /// Downloads the archive from `url` into memory, then extracts `bin_name`
 /// into a freshly created private directory. Returns the staged binary.
-fn download_and_extract(url: &str, bin_name: &str, expected_sha256: &str) -> Result<StagedBinary> {
+fn download_and_extract(
+    url: &str,
+    bin_name: &str,
+    expected_sha256: &str,
+) -> std::result::Result<StagedBinary, GitHubFailure> {
     let tmp_dir = new_staging_dir()?;
-    let tmp_path = tmp_dir.path().join(format!(
-        "tokensave{}",
-        if cfg!(windows) { ".exe" } else { "" }
-    ));
+    let tmp_path = tmp_dir.path().join(bin_name);
 
-    let agent = cloud::agent_with_timeout(std::time::Duration::from_mins(5));
+    let agent = cloud::agent_with_timeout(DOWNLOAD_TIMEOUT);
 
     eprint!("  Downloading...");
 
@@ -248,15 +343,21 @@ fn download_and_extract(url: &str, bin_name: &str, expected_sha256: &str) -> Res
         let mut buf = Vec::new();
         agent
             .get(url)
-            .header("User-Agent", "tokensave")
+            .header("User-Agent", GITHUB_USER_AGENT)
             .call()
-            .map_err(|e| TokenSaveError::Config {
-                message: format!("download failed: {e}"),
-            })?
+            .map_err(|e| github_request_error("download failed", e))?
             .body_mut()
             .as_reader()
             .read_to_end(&mut buf)
-            .map_err(io_err("download read failed"))?;
+            .map_err(|error| {
+                let fallback = recoverable_download_io(&error);
+                let error = io_err("download read failed")(error);
+                if fallback {
+                    GitHubFailure::Unavailable(error)
+                } else {
+                    GitHubFailure::Rejected(error)
+                }
+            })?;
         buf
     };
 
@@ -277,7 +378,8 @@ fn download_and_extract(url: &str, bin_name: &str, expected_sha256: &str) -> Res
                  This means the download was corrupted or tampered with. \
                  Nothing has been installed."
             ),
-        });
+        }
+        .into());
     }
     eprintln!(" OK");
 
@@ -410,7 +512,10 @@ fn install_binary(src: &Path, target: &Path, published: &Path) -> Result<()> {
 /// Verifies the release asset exists on GitHub and returns the download URL.
 /// Call this early so we fail fast when CI hasn't finished building the
 /// release yet.
-fn preflight_asset_check(version: &str, is_beta: bool) -> Result<VerifiedAsset> {
+fn preflight_asset_check(
+    version: &str,
+    is_beta: bool,
+) -> std::result::Result<VerifiedAsset, GitHubFailure> {
     let tag = release_tag(version);
     let expected = asset_name(version, is_beta);
     eprintln!("  Asset: {expected}");
@@ -427,6 +532,10 @@ fn preflight_asset_check(version: &str, is_beta: bool) -> Result<VerifiedAsset> 
 /// tools or hook changes; patch bumps just update the field).
 fn record_previous_version() {
     let current = env!("CARGO_PKG_VERSION");
+    record_previous_version_value(current);
+}
+
+fn record_previous_version_value(current: &str) {
     let mut cfg = UserConfig::load();
     if cfg.previous_version == current {
         return;
@@ -440,13 +549,8 @@ fn record_previous_version() {
     }
 }
 
-fn stage_release(asset: &VerifiedAsset) -> Result<StagedBinary> {
-    let bin_name = if cfg!(windows) {
-        "tokensave.exe"
-    } else {
-        "tokensave"
-    };
-    download_and_extract(&asset.url, bin_name, &asset.sha256)
+fn stage_release(asset: &VerifiedAsset) -> std::result::Result<StagedBinary, GitHubFailure> {
+    download_and_extract(&asset.url, exe_filename(), &asset.sha256)
 }
 
 fn binary_digest(path: &Path) -> Result<sha2::digest::Output<sha2::Sha256>> {
@@ -754,13 +858,23 @@ fn handle_running_processes(kill: bool) -> Result<()> {
     post_kill_outcome(requested, killed)
 }
 
-/// Show installer-specific guidance or upgrade a verified standalone release.
+/// Show installer-specific guidance or upgrade using the appropriate source.
 pub fn run_upgrade(kill: bool) -> Result<String> {
     run_upgrade_with_options(kill, false, false)
 }
 
-/// Run or preview an upgrade using the requested standalone policy.
+/// Run or preview an upgrade using automatic source selection.
 pub fn run_upgrade_with_options(kill: bool, standalone: bool, dry_run: bool) -> Result<String> {
+    run_upgrade_from(kill, standalone, dry_run, UpgradeSource::Auto)
+}
+
+/// Run or preview an upgrade using the selected release source.
+pub fn run_upgrade_from(
+    kill: bool,
+    standalone: bool,
+    dry_run: bool,
+    source: UpgradeSource,
+) -> Result<String> {
     let current = env!("CARGO_PKG_VERSION");
     let beta = cloud::is_beta();
     let installation = provenance::detect();
@@ -773,26 +887,238 @@ pub fn run_upgrade_with_options(kill: bool, standalone: bool, dry_run: bool) -> 
     if let Some(path) = &installation.executable {
         eprintln!("  Executable: {}", path.display());
     }
-    if installation.method != InstallMethod::Unknown || !standalone {
-        eprintln!("{}", provenance::upgrade_guidance(&installation, beta));
+
+    let cargo_root = (!beta && !standalone && source != UpgradeSource::Github)
+        .then(|| provenance::cargo_crates_io_root(&installation, current))
+        .flatten();
+    let candidate = standalone_target(&installation);
+    if cargo_root.is_none() && candidate.is_err() {
+        let guidance = provenance::upgrade_guidance(&installation, beta);
+        if source != UpgradeSource::Auto {
+            return Err(TokenSaveError::Update {
+                message: guidance.into(),
+            });
+        }
+        eprintln!("{guidance}");
         return Ok(current.to_string());
     }
-    let path = standalone_target(&installation)?;
-    if dry_run {
-        eprintln!("Plan: verify the running binary against the current GitHub release, then replace it only if a newer {} release is available.", channel_name(beta));
-        return Ok(current.to_string());
+    if beta && source == UpgradeSource::Crates {
+        return Err(TokenSaveError::Update {
+            message: "crates.io upgrades are available on the stable channel only".into(),
+        });
     }
 
-    let latest = cloud::try_fetch_latest_version().map_err(|error| TokenSaveError::Update {
-        message: format!("failed to check for updates: {error}"),
-    })?;
-    let UpgradeStatus::UpgradeAvailable(latest) = classify_upgrade(current, &latest) else {
-        eprintln!("Already up to date (v{current}).");
+    if dry_run {
+        let plan = if cargo_root.is_some() {
+            "build a newer stable crates.io release and update this Cargo installation"
+        } else if source == UpgradeSource::Crates {
+            "verify this standalone binary and build a newer stable crates.io release"
+        } else if beta || source == UpgradeSource::Github {
+            "verify this standalone binary and install a newer GitHub release"
+        } else {
+            "verify this standalone binary, prefer GitHub, and use crates.io if the release binary is unavailable"
+        };
+        eprintln!("Plan: {plan}.");
         return Ok(current.to_string());
+    }
+    if let Some(root) = cargo_root.as_deref() {
+        let target = installation
+            .executable
+            .as_deref()
+            .ok_or_else(|| TokenSaveError::Update {
+                message: "cannot locate the Cargo-managed executable".into(),
+            })?;
+        return upgrade_from_crates(target, Some(root), None, current, None, kill);
+    }
+
+    let target = candidate?;
+    if source == UpgradeSource::Crates {
+        let published = verify_current_release(target, current, beta)?;
+        return upgrade_from_crates(target, None, Some(published.path()), current, None, kill);
+    }
+
+    upgrade_from_github(
+        target,
+        current,
+        beta,
+        kill,
+        source == UpgradeSource::Auto && !beta,
+    )
+}
+
+fn verify_current_release(target: &Path, current: &str, beta: bool) -> Result<StagedBinary> {
+    let published = stage_release(&preflight_asset_check(current, beta)?)?;
+    verify_standalone_bytes(target, published.path())?;
+    Ok(published)
+}
+
+fn latest_github_version(beta: bool) -> cloud::VersionResult {
+    let base = format!("{}/repos/{GITHUB_REPO}/releases", github_api());
+    if beta {
+        cloud::try_fetch_latest_beta_version_from(&base)
+    } else {
+        cloud::try_fetch_latest_stable_version_from(&format!("{base}/latest"))
+    }
+}
+
+fn upgrade_from_github(
+    target: &Path,
+    current: &str,
+    beta: bool,
+    kill: bool,
+    fallback: bool,
+) -> Result<String> {
+    use cloud::VersionCheckError;
+    let latest = match latest_github_version(beta) {
+        Ok(latest) => match classify_upgrade(current, &latest) {
+            UpgradeStatus::UpgradeAvailable(version) => version.to_string(),
+            UpgradeStatus::AlreadyCurrent if !fallback => return Ok(already_current(current)),
+            UpgradeStatus::AlreadyCurrent => {
+                return maybe_upgrade_newer_crate(target, current, kill)
+            }
+        },
+        Err(error) => {
+            let required = match &error {
+                VersionCheckError::NoAssetForPlatform { version, .. } => Some(version.as_str()),
+                VersionCheckError::NoRelease { .. } => None,
+                _ => return Err(check_error(&error)),
+            };
+            if !fallback {
+                return Err(check_error(&error));
+            }
+            eprintln!("GitHub release binary unavailable: {error}");
+            let published = verify_current_release(target, current, beta)?;
+            return upgrade_from_crates(
+                target,
+                None,
+                Some(published.path()),
+                current,
+                required,
+                kill,
+            );
+        }
     };
-    eprintln!("Verifying standalone release before upgrading v{current} to v{latest}...");
-    upgrade_standalone(path, latest, beta, kill)?;
-    eprintln!("Successfully upgraded to v{latest}.");
+    let published = verify_current_release(target, current, beta)?;
+    match preflight_asset_check(&latest, beta).and_then(|asset| stage_release(&asset)) {
+        Ok(staged) => {
+            handle_running_processes(kill)?;
+            replace_verified_standalone(target, published.path(), staged.path())?;
+            eprintln!("Successfully upgraded to v{latest}.");
+            Ok(latest)
+        }
+        Err(GitHubFailure::Unavailable(error)) if fallback => {
+            eprintln!("GitHub release binary unavailable: {error}");
+            upgrade_from_crates(
+                target,
+                None,
+                Some(published.path()),
+                current,
+                Some(&latest),
+                kill,
+            )
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn check_error(error: &cloud::VersionCheckError) -> TokenSaveError {
+    TokenSaveError::Update {
+        message: format!("failed to check for updates: {error}"),
+    }
+}
+
+fn already_current(current: &str) -> String {
+    eprintln!("Already up to date (v{current}).");
+    current.to_string()
+}
+
+fn maybe_upgrade_newer_crate(target: &Path, current: &str, kill: bool) -> Result<String> {
+    let latest = match crates_io::fetch_latest_crates_version(&crates_api()) {
+        Ok(latest) if cloud::is_newer_version(current, &latest.version) => latest,
+        Ok(_) => return Ok(already_current(current)),
+        Err(error) => {
+            eprintln!("GitHub has no newer release and crates.io could not be checked: {error}");
+            return Ok(current.to_string());
+        }
+    };
+    let published = verify_current_release(target, current, false)?;
+    install_from_crates(target, None, Some(published.path()), current, &latest, kill)
+}
+
+fn upgrade_from_crates(
+    target: &Path,
+    cargo_root: Option<&Path>,
+    published: Option<&Path>,
+    current: &str,
+    required: Option<&str>,
+    kill: bool,
+) -> Result<String> {
+    let latest = crates_io::fetch_latest_crates_version(&crates_api())?;
+    if let Some(required) =
+        required.filter(|required| cloud::is_newer_version(&latest.version, required))
+    {
+        return Err(TokenSaveError::Update {
+            message: format!(
+                "GitHub release v{required} is unavailable and crates.io only publishes up to v{}",
+                latest.version,
+            ),
+        });
+    }
+    if !cloud::is_newer_version(current, &latest.version) {
+        return Ok(already_current(current));
+    }
+    install_from_crates(target, cargo_root, published, current, &latest, kill)
+}
+
+fn install_from_crates(
+    target: &Path,
+    cargo_root: Option<&Path>,
+    published: Option<&Path>,
+    current: &str,
+    release: &crates_io::CrateRelease,
+    kill: bool,
+) -> Result<String> {
+    let latest = &release.version;
+    let env = crates_io::ToolEnv::from_process();
+    let toolchain = crates_io::detect_cargo_toolchain(&env, release)?;
+    let staged = crates_io::stage_crates_io_install(&toolchain, latest, &env)?;
+    let installation = provenance::detect();
+    if let Some(root) = cargo_root {
+        if installation.executable.as_deref() != Some(target)
+            || provenance::cargo_crates_io_root(&installation, current).as_deref() != Some(root)
+        {
+            return Err(TokenSaveError::Update {
+                message: "Cargo installation changed while building the upgrade".into(),
+            });
+        }
+    } else {
+        if standalone_target(&installation)? != target {
+            return Err(TokenSaveError::Update {
+                message: "standalone installation changed while building the upgrade".into(),
+            });
+        }
+        handle_running_processes(kill)?;
+    }
+
+    let receipts = cargo_root
+        .map(|root| {
+            replace::CargoReceiptPlan::prepare(
+                root,
+                Some(staged.root_path()),
+                latest,
+                exe_filename(),
+            )
+        })
+        .transpose()?;
+    replace::replace_binary_with_rollback(
+        staged.binary_path(),
+        target,
+        published,
+        cargo_root.zip(receipts.as_ref()),
+        Some(current),
+        false,
+    )?;
+    eprintln!("Prepared crates.io upgrade to v{latest}.");
     Ok(latest.to_string())
 }
 
@@ -878,6 +1204,60 @@ pub fn switch_channel_with_options(target_channel: &str, standalone: bool) -> Re
 )]
 mod tests {
     use super::*;
+
+    #[test]
+    fn crates_io_selects_only_the_newest_stable_non_yanked_version() {
+        let releases = r#"{"versions":[
+            {"num":"8.1.0","yanked":true},
+            {"num":"8.0.0-beta.1","yanked":false},
+            {"num":"7.9.9","yanked":false},
+            {"num":"7.10.0","yanked":false},
+            {"num":"7.11.01","yanked":false}
+        ]}"#;
+        assert_eq!(
+            crates_io::select_latest_stable_crate_version(releases)
+                .unwrap()
+                .version,
+            "7.10.0"
+        );
+        assert!(crates_io::select_latest_stable_crate_version(
+            r#"{"versions":[{"num":"8.0.0","yanked":true}]}"#,
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn only_recoverable_github_download_errors_allow_fallback() {
+        assert!(matches!(
+            github_request_error("test", ureq::Error::StatusCode(503)),
+            GitHubFailure::Unavailable(_)
+        ));
+        assert!(matches!(
+            github_request_error("test", ureq::Error::StatusCode(404)),
+            GitHubFailure::Unavailable(_)
+        ));
+        assert!(matches!(
+            github_request_error("test", ureq::Error::StatusCode(403)),
+            GitHubFailure::Rejected(_)
+        ));
+        assert!(!recoverable_download_io(&std::io::Error::from(
+            std::io::ErrorKind::InvalidData,
+        )));
+    }
+
+    #[test]
+    fn failed_replacement_preserves_existing_executable() {
+        let fixture = tempfile::tempdir().unwrap();
+        let existing = fixture.path().join(exe_filename());
+        let staged = fixture.path().join("candidate");
+        std::fs::write(&existing, b"old executable").unwrap();
+        std::fs::write(&staged, b"new executable").unwrap();
+        assert!(
+            replace::replace_binary_with_rollback(&staged, &existing, None, None, None, true,)
+                .is_err()
+        );
+        assert_eq!(std::fs::read(&existing).unwrap(), b"old executable");
+    }
 
     #[test]
     fn standalone_requires_current_release_bytes() {

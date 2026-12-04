@@ -80,13 +80,10 @@ fn the_env_var_keeps_the_managed_rules_file_untouched() {
 
 /// Negative control, so the assertion above cannot pass vacuously.
 ///
-/// Unix only. Redirecting `HOME` moves both the write and the version marker
-/// there, which is what makes the resync observable in a sandbox. On Windows
-/// the marker goes through `dirs::home_dir` → `SHGetKnownFolderPath`, which
-/// ignores `HOME` and `USERPROFILE`: the marker in the *real* home is already
-/// advanced, the resync no-ops, and this control would fail for a reason that
-/// has nothing to do with the variable. That divergence is the same one that
-/// let the original bug escape a sandboxed run.
+/// Redirecting `HOME` moves both the write and the version marker there, which
+/// makes the resync observable in a sandbox. Keep the write-based control on
+/// Unix. `user_config_test` checks the same path isolation on Windows without
+/// risking writes to the real profile if the marker diverges again (#1263).
 #[cfg(unix)]
 #[test]
 fn without_the_env_var_the_resync_still_refreshes_the_file() {

@@ -437,16 +437,17 @@ fn evaluate_pre_tool_use_event(
         )
     {
         let shell = tool_input.get("shell").and_then(Value::as_str);
-        if shell.map_or(cfg!(windows), powershell::is_shell) {
-            if let Some(advice) = tool_input
-                .get("command")
-                .and_then(Value::as_str)
-                .and_then(|command| powershell::advice(command, &env))
-            {
-                return build_search_advice(&advice);
-            }
+        if !shell.map_or(cfg!(windows), powershell::is_shell) {
+            powershell::log_skip(powershell::Skip::ShellNotPowerShell);
+            return String::new();
         }
-        return String::new();
+        let Some(command) = tool_input.get("command").and_then(Value::as_str) else {
+            powershell::log_skip(powershell::Skip::CommandNotString);
+            return String::new();
+        };
+        return powershell::advice(command, &env)
+            .map(|advice| build_search_advice(&advice))
+            .unwrap_or_default();
     }
     evaluate_hook_decision_with_env(&tool_input.to_string(), &env)
 }

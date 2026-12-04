@@ -14,7 +14,7 @@ STABLE_VERSION_RE = re.compile(r"^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-
 REPOSITORY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+$")
 SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 
-DEFAULT_REPOSITORY = "aovestdipaperino/tokensave"
+DEFAULT_REPOSITORY = "tokensave-dev/tokensave"
 REQUIRED_BOTTLE_TAGS = ("arm64_sequoia", "x86_64_linux")
 
 FORMULA_SOURCE_URL_RE = re.compile(

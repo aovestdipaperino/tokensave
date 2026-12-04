@@ -12,8 +12,9 @@ use std::path::{Component, Path, PathBuf};
 
 use super::constants::{
     CARGO_BIN_DIR, CARGO_CRATES2_BINS_KEY, CARGO_CRATES2_FILENAME, CARGO_CRATES2_INSTALLS_KEY,
-    CARGO_CRATES_FILENAME, CARGO_CRATES_V1_KEY, CARGO_DEFAULT_HOME_DIR, CARGO_HOME_ENV,
-    HOMEBREW_BIN_DIR, HOMEBREW_CELLAR_DIR, PACKAGE_NAME, SCOOP_APPS_DIR, SCOOP_MANIFEST_FILENAME,
+    CARGO_CRATES_FILENAME, CARGO_CRATES_IO_SOURCE, CARGO_CRATES_V1_KEY, CARGO_DEFAULT_HOME_DIR,
+    CARGO_HOME_ENV, HOMEBREW_BIN_DIR, HOMEBREW_CELLAR_DIR, PACKAGE_NAME, SCOOP_APPS_DIR,
+    SCOOP_MANIFEST_FILENAME,
 };
 
 /// The installer that owns the running executable.
@@ -218,7 +219,6 @@ pub fn upgrade_guidance(installation: &Provenance, beta: bool) -> &'static str {
     }
 }
 
-const CRATES_IO_SOURCE: &str = "registry+https://github.com/rust-lang/crates.io-index";
 const TOKENSAVE_GIT_SOURCE: &str = "git+https://github.com/aovestdipaperino/tokensave.git";
 const ORIGINAL_CARGO_GUIDANCE: &str = "Repeat the original cargo install command with --locked --force. Keep its registry, Git URL and ref or source checkout, feature flags and installation root.";
 
@@ -228,11 +228,32 @@ fn cargo_upgrade_guidance(installation: &Provenance, beta: bool) -> &'static str
         .as_deref()
         .and_then(cargo_default_source);
     match (source.as_deref(), beta) {
-        (Some(CRATES_IO_SOURCE), false) => "Upgrade with Cargo using the same installation root: cargo install tokensave --locked --force",
+        (Some(CARGO_CRATES_IO_SOURCE), false) => "Upgrade with Cargo using the same installation root: cargo install tokensave --locked --force",
         (Some(source), true) if git_branch_source(source, "beta") => "Upgrade the beta checkout using the same Cargo installation root: cargo install --git https://github.com/aovestdipaperino/tokensave.git --branch beta --locked --force",
         (Some(source), false) if git_branch_source(source, "master") => "Upgrade the master checkout using the same Cargo installation root: cargo install --git https://github.com/aovestdipaperino/tokensave.git --branch master --locked --force",
         _ => ORIGINAL_CARGO_GUIDANCE,
     }
+}
+
+/// Returns the Cargo installation root when `installation` is a default-feature
+/// release build installed from crates.io at `expected_version`.
+///
+/// Custom Git/path checkouts and non-default feature sets (`lite`, `medium`, or
+/// explicit `--features`) return `None` so `tokensave upgrade` never overwrites
+/// them with a default crates.io build.
+pub(crate) fn cargo_crates_io_root(
+    installation: &Provenance,
+    expected_version: &str,
+) -> Option<PathBuf> {
+    if installation.method != InstallMethod::Cargo {
+        return None;
+    }
+    let executable = installation.executable.as_deref()?;
+    let source = cargo_default_source_for_version(executable, expected_version)?;
+    if source != CARGO_CRATES_IO_SOURCE {
+        return None;
+    }
+    executable.parent()?.parent().map(Path::to_path_buf)
 }
 
 fn git_branch_source(source: &str, branch: &str) -> bool {
@@ -243,6 +264,10 @@ fn git_branch_source(source: &str, branch: &str) -> bool {
 }
 
 fn cargo_default_source(executable: &Path) -> Option<String> {
+    cargo_default_source_for_version(executable, env!("CARGO_PKG_VERSION"))
+}
+
+fn cargo_default_source_for_version(executable: &Path, expected_version: &str) -> Option<String> {
     let root = executable.parent()?.parent()?;
     let receipt = json_metadata(&root.join(CARGO_CRATES2_FILENAME))?;
     let installs = receipt.get(CARGO_CRATES2_INSTALLS_KEY)?.as_object()?;
@@ -251,7 +276,7 @@ fn cargo_default_source(executable: &Path) -> Option<String> {
         .filter(|(id, entry)| is_tokensave_package_id(id) && entry_lists_tokensave(entry));
     let (id, entry) = matching.next()?;
     if matching.next().is_some()
-        || id.split_whitespace().nth(1) != Some(env!("CARGO_PKG_VERSION"))
+        || id.split_whitespace().nth(1) != Some(expected_version)
         || entry["profile"].as_str() != Some("release")
         || !entry["features"].as_array().is_some_and(Vec::is_empty)
         || entry["all_features"].as_bool() != Some(false)
@@ -428,11 +453,11 @@ fn is_cargo_install(exe: &Path, cargo_home: &Path) -> bool {
 }
 
 /// Whether a package id (`"tokensave 7.17.0 (registry+...)"`) names tokensave.
-fn is_tokensave_package_id(id: &str) -> bool {
+pub(crate) fn is_tokensave_package_id(id: &str) -> bool {
     id.split_whitespace().next() == Some(PACKAGE_NAME)
 }
 
-fn names_tokensave_binary(bin: &str) -> bool {
+pub(crate) fn names_tokensave_binary(bin: &str) -> bool {
     binary_stem(Path::new(bin)).as_deref() == Some(PACKAGE_NAME)
 }
 
@@ -451,7 +476,7 @@ fn crates2_lists_tokensave(path: &Path) -> bool {
         .any(|(id, entry)| is_tokensave_package_id(id) && entry_lists_tokensave(entry))
 }
 
-fn entry_lists_tokensave(entry: &serde_json::Value) -> bool {
+pub(crate) fn entry_lists_tokensave(entry: &serde_json::Value) -> bool {
     entry
         .get(CARGO_CRATES2_BINS_KEY)
         .and_then(serde_json::Value::as_array)

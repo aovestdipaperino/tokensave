@@ -479,12 +479,18 @@ pub(crate) fn normalize_path_separators(path: &str) -> String {
     path.replace('\\', "/")
 }
 
-/// Returns the user's home directory, cross-platform.
+/// Returns the user's home directory, preferring nonempty HOME and then
+/// USERPROFILE over the platform default.
 pub fn home_dir() -> Option<PathBuf> {
-    std::env::var("HOME")
-        .or_else(|_| std::env::var("USERPROFILE"))
-        .ok()
-        .map(PathBuf::from)
+    [
+        super::constants::HOME_ENV,
+        super::constants::USERPROFILE_ENV,
+    ]
+    .into_iter()
+    .filter_map(std::env::var_os)
+    .find(|home| !home.is_empty())
+    .map(PathBuf::from)
+    .or_else(dirs::home_dir)
 }
 
 /// Expand a leading `~` to the given home directory.
