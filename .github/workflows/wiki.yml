@@ -43,7 +43,7 @@ jobs:
   publish:
     needs: check
     # Only the upstream repository publishes; forks run the check job only.
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master' && github.repository == 'aovestdipaperino/tokensave'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master' && github.repository == 'tokensave-dev/tokensave'
     runs-on: ubuntu-latest
     permissions:
       contents: write

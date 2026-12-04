@@ -34,12 +34,12 @@ class RenderFormulaTests(unittest.TestCase):
             },
         )
         self.assertIn(
-            f'url "https://github.com/aovestdipaperino/tokensave/archive/refs/tags/{RELEASE_TAG}.tar.gz"',
+            f'url "https://github.com/tokensave-dev/tokensave/archive/refs/tags/{RELEASE_TAG}.tar.gz"',
             formula,
         )
         self.assertIn(f'sha256 "{SOURCE_SHA}"', formula)
         self.assertIn(
-            f'root_url "https://github.com/aovestdipaperino/tokensave/releases/download/{RELEASE_TAG}"',
+            f'root_url "https://github.com/tokensave-dev/tokensave/releases/download/{RELEASE_TAG}"',
             formula,
         )
         self.assertIn(

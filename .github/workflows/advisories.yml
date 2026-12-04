@@ -40,7 +40,7 @@ jobs:
   audit:
     name: cargo audit (${{ matrix.ref }})
     # Forks would otherwise audit the upstream branches on their own schedule.
-    if: github.event_name != 'schedule' || github.repository == 'aovestdipaperino/tokensave'
+    if: github.event_name != 'schedule' || github.repository == 'tokensave-dev/tokensave'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:

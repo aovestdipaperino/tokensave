@@ -18,7 +18,7 @@ same pointer files on `master` and `beta`.
   working directly on `master`, unless the user explicitly requests a direct
   commit.
 - When the user explicitly requests a direct upstream push, push the intended
-  commit to the requested branch in `aovestdipaperino/tokensave`. Use a
+  commit to the requested branch in `tokensave-dev/tokensave`. Use a
   fast-forward push and skip the fork and pull request workflow.
 - Name branches `<type>/<short-description>`, using the same Conventional
   Commits types as commit messages (for example `feat/dart-annotations`,
@@ -48,7 +48,7 @@ same pointer files on `master` and `beta`.
 ## Keeping agent guidance current
 
 Treat `AGENTS.md` on the original repository's `master` branch
-(`aovestdipaperino/tokensave`) as the baseline for shared repository guidance.
+(`tokensave-dev/tokensave`) as the baseline for shared repository guidance.
 Before changing this file or preparing a branch for merge, compare it with the
 latest upstream `master` version and incorporate missing shared instructions.
 Preserve branch-specific instructions and intentional differences; do not
@@ -69,7 +69,7 @@ so GitHub can render it and contributors can edit it directly.
 ## Star history
 
 The README star-history chart must always represent
-`aovestdipaperino/tokensave`, including on branches and in forks (#1036).
+`tokensave-dev/tokensave`, including on branches and in forks (#1036).
 Keep its data source and any associated links tied to that repository; never
 replace its history with a fork's stars. Keep chart regeneration restricted to
 the upstream repository, and verify the configuration and generated assets
@@ -119,7 +119,7 @@ and link to the beta changelog for details.
 ## Documentation and GitHub Wiki
 
 User documentation is published both as Markdown in `docs/guide/` and as the
-[GitHub Wiki](https://github.com/aovestdipaperino/tokensave/wiki), and the two
+[GitHub Wiki](https://github.com/tokensave-dev/tokensave/wiki), and the two
 MUST stay aligned. `docs/guide/` is the single source:
 `.github/workflows/wiki.yml` regenerates the whole wiki from it with
 `scripts/wiki/sync_wiki.py` on every relevant push to `master`. Never edit the

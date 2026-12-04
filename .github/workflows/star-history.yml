@@ -23,7 +23,7 @@ jobs:
   star-history:
     # Only the upstream repository; forks would otherwise run this daily
     # with `contents: write`.
-    if: github.repository == 'aovestdipaperino/tokensave'
+    if: github.repository == 'tokensave-dev/tokensave'
     runs-on: ubuntu-latest
     steps:
       - name: Verify stargazer access
@@ -41,7 +41,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: narayann7/star-history-action@29310fc87122228fe128d811f14027be3ca99601 # v1.0.3
         with:
-          repos: aovestdipaperino/tokensave
+          repos: tokensave-dev/tokensave
           # Preserve the README's absolute links to the upstream master chart.
           update-readme: false
           token: ${{ secrets.STAR_HISTORY_TOKEN }}
