@@ -30,7 +30,7 @@ jobs:
   check:
     name: crates.io vs GitHub releases
     # Forks have no crate of their own; only upstream can drift.
-    if: github.repository == 'aovestdipaperino/tokensave'
+    if: github.repository == 'tokensave-dev/tokensave'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

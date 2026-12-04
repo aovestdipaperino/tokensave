@@ -23,6 +23,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  TOKENSAVE_RELEASE_URL: https://github.com/tokensave-dev/tokensave
 
 jobs:
   setup:
@@ -441,13 +442,13 @@ jobs:
           cat > tap/Formula/tokensave.rb << EOF
           class Tokensave < Formula
             desc "Code intelligence tool that builds semantic knowledge graphs from source code"
-            homepage "https://github.com/aovestdipaperino/tokensave"
-            url "https://github.com/aovestdipaperino/tokensave/archive/refs/tags/v${VERSION}.tar.gz"
+            homepage "${TOKENSAVE_RELEASE_URL}"
+            url "${TOKENSAVE_RELEASE_URL}/archive/refs/tags/v${VERSION}.tar.gz"
             sha256 "${SOURCE_SHA}"
             license "MIT"
 
             bottle do
-              root_url "https://github.com/aovestdipaperino/tokensave/releases/download/v${VERSION}"
+              root_url "${TOKENSAVE_RELEASE_URL}/releases/download/v${VERSION}"
               sha256 cellar: :any_skip_relocation, arm64_sequoia: "${ARM64_SEQUOIA_SHA}"
               sha256 cellar: :any_skip_relocation, x86_64_linux: "${X86_64_LINUX_SHA}"
             end
@@ -540,29 +541,29 @@ jobs:
           {
             "version": "${VERSION}",
             "description": "Code intelligence tool that builds semantic knowledge graphs from source code",
-            "homepage": "https://github.com/aovestdipaperino/tokensave",
+            "homepage": "${TOKENSAVE_RELEASE_URL}",
             "license": "MIT",
             "architecture": {
               "64bit": {
-                "url": "https://github.com/aovestdipaperino/tokensave/releases/download/${TAG}/tokensave-${TAG}-x86_64-windows.zip",
+                "url": "${TOKENSAVE_RELEASE_URL}/releases/download/${TAG}/tokensave-${TAG}-x86_64-windows.zip",
                 "hash": "${SHA256}"
               },
               "arm64": {
-                "url": "https://github.com/aovestdipaperino/tokensave/releases/download/${TAG}/tokensave-${TAG}-aarch64-windows.zip",
+                "url": "${TOKENSAVE_RELEASE_URL}/releases/download/${TAG}/tokensave-${TAG}-aarch64-windows.zip",
                 "hash": "${SHA256_ARM}"
               }
             },
             "bin": "tokensave.exe",
             "checkver": {
-              "github": "https://github.com/aovestdipaperino/tokensave"
+              "github": "${TOKENSAVE_RELEASE_URL}"
             },
             "autoupdate": {
               "architecture": {
                 "64bit": {
-                  "url": "https://github.com/aovestdipaperino/tokensave/releases/download/v\$version/tokensave-v\$version-x86_64-windows.zip"
+                  "url": "${TOKENSAVE_RELEASE_URL}/releases/download/v\$version/tokensave-v\$version-x86_64-windows.zip"
                 },
                 "arm64": {
-                  "url": "https://github.com/aovestdipaperino/tokensave/releases/download/v\$version/tokensave-v\$version-aarch64-windows.zip"
+                  "url": "${TOKENSAVE_RELEASE_URL}/releases/download/v\$version/tokensave-v\$version-aarch64-windows.zip"
                 }
               }
             }
