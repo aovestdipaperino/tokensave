@@ -219,7 +219,8 @@ pub fn upgrade_guidance(installation: &Provenance, beta: bool) -> &'static str {
     }
 }
 
-const TOKENSAVE_GIT_SOURCE: &str = "git+https://github.com/aovestdipaperino/tokensave.git";
+const TOKENSAVE_GIT_SOURCE: &str = "git+https://github.com/tokensave-dev/tokensave-cli.git";
+const LEGACY_TOKENSAVE_GIT_SOURCE: &str = "git+https://github.com/aovestdipaperino/tokensave.git";
 const ORIGINAL_CARGO_GUIDANCE: &str = "Repeat the original cargo install command with --locked --force. Keep its registry, Git URL and ref or source checkout, feature flags and installation root.";
 
 fn cargo_upgrade_guidance(installation: &Provenance, beta: bool) -> &'static str {
@@ -229,8 +230,8 @@ fn cargo_upgrade_guidance(installation: &Provenance, beta: bool) -> &'static str
         .and_then(cargo_default_source);
     match (source.as_deref(), beta) {
         (Some(CARGO_CRATES_IO_SOURCE), false) => "Upgrade with Cargo using the same installation root: cargo install tokensave --locked --force",
-        (Some(source), true) if git_branch_source(source, "beta") => "Upgrade the beta checkout using the same Cargo installation root: cargo install --git https://github.com/aovestdipaperino/tokensave.git --branch beta --locked --force",
-        (Some(source), false) if git_branch_source(source, "master") => "Upgrade the master checkout using the same Cargo installation root: cargo install --git https://github.com/aovestdipaperino/tokensave.git --branch master --locked --force",
+        (Some(source), true) if git_branch_source(source, "beta") => "Upgrade the beta checkout using the same Cargo installation root: cargo install --git https://github.com/tokensave-dev/tokensave-cli.git --branch beta --locked --force",
+        (Some(source), false) if git_branch_source(source, "master") => "Upgrade the master checkout using the same Cargo installation root: cargo install --git https://github.com/tokensave-dev/tokensave-cli.git --branch master --locked --force",
         _ => ORIGINAL_CARGO_GUIDANCE,
     }
 }
@@ -259,6 +260,7 @@ pub(crate) fn cargo_crates_io_root(
 fn git_branch_source(source: &str, branch: &str) -> bool {
     source
         .strip_prefix(TOKENSAVE_GIT_SOURCE)
+        .or_else(|| source.strip_prefix(LEGACY_TOKENSAVE_GIT_SOURCE))
         .and_then(|suffix| suffix.strip_prefix("?branch="))
         .is_some_and(|reference| reference.split('#').next() == Some(branch))
 }
@@ -739,6 +741,19 @@ mod tests {
         let mut missing_receipt = detect_from(&exe, Some(&cargo_home));
         corroborate_record(&mut missing_receipt, &path);
         assert_eq!(missing_receipt.method, InstallMethod::Unknown);
+    }
+
+    #[test]
+    fn git_branch_source_accepts_canonical_and_legacy_urls() {
+        for repository in [TOKENSAVE_GIT_SOURCE, LEGACY_TOKENSAVE_GIT_SOURCE] {
+            for branch in ["master", "beta"] {
+                let source = format!("{repository}?branch={branch}#abc123");
+                assert!(git_branch_source(&source, branch));
+                assert!(!git_branch_source(&source, "other"));
+            }
+            assert!(!git_branch_source(&format!("{repository}?tag=v7.18.1"), "master"));
+        }
+        assert!(!git_branch_source("git+https://github.com/other/tokensave.git?branch=master", "master"));
     }
 
     #[test]
