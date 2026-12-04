@@ -1583,8 +1583,8 @@ fn normalize_read_range_aliases(parameters: &mut serde_json::Map<String, Value>)
         };
         if let Some(value) = parameters.get(canonical) {
             if value != &alias_value
-                && !line_number(value)
-                    .is_some_and(|number| line_number(&alias_value) == Some(number))
+                && line_number(value)
+                    .is_none_or(|number| line_number(&alias_value) != Some(number))
             {
                 return Err(TokenSaveError::Config {
                     message: format!(
