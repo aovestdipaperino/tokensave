@@ -67,7 +67,7 @@ so GitHub can render it and contributors can edit it directly.
 ## Star history
 
 The README star-history chart must always represent
-`aovestdipaperino/tokensave`, including on branches and in forks (#1036).
+`tokensave-dev/tokensave`, including on branches and in forks (#1036).
 Keep its data source and any associated links tied to that repository; never
 replace its history with a fork's stars. Keep chart regeneration restricted to
 the upstream repository, and verify the configuration and generated assets
