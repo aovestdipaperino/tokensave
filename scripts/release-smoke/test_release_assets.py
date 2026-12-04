@@ -15,7 +15,8 @@ import release_assets as gate
 
 
 REPO = "owner/repo"
-TAG = "v7.17.3"
+TAG = "v7.18.1"
+PREVIOUS_TAG = "v7.18.0"
 PLATFORM = "x86_64-linux"
 ARCHIVE = f"tokensave-{TAG}-{PLATFORM}.tar.gz"
 ARCHIVE_BYTES = b"native archive fixture"
@@ -95,7 +96,7 @@ class ReleaseAssetsTest(unittest.TestCase):
 
     def test_public_requires_matching_stable_published_metadata(self):
         for field, bad, reason in (
-            ("tag_name", "v7.18.0", "expected tag"),
+            ("tag_name", PREVIOUS_TAG, "expected tag"),
             ("draft", True, "expected a published release"),
             ("prerelease", True, "expected a non-prerelease"),
             ("published_at", None, "missing publication timestamp"),
