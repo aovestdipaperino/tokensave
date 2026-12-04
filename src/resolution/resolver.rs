@@ -2022,7 +2022,10 @@ impl<'a> ReferenceResolver<'a> {
             .get(uref.from_node_id.as_str())
             .and_then(|caller| caller.qualified_name.rsplit_once("::"))
             .map(|(scope, _)| scope);
-        let Some(own_scope) = own_scope.filter(|_| !matches!(receiver, "this" | "base")) else {
+        // `base.Method(...)` invokes the superclass implementation, never the
+        // current subclass override, so drop `own_scope` just like any other
+        // non-`this` receiver to prevent false self-recursion.
+        let Some(own_scope) = own_scope.filter(|_| receiver != "this") else {
             return self.try_exact_name_match_simple(
                 uref,
                 simple_name,

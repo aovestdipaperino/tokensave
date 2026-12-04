@@ -310,3 +310,173 @@ async fn god_class_excludes_annotations_and_todos_ignores_code_and_markdown() {
         "only the uppercase // TODO comment should match, not `var note` or Markdown `Note`: {todos_json}"
     );
 }
+
+#[test]
+fn csharp_positional_records_attributes_interface_vis_halstead_and_xunit_asserts() {
+    use tokensave::types::Visibility;
+
+    let extractor = CSharpExtractor;
+
+    // FIX-13: Halstead operators/operands populated for C#
+    let metrics_res = extractor.extract("MetricsRepro.cs", METRICS_SRC);
+    let count_items = metrics_res
+        .nodes
+        .iter()
+        .find(|n| n.kind == NodeKind::Method && n.name == "CountItems")
+        .expect("CountItems");
+    assert!(
+        count_items.total_operators > 0 && count_items.total_operands > 0,
+        "Halstead counts must be > 0 for C# methods"
+    );
+
+    // FIX-13: xUnit Assert.NotNull / Assert.True counted
+    let test_res = extractor.extract("SampleTests.cs", XUNIT_AND_TODO_SRC);
+    let t1 = test_res
+        .nodes
+        .iter()
+        .find(|n| n.kind == NodeKind::Method && n.name == "NoteVariableIsNotATodoMarker")
+        .expect("NoteVariableIsNotATodoMarker");
+    assert_eq!(t1.assertions, 1, "Assert.NotNull must be counted");
+
+    // FIX-07, FIX-08, FIX-10: positional record properties, property/param/record attributes, interface public visibility
+    let src = r#"
+using System;
+using System.ComponentModel.DataAnnotations;
+using System.Runtime.CompilerServices;
+using System.Threading;
+
+namespace Repro.Domain;
+
+public interface IDomainEvent
+{
+    string AggregateId { get; }
+    bool IsValid();
+}
+
+[Serializable]
+public sealed record OrderPlaced(string AggregateId, decimal Amount) : IDomainEvent
+{
+    public bool IsValid() => Amount > 0m;
+}
+
+public sealed class OrderDraft
+{
+    [Required]
+    public string Code { get; set; } = string.Empty;
+
+    [Range(1, 500)]
+    public int Quantity { get; set; }
+
+    public void Stream([EnumeratorCancellation] CancellationToken ct = default) { }
+}
+"#;
+    let res = extractor.extract("Domain.cs", src);
+
+    // FIX-10: Interface members are implicitly public
+    let iface_prop = res
+        .nodes
+        .iter()
+        .find(|n| {
+            n.kind == NodeKind::CSharpProperty && n.name == "AggregateId" && n.start_line < 13
+        })
+        .expect("IDomainEvent.AggregateId");
+    assert_eq!(iface_prop.visibility, Visibility::Pub);
+    let iface_method = res
+        .nodes
+        .iter()
+        .find(|n| n.kind == NodeKind::Method && n.name == "IsValid" && n.start_line < 13)
+        .expect("IDomainEvent.IsValid");
+    assert_eq!(iface_method.visibility, Visibility::Pub);
+
+    // FIX-07: Positional record parameters become public CSharpProperty nodes
+    assert!(
+        res.nodes
+            .iter()
+            .any(|n| n.kind == NodeKind::CSharpProperty && n.name == "Amount"),
+        "positional record parameter Amount must be extracted as CSharpProperty"
+    );
+
+    // FIX-08: Record, property, and parameter attributes extracted
+    let attr_names: Vec<&str> = res
+        .nodes
+        .iter()
+        .filter(|n| n.kind == NodeKind::AnnotationUsage)
+        .map(|n| n.name.as_str())
+        .collect();
+    for expected in [
+        "Serializable",
+        "Required",
+        "Range",
+        "EnumeratorCancellation",
+    ] {
+        assert!(
+            attr_names.contains(&expected),
+            "missing expected attribute {expected} in {attr_names:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn csharp_unsafe_patterns_dead_code_override_and_base_recursion() {
+    let base_and_dead_src = r#"
+namespace Repro.Core;
+
+public class BaseProcessor
+{
+    public virtual int Visit(int x) => x;
+}
+
+public sealed class DerivedProcessor : BaseProcessor
+{
+    public override int Visit(int x) => x > 0 ? base.Visit(x - 1) : 0;
+    protected override void OnModelCreating() { }
+    private void TrulyUnusedHelper() { }
+}
+"#;
+    let (_dir, ts) = init_temp_repo(&[
+        ("MetricsRepro.cs", METRICS_SRC),
+        ("DerivedProcessor.cs", base_and_dead_src),
+    ])
+    .await;
+
+    // FIX-14: C# Allman `unsafe\n{` and `fixed (byte* ...)` detected by unsafe_patterns
+    let unsafe_res = handle_tool_call(&ts, "tokensave_unsafe_patterns", json!({}), None, None)
+        .await
+        .expect("tokensave_unsafe_patterns");
+    let unsafe_json = parse_tool_json(unsafe_res.value);
+    assert!(
+        unsafe_json["match_count"].as_u64().unwrap_or(0) >= 2,
+        "must detect both `fixed (` and Allman `unsafe` in C#: {unsafe_json}"
+    );
+
+    // FIX-16: C# `protected override` exempted from dead_code; genuine private dead method kept
+    let dead_res = handle_tool_call(&ts, "tokensave_dead_code", json!({}), None, None)
+        .await
+        .expect("tokensave_dead_code");
+    let dead_json = parse_tool_json(dead_res.value);
+    let dead_names: Vec<&str> = dead_json["symbols"]
+        .as_array()
+        .expect("symbols array")
+        .iter()
+        .filter_map(|s| s["name"].as_str())
+        .collect();
+    assert!(
+        !dead_names.contains(&"OnModelCreating"),
+        "C# protected override must not be flagged as dead code: {dead_names:?}"
+    );
+    assert!(
+        dead_names.contains(&"TrulyUnusedHelper"),
+        "genuine unused private method must still be flagged: {dead_names:?}"
+    );
+
+    // FIX-24: `base.Visit(x - 1)` must NOT be flagged as self-recursion
+    let rec_res = handle_tool_call(&ts, "tokensave_recursion", json!({}), None, None)
+        .await
+        .expect("tokensave_recursion");
+    let rec_json = parse_tool_json(rec_res.value);
+    assert_eq!(
+        rec_json["cycle_count"].as_u64(),
+        Some(0),
+        "base.Visit must resolve to BaseProcessor.Visit, not self-recursion: {rec_json}"
+    );
+}

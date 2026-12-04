@@ -409,6 +409,9 @@ impl CSharpExtractor {
             });
         }
 
+        // Extract attributes on this struct.
+        Self::extract_attributes_from_declaration(state, node, &id);
+
         // Extract base list (struct can implement interfaces).
         Self::extract_base_list(state, node, &id, false);
 
@@ -478,6 +481,9 @@ impl CSharpExtractor {
             });
         }
 
+        // Extract attributes on this property/indexer.
+        Self::extract_attributes_from_declaration(state, node, &id);
+
         // Extract base list (interfaces can extend other interfaces).
         Self::extract_base_list(state, node, &id, false);
 
@@ -546,6 +552,9 @@ impl CSharpExtractor {
                 resolved_by: None,
             });
         }
+
+        // Extract attributes on this property/indexer.
+        Self::extract_attributes_from_declaration(state, node, &id);
 
         // Extract enum members from the body.
         state.node_stack.push((name, id));
@@ -707,8 +716,9 @@ impl CSharpExtractor {
             });
         }
 
-        // Extract attributes on this method.
+        // Extract attributes on this method and its parameters.
         Self::extract_attributes_from_declaration(state, node, &id);
+        Self::extract_parameter_attributes(state, node, &id);
 
         // Extract call sites from the method body.
         if let Some(body) = node.child_by_field_name("body") {
@@ -775,8 +785,9 @@ impl CSharpExtractor {
             });
         }
 
-        // Extract attributes on this constructor.
+        // Extract attributes on this constructor and its parameters.
         Self::extract_attributes_from_declaration(state, node, &id);
+        Self::extract_parameter_attributes(state, node, &id);
 
         // Extract call sites from the constructor body.
         if let Some(body) = node.child_by_field_name("body") {
@@ -876,6 +887,9 @@ impl CSharpExtractor {
                 resolved_by: None,
             });
         }
+
+        // Extract attributes on this property/indexer.
+        Self::extract_attributes_from_declaration(state, node, &id);
 
         Self::extract_member_call_sites(state, node, &id);
     }
@@ -1051,14 +1065,19 @@ impl CSharpExtractor {
             });
         }
 
+        // Extract attributes on this record.
+        Self::extract_attributes_from_declaration(state, node, &id);
+
         // Extract base list (record class can extend a base record and implement interfaces;
         // record struct can only implement interfaces).
         let is_record_class = node.kind() != "record_struct_declaration";
         Self::extract_base_list(state, node, &id, is_record_class);
 
-        // Visit record body if present.
+        // Visit positional primary-constructor parameters (synthesized public init properties)
+        // and explicit record body if present.
         state.node_stack.push((name, id));
         state.class_depth += 1;
+        Self::extract_record_positional_properties(state, node);
         if let Some(body) = node.child_by_field_name("body") {
             Self::visit_children(state, body);
         }
@@ -1189,6 +1208,9 @@ impl CSharpExtractor {
                 resolved_by: None,
             });
         }
+
+        // Extract attributes on this property/indexer.
+        Self::extract_attributes_from_declaration(state, node, &id);
 
         // Calls in `add`/`remove` accessor bodies (#637). An
         // `event_field_declaration` has no accessors, so this is a no-op there.
@@ -1374,6 +1396,14 @@ impl CSharpExtractor {
                 }
             }
         }
+        // Interface members without an explicit access modifier are implicitly public in C#.
+        if node
+            .parent()
+            .and_then(|p| p.parent())
+            .is_some_and(|gp| gp.kind() == "interface_declaration")
+        {
+            return Visibility::Pub;
+        }
         // No modifier -> Private for class members
         Visibility::Private
     }
@@ -1530,6 +1560,129 @@ impl CSharpExtractor {
                         column: child.start_position().column as u32,
                         file_path: state.file_path.clone(),
                     });
+                }
+                if !cursor.goto_next_sibling() {
+                    break;
+                }
+            }
+        }
+    }
+
+    /// Find the direct `parameter_list` child of a method, constructor, or record declaration.
+    fn find_parameter_list<'a>(node: TsNode<'a>) -> Option<TsNode<'a>> {
+        if let Some(params) = node.child_by_field_name("parameters") {
+            return Some(params);
+        }
+        let mut cursor = node.walk();
+        if cursor.goto_first_child() {
+            loop {
+                let child = cursor.node();
+                if child.kind() == "parameter_list" {
+                    return Some(child);
+                }
+                if !cursor.goto_next_sibling() {
+                    break;
+                }
+            }
+        }
+        None
+    }
+
+    /// Extract attributes attached to parameters of a method/constructor declaration.
+    fn extract_parameter_attributes(
+        state: &mut ExtractionState,
+        node: TsNode<'_>,
+        target_id: &str,
+    ) {
+        let Some(params) = Self::find_parameter_list(node) else {
+            return;
+        };
+        let mut cursor = params.walk();
+        if cursor.goto_first_child() {
+            loop {
+                let param = cursor.node();
+                if param.kind() == "parameter" {
+                    Self::extract_attributes_from_declaration(state, param, target_id);
+                }
+                if !cursor.goto_next_sibling() {
+                    break;
+                }
+            }
+        }
+    }
+
+    /// Extract synthesized public properties from a C# positional record's `parameter_list`.
+    fn extract_record_positional_properties(state: &mut ExtractionState, node: TsNode<'_>) {
+        let Some(params) = Self::find_parameter_list(node) else {
+            return;
+        };
+        let mut cursor = params.walk();
+        if cursor.goto_first_child() {
+            loop {
+                let param = cursor.node();
+                if param.kind() == "parameter" {
+                    if let Some(prop_name) = Self::extract_name(state, param) {
+                        let type_str = param
+                            .child_by_field_name("type")
+                            .map(|t| state.node_text(t))
+                            .unwrap_or_default();
+                        let sig = if type_str.is_empty() {
+                            prop_name.clone()
+                        } else {
+                            format!("{type_str} {prop_name}")
+                        };
+                        let start_line = param.start_position().row as u32;
+                        let end_line = param.end_position().row as u32;
+                        let start_column = param.start_position().column as u32;
+                        let end_column = param.end_position().column as u32;
+                        let qualified_name = format!("{}::{}", state.qualified_prefix(), prop_name);
+                        let prop_id = generate_node_id(
+                            &state.file_path,
+                            &NodeKind::CSharpProperty,
+                            &prop_name,
+                            start_line,
+                        );
+                        state.nodes.push(Node {
+                            id: prop_id.clone(),
+                            kind: NodeKind::CSharpProperty,
+                            name: prop_name,
+                            qualified_name,
+                            file_path: state.file_path.clone(),
+                            start_line,
+                            attrs_start_line: start_line,
+                            end_line,
+                            start_column,
+                            end_column,
+                            signature: Some(sig),
+                            docstring: None,
+                            visibility: Visibility::Pub,
+                            is_async: false,
+                            branches: 0,
+                            loops: 0,
+                            returns: 0,
+                            max_nesting: 0,
+                            unsafe_blocks: 0,
+                            unchecked_calls: 0,
+                            assertions: 0,
+                            cognitive_complexity: 0,
+                            distinct_operators: 0,
+                            distinct_operands: 0,
+                            total_operators: 0,
+                            total_operands: 0,
+                            updated_at: state.timestamp,
+                            parent_id: None,
+                        });
+                        if let Some(parent_id) = state.parent_node_id() {
+                            state.edges.push(Edge {
+                                source: parent_id.to_string(),
+                                target: prop_id.clone(),
+                                kind: EdgeKind::Contains,
+                                line: Some(start_line),
+                                resolved_by: None,
+                            });
+                        }
+                        Self::extract_attributes_from_declaration(state, param, &prop_id);
+                    }
                 }
                 if !cursor.goto_next_sibling() {
                     break;

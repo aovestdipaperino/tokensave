@@ -225,7 +225,8 @@ impl<'a> GraphQueryManager<'a> {
                  WHERE p.kind = 'impl'
                    AND (p.signature LIKE '% for %'
                         OR p.id IN (SELECT source FROM edges WHERE kind = 'implements'))
-             ))"
+             ))
+             AND NOT (file_path LIKE '%.cs' AND signature LIKE '% override %')"
         };
 
         // Only true "use sites" count as evidence that a symbol is alive:

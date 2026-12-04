@@ -1853,18 +1853,35 @@ fn contains_unsafe_block_start(line: &str) -> bool {
             abs == 0 || !matches!(bytes[abs - 1], b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'_');
         let after = abs + "unsafe".len();
         let next = bytes.get(after).copied();
-        let next_ok = matches!(next, Some(b' ' | b'\t' | b'{'));
+        let next_ok = matches!(next, None | Some(b' ' | b'\t' | b'{' | b'\r'));
         if prev_ok && next_ok {
             let rest = line[after..].trim_start();
-            if rest.starts_with('{')
+            // Rust inline `unsafe {` / `unsafe fn/impl/trait`, plus C# Allman-style
+            // `unsafe` (brace on next line) and `unsafe class/struct/void/static/...`.
+            if rest.is_empty()
+                || rest.starts_with('{')
                 || rest.starts_with("fn ")
                 || rest.starts_with("impl ")
                 || rest.starts_with("trait ")
+                || rest.starts_with("class ")
+                || rest.starts_with("struct ")
+                || rest.starts_with("void ")
+                || rest.starts_with("static ")
+                || rest.starts_with("readonly ")
+                || rest.starts_with("sealed ")
+                || rest.starts_with("partial ")
             {
                 return true;
             }
         }
         start = abs + "unsafe".len();
+    }
+    // C# pointer pinning (`fixed (byte* ...)` — valid outside `unsafe` in C# 15).
+    let trimmed = line.trim_start();
+    if let Some(after_fixed) = trimmed.strip_prefix("fixed") {
+        if after_fixed.trim_start().starts_with('(') {
+            return true;
+        }
     }
     false
 }
@@ -1881,6 +1898,10 @@ fn path_looks_like_test(path: &str) -> bool {
         || path.ends_with(".test.js")
         || path.ends_with("_test.py")
         || path.ends_with("Test.java")
+        || path.ends_with("Tests.cs")
+        || path.ends_with("Test.cs")
+        || path.contains(".Tests/")
+        || path.contains(".Tests.")
 }
 
 pub(super) async fn handle_unsafe_patterns(
