@@ -1,6 +1,6 @@
 # Rust style audit progress
 
-Tracking issue: [#912](https://github.com/aovestdipaperino/tokensave/issues/912).
+Tracking issue: [#912](https://github.com/tokensave-dev/tokensave-cli/issues/912).
 This record covers `master` only. It does not establish repository-wide
 compliance. Reviews use CONTRIBUTING.md's manual checklist and the project
 exceptions in AGENTS.md. The three audit branches start at `7796fddf`; their
@@ -13,10 +13,10 @@ into `master`; merge status does not establish release publication.
 
 | Scope | PR | Merge commit | Validation recorded in PR; limitations |
 | --- | --- | --- | --- |
-| Feature gates for lite-only extraction code | [#974](https://github.com/aovestdipaperino/tokensave/pull/974) | [5f8d06ee](https://github.com/aovestdipaperino/tokensave/commit/5f8d06ee149750cd96b8342ee3403391aa8f3d37) | Lite tests and feature checks passed; doctests passed on retry; full suite not run locally. |
-| Standard string parsing for node/edge kinds and visibility | [#976](https://github.com/aovestdipaperino/tokensave/pull/976) | [40b44015](https://github.com/aovestdipaperino/tokensave/commit/40b44015069a6457d0819b88885801bd77e7aacd) | Formatting/checks passed; local full tests blocked by a Windows file lock. Library API change. |
-| Remove unused resolver database field | [#977](https://github.com/aovestdipaperino/tokensave/pull/977) | [7656f098](https://github.com/aovestdipaperino/tokensave/commit/7656f098fe3d93f4dee18f35c6e777f123fa2d50) | Formatting/checks passed; unrelated Clippy findings; local tests not run. Library API change. |
-| Context manual-review cleanup | [#1027](https://github.com/aovestdipaperino/tokensave/pull/1027) (`refactor/context-style-audit`), draft | Unmerged | Validation below. Depends only on the existing context APIs, not the other audit draft changes. |
+| Feature gates for lite-only extraction code | [#974](https://github.com/tokensave-dev/tokensave-cli/pull/974) | [5f8d06ee](https://github.com/tokensave-dev/tokensave-cli/commit/5f8d06ee149750cd96b8342ee3403391aa8f3d37) | Lite tests and feature checks passed; doctests passed on retry; full suite not run locally. |
+| Standard string parsing for node/edge kinds and visibility | [#976](https://github.com/tokensave-dev/tokensave-cli/pull/976) | [40b44015](https://github.com/tokensave-dev/tokensave-cli/commit/40b44015069a6457d0819b88885801bd77e7aacd) | Formatting/checks passed; local full tests blocked by a Windows file lock. Library API change. |
+| Remove unused resolver database field | [#977](https://github.com/tokensave-dev/tokensave-cli/pull/977) | [7656f098](https://github.com/tokensave-dev/tokensave-cli/commit/7656f098fe3d93f4dee18f35c6e777f123fa2d50) | Formatting/checks passed; unrelated Clippy findings; local tests not run. Library API change. |
+| Context manual-review cleanup | [#1027](https://github.com/tokensave-dev/tokensave-cli/pull/1027) (`refactor/context-style-audit`), draft | Unmerged | Validation below. Depends only on the existing context APIs, not the other audit draft changes. |
 
 ## Context review, 2026-11-16
 
@@ -66,15 +66,15 @@ reported separately from that static review.
 
 | Scope | Local branch | Status and dependencies |
 | --- | --- | --- |
-| Context | [#1027](https://github.com/aovestdipaperino/tokensave/pull/1027), `refactor/context-style-audit` | Merged into `master`; validation below. |
-| Graph | [#1028](https://github.com/aovestdipaperino/tokensave/pull/1028), `refactor/graph-style-audit` | Merged into `master`; 12 library tests and 59 integration tests passed (one manual benchmark ignored); formatting, Clippy and wiki checks passed. Independent of context. |
-| Resolution | [#1029](https://github.com/aovestdipaperino/tokensave/pull/1029), `refactor/resolution-style-audit` | Merged into `master`; 6 library, 90 scoped lite integration, and 87 Ruby/GDScript-enabled integration tests passed; formatting, Clippy and wiki checks passed. Independent of context. |
+| Context | [#1027](https://github.com/tokensave-dev/tokensave-cli/pull/1027), `refactor/context-style-audit` | Merged into `master`; validation below. |
+| Graph | [#1028](https://github.com/tokensave-dev/tokensave-cli/pull/1028), `refactor/graph-style-audit` | Merged into `master`; 12 library tests and 59 integration tests passed (one manual benchmark ignored); formatting, Clippy and wiki checks passed. Independent of context. |
+| Resolution | [#1029](https://github.com/tokensave-dev/tokensave-cli/pull/1029), `refactor/resolution-style-audit` | Merged into `master`; 6 library, 90 scoped lite integration, and 87 Ruby/GDScript-enabled integration tests passed; formatting, Clippy and wiki checks passed. Independent of context. |
 
-The graph review in [#1028](https://github.com/aovestdipaperino/tokensave/pull/1028)
+The graph review in [#1028](https://github.com/tokensave-dev/tokensave-cli/pull/1028)
 merged into `master` and identified a separate defect in
-[#1026](https://github.com/aovestdipaperino/tokensave/issues/1026). The pinned-Rust
+[#1026](https://github.com/tokensave-dev/tokensave-cli/issues/1026). The pinned-Rust
 reproduction returned `(0.0, 5)` for four cyclic edges plus one one-way bridge.
-The independent fix in [#1045](https://github.com/aovestdipaperino/tokensave/pull/1045)
+The independent fix in [#1045](https://github.com/tokensave-dev/tokensave-cli/pull/1045)
 retains component IDs and counts only edges within a single multi-node strongly
 connected component. Its regression
 expects four cyclic edges and a score of approximately 0.2. A second test covers

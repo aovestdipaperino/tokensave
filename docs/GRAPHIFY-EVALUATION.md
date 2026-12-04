@@ -1,6 +1,6 @@
 # Optional Graphify evaluation
 
-Refs [#791](https://github.com/aovestdipaperino/tokensave/issues/791).
+Refs [#791](https://github.com/tokensave-dev/tokensave-cli/issues/791).
 Evaluated on 2026-10-25. Recommendation: **documented, independent coexistence**;
 defer an adapter until a lossless interchange contract and a useful retrieval
 workflow have been demonstrated. This evaluation adds a reproducible probe,
@@ -201,9 +201,9 @@ before any bundling, and re-evaluate interfaces when upgrading the pinned revisi
 
 | Work | Scope | Implementation / merge status | Dependencies and remaining work |
 | --- | --- | --- | --- |
-| [#780](https://github.com/aovestdipaperino/tokensave/issues/780) | Elasticsearch, embeddings, worktree/server concerns | Issue closed; no implementation result inferred | Graph traversal does not provide a vector index. |
-| [#742](https://github.com/aovestdipaperino/tokensave/issues/742) | Shared database backends | Issue open at evaluation time; no backend result asserted here | Independent storage/process work; Graphify coexistence does not consolidate databases, handles, or MCP processes. |
-| [#791](https://github.com/aovestdipaperino/tokensave/issues/791), [PR #799](https://github.com/aovestdipaperino/tokensave/pull/799) | Pinned interface review, coexistence workflow and executable probe | Draft PR; published, unmerged | No adapter. Further work: mixed-document retrieval study, representative multi-repository runs, concurrent/idle server profiling, rendering, cancellation recovery and schema rejection contract. |
+| [#780](https://github.com/tokensave-dev/tokensave-cli/issues/780) | Elasticsearch, embeddings, worktree/server concerns | Issue closed; no implementation result inferred | Graph traversal does not provide a vector index. |
+| [#742](https://github.com/tokensave-dev/tokensave-cli/issues/742) | Shared database backends | Issue open at evaluation time; no backend result asserted here | Independent storage/process work; Graphify coexistence does not consolidate databases, handles, or MCP processes. |
+| [#791](https://github.com/tokensave-dev/tokensave-cli/issues/791), [PR #799](https://github.com/tokensave-dev/tokensave-cli/pull/799) | Pinned interface review, coexistence workflow and executable probe | Draft PR; published, unmerged | No adapter. Further work: mixed-document retrieval study, representative multi-repository runs, concurrent/idle server profiling, rendering, cancellation recovery and schema rejection contract. |
 
 Keep this table current when related PRs are added or merged. The recommendation
 is limited to optional coexistence; the outstanding checks above prevent an

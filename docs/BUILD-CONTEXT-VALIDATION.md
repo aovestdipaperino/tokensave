@@ -1,17 +1,17 @@
 # Build context and framework indexing
 
-This record tracks [MSBuild indexing (#1148)](https://github.com/aovestdipaperino/tokensave/issues/1148),
-[build-aware indexing (#1103)](https://github.com/aovestdipaperino/tokensave/issues/1103)
-and [framework relationships (#1102)](https://github.com/aovestdipaperino/tokensave/issues/1102).
+This record tracks [MSBuild indexing (#1148)](https://github.com/tokensave-dev/tokensave-cli/issues/1148),
+[build-aware indexing (#1103)](https://github.com/tokensave-dev/tokensave-cli/issues/1103)
+and [framework relationships (#1102)](https://github.com/tokensave-dev/tokensave-cli/issues/1102).
 The [indexing guide](guide/INDEXING.md) describes the user-facing commands and coverage.
 
 ## Implementation status
 
 | Scope | Status |
 | --- | --- |
-| Static MSBuild declarations and local imports, framework relationship dispatch, and initial MSBuild and CMake membership queries | Merged to `master` in [#1207](https://github.com/aovestdipaperino/tokensave/pull/1207), [#1208](https://github.com/aovestdipaperino/tokensave/pull/1208), and [#1209](https://github.com/aovestdipaperino/tokensave/pull/1209). |
-| Standard .NET SDK compile membership and scoped literal removals | Merged to `master` in [#1212](https://github.com/aovestdipaperino/tokensave/pull/1212). |
-| Declared C# compiler symbols in scoped string queries | Merged to `master` in [#1214](https://github.com/aovestdipaperino/tokensave/pull/1214). |
+| Static MSBuild declarations and local imports, framework relationship dispatch, and initial MSBuild and CMake membership queries | Merged to `master` in [#1207](https://github.com/tokensave-dev/tokensave-cli/pull/1207), [#1208](https://github.com/tokensave-dev/tokensave-cli/pull/1208), and [#1209](https://github.com/tokensave-dev/tokensave-cli/pull/1209). |
+| Standard .NET SDK compile membership and scoped literal removals | Merged to `master` in [#1212](https://github.com/tokensave-dev/tokensave-cli/pull/1212). |
+| Declared C# compiler symbols in scoped string queries | Merged to `master` in [#1214](https://github.com/tokensave-dev/tokensave-cli/pull/1214). |
 | Scoped transitive file impact and focused regression coverage | Implemented in this follow-up. The fixtures cover linked source membership, re-reading edited imports, rejecting missing or malformed metadata, and incremental Avalonia binding ambiguity. |
 
 ## Integration points

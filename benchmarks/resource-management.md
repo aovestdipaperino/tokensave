@@ -13,7 +13,7 @@ external. In particular, there is no evidence that `tokensave config benchmark`
 caused the incident.
 
 The inspected checkout is 5357fe1, predating merged PR
-[#753](https://github.com/aovestdipaperino/tokensave/pull/753). The comparison
+[#753](https://github.com/tokensave-dev/tokensave-cli/pull/753). The comparison
 script and `benches/repos.rs` were verified unchanged against upstream on the
 investigation date. Uncommitted database benchmark/build work in the original
 checkout was preserved; it is not treated as released behavior.
@@ -117,15 +117,15 @@ Python tests; existing hardware/global-cache tests remain unchanged.
 
 Searched upstream issues/PRs for benchmark, resource, `/tmp`, initialization and
 stash cleanup. Relevant work includes
-[#731](https://github.com/aovestdipaperino/tokensave/issues/731)/
-[#732](https://github.com/aovestdipaperino/tokensave/pull/732) (hardware selection),
-[#752](https://github.com/aovestdipaperino/tokensave/issues/752)/
-[#753](https://github.com/aovestdipaperino/tokensave/pull/753) (machine cache),
-[#741](https://github.com/aovestdipaperino/tokensave/issues/741)/
-[#745](https://github.com/aovestdipaperino/tokensave/pull/745) (database workload inventory),
-[#746](https://github.com/aovestdipaperino/tokensave/pull/746) (compatibility probes),
-[#761](https://github.com/aovestdipaperino/tokensave/issues/761) (probe cancellation),
-and [#697](https://github.com/aovestdipaperino/tokensave/issues/697) (resource lifecycle).
+[#731](https://github.com/tokensave-dev/tokensave-cli/issues/731)/
+[#732](https://github.com/tokensave-dev/tokensave-cli/pull/732) (hardware selection),
+[#752](https://github.com/tokensave-dev/tokensave-cli/issues/752)/
+[#753](https://github.com/tokensave-dev/tokensave-cli/pull/753) (machine cache),
+[#741](https://github.com/tokensave-dev/tokensave-cli/issues/741)/
+[#745](https://github.com/tokensave-dev/tokensave-cli/pull/745) (database workload inventory),
+[#746](https://github.com/tokensave-dev/tokensave-cli/pull/746) (compatibility probes),
+[#761](https://github.com/tokensave-dev/tokensave-cli/issues/761) (probe cancellation),
+and [#697](https://github.com/tokensave-dev/tokensave-cli/issues/697) (resource lifecycle).
 No duplicate comparison storage/MCP-entry fix was found in those searches.
 
 This investigation does not establish complete interruption safety: SIGKILL,

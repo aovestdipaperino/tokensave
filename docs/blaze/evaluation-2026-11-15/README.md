@@ -1,7 +1,7 @@
 # Blaze evaluation evidence, 2026-11-15
 
-Refs [#984](https://github.com/aovestdipaperino/tokensave/issues/984) and
-[PR #990](https://github.com/aovestdipaperino/tokensave/pull/990), open and
+Refs [#984](https://github.com/tokensave-dev/tokensave-cli/issues/984) and
+[PR #990](https://github.com/tokensave-dev/tokensave-cli/pull/990), open and
 unmerged at evaluation time. See [the consolidated evaluation](../../BLAZE-EVALUATION.md)
 for implementation status, results, dependencies and remaining checks.
 

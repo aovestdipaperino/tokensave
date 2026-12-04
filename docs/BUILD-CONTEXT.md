@@ -9,9 +9,9 @@ available independently of these queries.
 
 | Issue | Implementation merged into `master` | Remaining work |
 | --- | --- | --- |
-| [#1148](https://github.com/aovestdipaperino/tokensave/issues/1148) | Static MSBuild declarations, local imports, explicit compile membership, scoped C# strings, and direct dependent intersection ([PR #1209](https://github.com/aovestdipaperino/tokensave/pull/1209)) | SDK and legacy default evaluation, compiler-symbol filtering, and graph-wide configuration-scoped impact |
-| [#1103](https://github.com/aovestdipaperino/tokensave/issues/1103) | Read-only CMake compilation-database adapter and explicit-member intersection with direct indexed dependents ([PR #1209](https://github.com/aovestdipaperino/tokensave/pull/1209)) | Build target and package relationships, generated-source provenance, and representative overhead measurements |
-| [#1102](https://github.com/aovestdipaperino/tokensave/issues/1102) | Framework-specific dispatch for XAML and the existing Rails guard ([PR #1208](https://github.com/aovestdipaperino/tokensave/pull/1208)) | A second end-to-end adapter and a representative project evaluation |
+| [#1148](https://github.com/tokensave-dev/tokensave-cli/issues/1148) | Static MSBuild declarations, local imports, explicit compile membership, scoped C# strings, and direct dependent intersection ([PR #1209](https://github.com/tokensave-dev/tokensave-cli/pull/1209)) | SDK and legacy default evaluation, compiler-symbol filtering, and graph-wide configuration-scoped impact |
+| [#1103](https://github.com/tokensave-dev/tokensave-cli/issues/1103) | Read-only CMake compilation-database adapter and explicit-member intersection with direct indexed dependents ([PR #1209](https://github.com/tokensave-dev/tokensave-cli/pull/1209)) | Build target and package relationships, generated-source provenance, and representative overhead measurements |
+| [#1102](https://github.com/tokensave-dev/tokensave-cli/issues/1102) | Framework-specific dispatch for XAML and the existing Rails guard ([PR #1208](https://github.com/tokensave-dev/tokensave-cli/pull/1208)) | A second end-to-end adapter and a representative project evaluation |
 
 The MSBuild reader bounds import depth, file count, bytes, XML nodes, and
 output pages. Imports are restricted to the local checkout. The compilation
@@ -21,9 +21,9 @@ for the command line and coverage.
 
 ## SDK membership follow-up
 
-[PR #1212](https://github.com/aovestdipaperino/tokensave/pull/1212) merged
+[PR #1212](https://github.com/tokensave-dev/tokensave-cli/pull/1212) merged
 bounded standard SDK source discovery into `master`. It seeds the compile
-set before applying scoped literal items. [PR #1211](https://github.com/aovestdipaperino/tokensave/pull/1211)
+set before applying scoped literal items. [PR #1211](https://github.com/tokensave-dev/tokensave-cli/pull/1211)
 documented the CLI and MCP scope forms.
 
 ## Compiler symbols

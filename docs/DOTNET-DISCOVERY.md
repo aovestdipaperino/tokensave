@@ -1,6 +1,6 @@
 ﻿# C# and .NET discovery evaluation
 
-This work covers [temporary project registrations](https://github.com/aovestdipaperino/tokensave/issues/1119), [structural search](https://github.com/aovestdipaperino/tokensave/issues/1140), and [.NET resources and configuration](https://github.com/aovestdipaperino/tokensave/issues/1145).
+This work covers [temporary project registrations](https://github.com/tokensave-dev/tokensave-cli/issues/1119), [structural search](https://github.com/tokensave-dev/tokensave-cli/issues/1140), and [.NET resources and configuration](https://github.com/tokensave-dev/tokensave-cli/issues/1145).
 
 - The ephemeral-project setting applies at the common registry writer, including CLI init, auto-init and the MCP server. Existing stale registrations remain eligible for interactive doctor cleanup. The check distinguishes absent paths from filesystem errors and rechecks candidates after confirmation.
 - C# discovery uses predefined, typed predicates on the bundled Tree-sitter grammar. A raw Tree-sitter query interface could express additional patterns, but would also expose a grammar-specific DSL and require limits on query compilation and match expansion. The typed modes give both transports identical cost controls and leave language-specific syntax handling in the implementation. Literal extraction discussed in #1136 can use the same parser without changing what the structural modes return.
@@ -22,15 +22,15 @@ transport. It does not establish latency or memory use on large projects.
 
 ## String and XAML follow-ups
 
-- [#1136](https://github.com/aovestdipaperino/tokensave/issues/1136) initially
+- [#1136](https://github.com/tokensave-dev/tokensave-cli/issues/1136) initially
   added C# string discovery through the existing .NET CLI and MCP interfaces
-  in [PR #1201](https://github.com/aovestdipaperino/tokensave/pull/1201), merged
+  in [PR #1201](https://github.com/tokensave-dev/tokensave-cli/pull/1201), merged
   into `master`. This follow-up adds explicit language and category filters,
   parent syntax context, URL classification, and agent guidance. Extraction
   runs on demand against indexed paths. Results retain C# source spelling.
-- [#1147](https://github.com/aovestdipaperino/tokensave/issues/1147) initially
+- [#1147](https://github.com/tokensave-dev/tokensave-cli/issues/1147) initially
   added explicit binding and code-behind references in
-  [PR #1202](https://github.com/aovestdipaperino/tokensave/pull/1202), merged
+  [PR #1202](https://github.com/tokensave-dev/tokensave-cli/pull/1202), merged
   into `master`. This follow-up matches C# qualified names as stored in the
   index and extends resolution to scoped contexts and dotted paths. It uses the
   existing graph resolver. MSBuild evaluation remains tracked in #1148.

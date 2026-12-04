@@ -1,6 +1,6 @@
 # Rust Parser Migration
 
-Migrate tokensave's tree-sitter grammar dependencies from C/C++ generated parsers to pure-Rust generated parsers, eliminating an entire class of `abort()`-based failures. Motivated by [issue #50](https://github.com/aovestdipaperino/tokensave/issues/50), follow-up to [#49](https://github.com/aovestdipaperino/tokensave/issues/49).
+Migrate tokensave's tree-sitter grammar dependencies from C/C++ generated parsers to pure-Rust generated parsers, eliminating an entire class of `abort()`-based failures. Motivated by [issue #50](https://github.com/tokensave-dev/tokensave-cli/issues/50), follow-up to [#49](https://github.com/tokensave-dev/tokensave-cli/issues/49).
 
 ---
 

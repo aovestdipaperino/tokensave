@@ -1,16 +1,16 @@
 # Antigravity MCP validation
 
-[Issue #1284](https://github.com/aovestdipaperino/tokensave/issues/1284) tracks whether Antigravity exposes and invokes TokenSave's semantic tools during normal code exploration.
+[Issue #1284](https://github.com/tokensave-dev/tokensave-cli/issues/1284) tracks whether Antigravity exposes and invokes TokenSave's semantic tools during normal code exploration.
 
 ## Status on master
 
 | Change | Status | Validation and scope |
 | --- | --- | --- |
-| [#1264](https://github.com/aovestdipaperino/tokensave/pull/1264), for [#1261](https://github.com/aovestdipaperino/tokensave/issues/1261) | Merged into `master` at `7cc56afc` | Installer tests cover unified global and workspace registration and legacy global migration. The original CLI report pins Windows 11 and `agy` 1.5.21. |
-| [#1275](https://github.com/aovestdipaperino/tokensave/pull/1275), for [#1262](https://github.com/aovestdipaperino/tokensave/issues/1262) | Merged into `master` at `e64bceb4` | Integration tests cover managed rules, hook installation and camelCase `PreToolUse` requests. The Windows-only test exercises the installed hook through `cmd.exe`. |
+| [#1264](https://github.com/tokensave-dev/tokensave-cli/pull/1264), for [#1261](https://github.com/tokensave-dev/tokensave-cli/issues/1261) | Merged into `master` at `7cc56afc` | Installer tests cover unified global and workspace registration and legacy global migration. The original CLI report pins Windows 11 and `agy` 1.5.21. |
+| [#1275](https://github.com/tokensave-dev/tokensave-cli/pull/1275), for [#1262](https://github.com/tokensave-dev/tokensave-cli/issues/1262) | Merged into `master` at `e64bceb4` | Integration tests cover managed rules, hook installation and camelCase `PreToolUse` requests. The Windows-only test exercises the installed hook through `cmd.exe`. |
 | #1284 validation | This change | With TokenSave 7.18.1 on Linux x86-64, the direct stdio probe passed with clean and upgraded installs at both scopes. The upgrade controls used a legacy global entry and an existing workspace entry. The probe rejected a disabled registration and a fixture with missing call edges. Native host and model runs are pending. |
 
-[Issue #1274](https://github.com/aovestdipaperino/tokensave/issues/1274) tracks persistent permissions separately. Record any permission prompt or denial in this validation using the host's normal approval policy.
+[Issue #1274](https://github.com/tokensave-dev/tokensave-cli/issues/1274) tracks persistent permissions separately. Record any permission prompt or denial in this validation using the host's normal approval policy.
 
 ## Prepare the fixture on Windows
 
