@@ -15,8 +15,8 @@ import release_assets as gate
 
 
 REPO = "owner/repo"
-TAG = "v7.18.1"
-PREVIOUS_TAG = "v7.18.0"
+TAG = "v7.19.0"
+PREVIOUS_TAG = "v7.18.1"
 PLATFORM = "x86_64-linux"
 ARCHIVE = f"tokensave-{TAG}-{PLATFORM}.tar.gz"
 ARCHIVE_BYTES = b"native archive fixture"

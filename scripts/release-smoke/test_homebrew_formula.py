@@ -14,9 +14,9 @@ import homebrew_formula  # noqa: E402
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-RELEASE_VERSION = "7.18.1"
+RELEASE_VERSION = "7.19.0"
 RELEASE_TAG = f"v{RELEASE_VERSION}"
-PREVIOUS_RELEASE_VERSION = "7.18.0"
+PREVIOUS_RELEASE_VERSION = "7.18.1"
 PREVIOUS_RELEASE_TAG = f"v{PREVIOUS_RELEASE_VERSION}"
 SOURCE_SHA = "a" * 64
 MACOS_SHA = "b" * 64
@@ -152,7 +152,7 @@ class RenderFormulaTests(unittest.TestCase):
 
 
 class DriftDetectionTests(unittest.TestCase):
-    def test_n5_detects_formula_for_previous_patch_version(self):
+    def test_n5_detects_formula_for_previous_release(self):
         stale_formula = homebrew_formula.render_formula(
             version=PREVIOUS_RELEASE_VERSION,
             source_sha=SOURCE_SHA,
