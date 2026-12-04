@@ -203,8 +203,8 @@ To build from source, see
      restriction). The chart images use the upstream master branch. -->
 <!-- star-history:start -->
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tokensave-dev/tokensave/master/assets/star-history/star-history-dark.svg">
-  <img alt="Star history" src="https://raw.githubusercontent.com/tokensave-dev/tokensave/master/assets/star-history/star-history-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tokensave-dev/tokensave/star-history-assets/assets/star-history/star-history-dark.svg">
+  <img alt="Star history" src="https://raw.githubusercontent.com/tokensave-dev/tokensave/star-history-assets/assets/star-history/star-history-light.svg">
 </picture>
 <!-- star-history:end -->
 
