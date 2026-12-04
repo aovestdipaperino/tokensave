@@ -497,6 +497,27 @@ fn antigravity_local_mcp_install_doctor_and_uninstall_preserve_other_servers() {
     assert_eq!(dc.issues, 0);
     assert_eq!(dc.warnings, 0);
 
+    let diagnostic = std::process::Command::new(env!("CARGO_BIN_EXE_tokensave"))
+        .current_dir(project.path())
+        .env("HOME", home.path())
+        .env("USERPROFILE", home.path())
+        .args(["doctor", "--agent", "antigravity", "--read-only"])
+        .output()
+        .expect("run Antigravity doctor");
+    let stderr = String::from_utf8_lossy(&diagnostic.stderr);
+    assert!(
+        stderr.contains("Antigravity integration (configuration checks)"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("project-local registration found"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("Live MCP checks require an Antigravity session"),
+        "{stderr}"
+    );
+
     // A registration without `serve` must not count as a valid local install.
     std::fs::write(
         &config_path,

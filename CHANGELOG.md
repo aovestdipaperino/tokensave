@@ -18,6 +18,7 @@ and this project uses [maintenance-based versioning](TOKENSAVE-VERSIONING.md), n
 
 ### Fixed
 
+- Antigravity doctor labels its configuration checks and directs users to verify live discovery and tool calls in the CLI or IDE (Refs #1284).
 - Builds installed from crates.io (`cargo install tokensave`) no longer close every SQLite connection twice, which could crash `tokensave` on Windows with `STATUS_ACCESS_VIOLATION` (`0xC0000005`), for example at the end of `tokensave init`. TokenSave now requires libsql 0.10.0, which carries the upstream fix; the vendored copy previously used for this fix is dropped by `cargo package`, so it never reached published builds. The bundled SQLite moves from 3.45.1 to 3.47.0 (Refs #367).
 - The Codex PowerShell hook now binds `Select-String`/`sls` arguments as PowerShell does (abbreviated and colon-form parameters, positional `-Pattern`/`-Path`, quoted comma-separated path arrays and wildcard paths scoped to their directory prefix) when suggesting a scoped `tokensave_search`. Regex alternation, multiple patterns, `-Include`/`-Exclude`/`-NotMatch`, pipelines and commands the grammar cannot parse stay native, and every decision is logged as a `grep_decision` debug event with its reason (Refs #1289).
 - The shared project registry now waits for transient SQLite locks during startup, preventing concurrent `tokensave init` runs from skipping project registration on a brief lock (Refs #1290).

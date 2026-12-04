@@ -338,7 +338,7 @@ impl AgentIntegration for AntigravityIntegration {
     }
 
     fn healthcheck(&self, dc: &mut DoctorCounters, ctx: &HealthcheckContext) {
-        crate::agent_note!("\n\x1b[1mAntigravity integration\x1b[0m");
+        crate::agent_note!("\n\x1b[1mAntigravity integration (configuration checks)\x1b[0m");
         let project_ok = self.healthcheck_project(dc, ctx);
         let global_mcp_present = doctor_check_global_settings(dc, &ctx.home, project_ok);
         if global_mcp_present || !project_ok {
@@ -346,6 +346,9 @@ impl AgentIntegration for AntigravityIntegration {
             doctor_check_hooks(dc, &global_hooks_path(&ctx.home), false);
         }
         doctor_check_legacy_locations(dc, &ctx.home);
+        dc.info(
+            "Live MCP checks require an Antigravity session. Use /mcp in the CLI or Manage MCP Servers in the IDE, then verify a tool call in the session.",
+        );
     }
 
     fn healthcheck_project(&self, dc: &mut DoctorCounters, ctx: &HealthcheckContext) -> bool {
@@ -861,7 +864,7 @@ fn doctor_check_global_settings(dc: &mut DoctorCounters, home: &Path, project_ok
         ConfigReadOutcome::Missing => {
             if project_ok {
                 dc.info(&format!(
-                    "Global Antigravity config {} not present (project-local registration is active)",
+                    "Global Antigravity config {} not present (project-local registration found)",
                     mcp_path.display()
                 ));
             } else {
@@ -893,7 +896,7 @@ fn doctor_check_global_settings(dc: &mut DoctorCounters, home: &Path, project_ok
                 if project_ok {
                     dc.info(&format!(
                         "Global Antigravity config {} has no tokensave entry \
-                         (project-local registration is active)",
+                         (project-local registration found)",
                         mcp_path.display()
                     ));
                 } else {
