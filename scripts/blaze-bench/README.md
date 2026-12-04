@@ -31,7 +31,7 @@ entries are preserved; WSL `/mnt/` entries are excluded.
 
 ```sh
 python3 scripts/blaze-bench/blaze_bench.py \
-    --source https://github.com/aovestdipaperino/tokensave.git --rev <commit> \
+    --source https://github.com/tokensave-dev/tokensave-cli.git --rev <commit> \
     --work ~/blaze-eval/run --output ~/blaze-eval/run.json --markdown ~/blaze-eval/run.md
 ```
 

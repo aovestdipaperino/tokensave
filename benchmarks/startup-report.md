@@ -1,6 +1,6 @@
 # MCP startup allocation review
 
-Base: upstream master `bbc0920`. Focused issue: [#735](https://github.com/aovestdipaperino/tokensave/issues/735).
+Base: upstream master `bbc0920`. Focused issue: [#735](https://github.com/tokensave-dev/tokensave-cli/issues/735).
 
 ## Scope and existing lifecycle
 

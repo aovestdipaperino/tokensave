@@ -1,6 +1,6 @@
 # Memory safety and soundness audit
 
-- **Issue:** [#947](https://github.com/aovestdipaperino/tokensave/issues/947)
+- **Issue:** [#947](https://github.com/tokensave-dev/tokensave-cli/issues/947)
 - **Date:** 2026-11-10
 - **Branches audited:** `master` at `251a055` and `beta` at `cf03ec1`. Except
   where a finding is marked *beta only*, the audited code is the same on both

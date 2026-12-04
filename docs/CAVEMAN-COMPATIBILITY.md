@@ -1,7 +1,7 @@
 # Caveman compatibility
 
 Design notes for the tokensave side of
-[#797](https://github.com/aovestdipaperino/tokensave/issues/797). User
+[#797](https://github.com/tokensave-dev/tokensave-cli/issues/797). User
 documentation is in
 [Working alongside Caveman](guide/AGENT-INTEGRATIONS.md#working-alongside-caveman).
 

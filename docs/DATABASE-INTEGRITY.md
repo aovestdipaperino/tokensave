@@ -1,6 +1,6 @@
 # Periodic database integrity checks
 
-Periodic checks implement [the periodic-check comment on #864](https://github.com/aovestdipaperino/tokensave/issues/864#issuecomment-6507699473).
+Periodic checks implement [the periodic-check comment on #864](https://github.com/tokensave-dev/tokensave-cli/issues/864#issuecomment-6507699473).
 
 Periodic checks are **opt-in** and off by default. To enable them, set
 `integrity_interval_secs` in the project's channel-specific `.tokensave/config.json`

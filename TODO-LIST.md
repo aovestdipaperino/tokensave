@@ -8,7 +8,7 @@ Closed this session: **#450** (all three parts) and **#458** (both halves).
 **#449** turned out not to reproduce and is waiting on the reporter.
 
 Owner decisions live on GitHub under the **`PTaL`** label and are not
-duplicated here: `gh issue list --repo aovestdipaperino/tokensave --label PTaL`
+duplicated here: `gh issue list --repo tokensave-dev/tokensave-cli --label PTaL`
 
 ## Needs your decision (not blocked on anyone else)
 

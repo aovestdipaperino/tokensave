@@ -6,8 +6,8 @@ the functions an edit changed. This document records how TokenSave uses it
 for local development, what was found when it was tried, and how to measure
 it against Cargo.
 
-**Implementation:** [PR #990](https://github.com/aovestdipaperino/tokensave/pull/990),
-[issue #984](https://github.com/aovestdipaperino/tokensave/issues/984), targeting
+**Implementation:** [PR #990](https://github.com/tokensave-dev/tokensave-cli/pull/990),
+[issue #984](https://github.com/tokensave-dev/tokensave-cli/issues/984), targeting
 `master`. The PR is open and unmerged; no release is implied. The local runner
 and benchmark harness are implemented. Linux measurements and remaining
 platform limitations are recorded below. CI and release workflows use Cargo.

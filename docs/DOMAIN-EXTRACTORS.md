@@ -1,6 +1,6 @@
 # Domain Symbol Extractors
 
-Configurable, project-local rules that promote string literals and structural patterns into first-class graph nodes. Motivated by [issue #48](https://github.com/aovestdipaperino/tokensave/issues/48).
+Configurable, project-local rules that promote string literals and structural patterns into first-class graph nodes. Motivated by [issue #48](https://github.com/tokensave-dev/tokensave-cli/issues/48).
 
 ---
 

@@ -1,6 +1,6 @@
 # NVIDIA Auto Ontology interoperability evaluation
 
-[Refs #1022](https://github.com/aovestdipaperino/tokensave/issues/1022)
+[Refs #1022](https://github.com/tokensave-dev/tokensave-cli/issues/1022)
 
 **Decision.** Rely on agent-side MCP composition when an agent needs a live
 catalog. The included agent launcher configures that composition for one
