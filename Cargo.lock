@@ -3402,8 +3402,6 @@ checksum = "1f3ccbac311fea05f86f61904b462b55fb3df8837a366dfc601a0161d0532f20"
 name = "tokensave"
 version = "7.19.0"
 dependencies = [
- "bincode",
- "cc",
  "clap",
  "criterion",
  "crossterm",
@@ -3427,23 +3425,63 @@ dependencies = [
  "notify",
  "rayon",
  "regex",
- "roxmltree",
  "rustls-native-certs",
  "self-replace",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sysinfo",
+ "tar",
+ "tempfile",
+ "thiserror 2.0.18",
+ "tokensave-core",
+ "tokensave-large-treesitters",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "toml_edit",
+ "tracing",
+ "tree-sitter",
+ "tree-sitter-hcl",
+ "ureq",
+ "walkdir",
+ "windows-sys 0.61.2",
+ "yaml-rust2",
+ "zip",
+]
+
+[[package]]
+name = "tokensave-core"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bdd497260300909d37e676c0ea2bcc180bd66e1e0d53d6f968a5421bcf7c2139"
+dependencies = [
+ "bincode",
+ "cc",
+ "clap",
+ "dirs",
+ "fs2",
+ "getrandom 0.2.17",
+ "gix",
+ "glob",
+ "hex",
+ "ignore",
+ "libc",
+ "libsql",
+ "memmap2",
+ "rayon",
+ "roxmltree",
  "serde",
  "serde_json",
  "sha2",
  "signal-hook",
  "sqlparser",
  "sysinfo",
- "tar",
  "tempfile",
  "thiserror 2.0.18",
  "tokensave-large-treesitters",
  "tokio",
- "tokio-util",
  "toml",
- "toml_edit",
  "tracing",
  "tree-sitter",
  "tree-sitter-css",
@@ -3453,11 +3491,9 @@ dependencies = [
  "tree-sitter-language",
  "tree-sitter-systemverilog",
  "tree-sitter-vhdl",
- "ureq",
  "walkdir",
  "windows-sys 0.61.2",
  "yaml-rust2",
- "zip",
 ]
 
 [[package]]

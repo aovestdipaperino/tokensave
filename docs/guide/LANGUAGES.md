@@ -111,7 +111,7 @@ cargo install tokensave --no-default-features --features lang-nix,lang-bash
 
 ## Extraction depth and scope
 
-Extractors target the same shared graph schema (`Node`, `Edge`, `UnresolvedRef`, and complexity metrics in [src/types.rs](../../src/types.rs)), but **extraction depth varies by language**. Mature extractors cover rich language-specific constructs such as member visibility, inheritance/interfaces, decorators/annotations, docstrings, nested scopes, receiver types, and detailed complexity metrics; newer or lighter extractors may start with top-level declarations, imports, calls, and baseline complexity counts and grow incrementally over time.
+Extractors target the same shared graph schema (`Node`, `Edge`, `UnresolvedRef`, and complexity metrics in `src/types.rs` (tokensave-core)), but **extraction depth varies by language**. Mature extractors cover rich language-specific constructs such as member visibility, inheritance/interfaces, decorators/annotations, docstrings, nested scopes, receiver types, and detailed complexity metrics; newer or lighter extractors may start with top-level declarations, imports, calls, and baseline complexity counts and grow incrementally over time.
 
 Non-callable markup and configuration languages also use language-appropriate graph models rather than forcing function/call-graph semantics:
 
@@ -130,8 +130,8 @@ flowchart LR
     Res --> Graph["Indexed Project Graph\n(resolved Edges with ResolvedBy provenance)"]
 ```
 
-- **Syntactic extraction ([src/extraction/](../../src/extraction/mod.rs))** parses one file at a time with tree-sitter (or a lightweight parser for formats like JSON Canvas). An extractor emits local `Node`s, structural `Edge`s (such as `EdgeKind::Contains`), complexity counts, and raw `UnresolvedRef` entries (such as call targets, type references, or imports) without reading other files.
-- **Semantic cross-file resolution ([src/resolution/](../../src/resolution/resolver.rs))** runs across the indexed project graph after extraction. It matches each `UnresolvedRef` against candidate `Node`s using exact and qualified-path lookup, language-aware receiver/import strategies (such as Go selector imports, Ruby self/constant receivers, GDScript typed receivers, and relative JS/TS imports), common-name blocklists (`CROSS_FILE_BLOCKLIST`), and disambiguation scoring. Resolved edges carry `ResolvedBy` provenance in [src/types.rs](../../src/types.rs).
+- **Syntactic extraction (`src/extraction/` (tokensave-core))** parses one file at a time with tree-sitter (or a lightweight parser for formats like JSON Canvas). An extractor emits local `Node`s, structural `Edge`s (such as `EdgeKind::Contains`), complexity counts, and raw `UnresolvedRef` entries (such as call targets, type references, or imports) without reading other files.
+- **Semantic cross-file resolution (`src/resolution/` (tokensave-core))** runs across the indexed project graph after extraction. It matches each `UnresolvedRef` against candidate `Node`s using exact and qualified-path lookup, language-aware receiver/import strategies (such as Go selector imports, Ruby self/constant receivers, GDScript typed receivers, and relative JS/TS imports), common-name blocklists (`CROSS_FILE_BLOCKLIST`), and disambiguation scoring. Resolved edges carry `ResolvedBy` provenance in `src/types.rs` (tokensave-core).
 
 When improving support for a language, most symbol, member, docstring, visibility, nesting, and complexity gaps belong in the extractor (`src/extraction/{lang}_extractor.rs` and `src/extraction/complexity.rs`). Cross-file binding accuracy, import mapping, or receiver-type disambiguation belongs in `src/resolution/`.
 
@@ -141,43 +141,43 @@ Whether you are adding a new language or deepening an existing one, keep changes
 
 ### 1. Grammar loading
 
-If you are upgrading an existing extractor, its grammar is already wired. For a new language, grammars enter tokensave through one of three paths:
+If you are upgrading an existing extractor, its grammar is already wired. Extractors, grammars and their language features live in [tokensave-core](https://github.com/tokensave-dev/tokensave-core); the paths below are in that crate unless they link into this repository. For a new language, grammars enter tokensave through one of three paths:
 
-1. **Bundled grammar crate (`tokensave-large-treesitters`)**: loaded once into `LANGUAGES` in [src/extraction/ts_provider.rs](../../src/extraction/ts_provider.rs) and fetched by key with `ts_provider::language("<key>")`.
-2. **Optional crates.io grammar dependency**: declared as `optional = true` in [Cargo.toml](../../Cargo.toml), activated by `lang-<name> = ["dep:tree-sitter-..."]`, and inserted into `LANGUAGES` in `src/extraction/ts_provider.rs` behind `#[cfg(feature = "lang-<name>")]` (or loaded directly by the extractor, as [TerraformExtractor](../../src/extraction/terraform_extractor.rs) does with `tree-sitter-hcl`).
-3. **Vendored C grammar**: placed under `vendor/<grammar>/src/`, registered in `VENDORED_GRAMMARS` in [build/constants.rs](../../build/constants.rs) so [build.rs](../../build.rs) compiles it with `cc` when `CARGO_FEATURE_LANG_<NAME>` is set, and linked via `unsafe extern "C"` and `tree_sitter_language::LanguageFn::from_raw` in `src/extraction/ts_provider.rs` (used by `wgsl`, `actionscript`, and `gdscript`).
+1. **Bundled grammar crate (`tokensave-large-treesitters`)**: loaded once into `LANGUAGES` in `src/extraction/ts_provider.rs` (tokensave-core) and fetched by key with `ts_provider::language("<key>")`.
+2. **Optional crates.io grammar dependency**: declared as `optional = true` in the `tokensave-core` `Cargo.toml`, activated there by `lang-<name> = ["dep:tree-sitter-..."]`, and inserted into `LANGUAGES` in `src/extraction/ts_provider.rs` behind `#[cfg(feature = "lang-<name>")]` (or loaded directly by the extractor, as `TerraformExtractor` (tokensave-core `src/extraction/terraform_extractor.rs`) does with `tree-sitter-hcl`).
+3. **Vendored C grammar**: placed under `vendor/<grammar>/src/` in `tokensave-core`, registered in `VENDORED_GRAMMARS` in its `build/constants.rs` so its `build.rs` compiles it with `cc` when `CARGO_FEATURE_LANG_<NAME>` is set, and linked via `unsafe extern "C"` and `tree_sitter_language::LanguageFn::from_raw` in `src/extraction/ts_provider.rs` (used by `wgsl`, `actionscript`, and `gdscript`).
 
 Some extractors reuse existing grammars. `SvelteExtractor` and `AstroExtractor` reuse the TypeScript extractor, `VueExtractor` uses the HTML grammar to find script blocks and delegates to the JavaScript or TypeScript parser, `RubyTemplateExtractor` reuses the Ruby grammar, and `CanvasExtractor` parses JSON directly. The HTML grammar is compiled in every tier for Vue, while standalone HTML extraction still uses the `lang-html` feature.
 
 ### 2. Feature flags
 
 - Lite languages are always compiled and have no `lang-*` flag.
-- Medium and Full languages define `lang-<name>` under `[features]` in [Cargo.toml](../../Cargo.toml) and are listed in the `medium` or `full` feature group.
+- Medium and Full languages define `lang-<name>` under `[features]` in the `tokensave-core` `Cargo.toml`, and this crate's [Cargo.toml](../../Cargo.toml) forwards it (`lang-<name> = ["tokensave-core/lang-<name>"]`) and lists it in the `medium` or `full` feature group. Add the feature to both, or the CLI's tiers will not enable it.
 - Upgrading an existing language does not require moving it from `full` to `medium` or `lite`.
 
 ### 3. Extractor implementation and registration
 
-- Create or update `src/extraction/{lang}_extractor.rs` implementing [LanguageExtractor](../../src/extraction/mod.rs) (`extensions()`, `language_name()`, and `extract(file_path, source) -> ExtractionResult`).
-- Declare the module, re-export the struct, and push `Box::new(...)` inside `LanguageRegistry::new()` in [src/extraction/mod.rs](../../src/extraction/mod.rs), gated with `#[cfg(feature = "lang-<name>")]` for Medium and Full languages.
-- For tree-sitter languages that should also support syntax-aware re-parsing (such as `tokensave_rename`), register the file extensions in `ts_provider::language_for_path` and add the grammar key to `ts_provider::tests::all_extractor_keys_are_registered` in [src/extraction/ts_provider.rs](../../src/extraction/ts_provider.rs).
+- Create or update `src/extraction/{lang}_extractor.rs` implementing `LanguageExtractor` (tokensave-core `src/extraction/mod.rs`) (`extensions()`, `language_name()`, and `extract(file_path, source) -> ExtractionResult`).
+- Declare the module, re-export the struct, and push `Box::new(...)` inside `LanguageRegistry::new()` in `src/extraction/mod.rs` (tokensave-core), gated with `#[cfg(feature = "lang-<name>")]` for Medium and Full languages.
+- For tree-sitter languages that should also support syntax-aware re-parsing (such as `tokensave_rename`), register the file extensions in `ts_provider::language_for_path` and add the grammar key to `ts_provider::tests::all_extractor_keys_are_registered` in `src/extraction/ts_provider.rs` (tokensave-core).
 
 ### 4. Graph mapping and complexity
 
-- Use [ExtractionState](../../src/extraction/ts_state.rs) to collect `nodes`, `edges`, `unresolved_refs`, and `errors`, and to maintain `node_stack` for qualified names and parent containment.
-- Reuse existing [NodeKind](../../src/types.rs) variants (`File`, `Module`, `Class`, `Struct`, `Enum`, `EnumVariant`, `Interface`, `Trait`, `Function`, `Method`, `Field`, `Const`, `TypeAlias`, `Use`, etc.) and [EdgeKind](../../src/types.rs) variants (`Contains`, `Calls`, `Uses`, `Implements`, `Extends`, `TypeOf`, `Returns`, `Annotates`, etc.) whenever possible instead of adding language-specific variants.
+- Use `ExtractionState` (tokensave-core `src/extraction/ts_state.rs`) to collect `nodes`, `edges`, `unresolved_refs`, and `errors`, and to maintain `node_stack` for qualified names and parent containment.
+- Reuse existing `NodeKind` (tokensave-core `src/types.rs`) variants (`File`, `Module`, `Class`, `Struct`, `Enum`, `EnumVariant`, `Interface`, `Trait`, `Function`, `Method`, `Field`, `Const`, `TypeAlias`, `Use`, etc.) and `EdgeKind` (tokensave-core `src/types.rs`) variants (`Contains`, `Calls`, `Uses`, `Implements`, `Extends`, `TypeOf`, `Returns`, `Annotates`, etc.) whenever possible instead of adding language-specific variants.
 - Generate deterministic node IDs with `generate_node_id(file_path, &kind, &name, start_line)` and connect child declarations to their enclosing scope via `EdgeKind::Contains`.
-- Emit cross-symbol references as `UnresolvedRef` records with accurate line/column coordinates so [src/resolution/resolver.rs](../../src/resolution/resolver.rs) can bind them across files.
-- Define or refine a `ComplexityConfig` entry in [src/extraction/complexity.rs](../../src/extraction/complexity.rs) and call `count_complexity(node, &<LANG>_COMPLEXITY, &state.source)` on callable nodes.
+- Emit cross-symbol references as `UnresolvedRef` records with accurate line/column coordinates so `src/resolution/resolver.rs` (tokensave-core) can bind them across files.
+- Define or refine a `ComplexityConfig` entry in `src/extraction/complexity.rs` (tokensave-core) and call `count_complexity(node, &<LANG>_COMPLEXITY, &state.source)` on callable nodes.
 
 ### 5. Testing and verification
 
-- Add representative sample code (inline or under `tests/fixtures/`) and create or extend `tests/{lang}_extraction_test.rs`. For Medium/Full languages, gate the test module with `#![cfg(feature = "lang-<name>")]`.
-- Register any new test file as `mod {lang}_extraction_test;` in [tests/integration.rs](../../tests/integration.rs) (`Cargo.toml` sets `autotests = false`, so test files are not auto-discovered; see [Test layout](../../CONTRIBUTING.md#test-layout)).
-- Verify both feature-isolated and default builds, plus formatting and lints:
+- Add representative fixtures and engine regressions in TokenSave Core. Gate tests for Medium and Full languages with `#[cfg(feature = "lang-<name>")]`.
+- Add a CLI integration test when the change affects a command or MCP tool. Register new CLI test modules in [tests/integration.rs](../../tests/integration.rs).
+- Run feature-isolated and default checks in the core checkout:
 
 ```bash
-cargo test --locked --no-default-features --features lang-<name> --test integration <lang>_extraction_test::
-cargo test --locked --test integration <lang>_extraction_test::
+cargo test --locked --no-default-features --features lang-<name>
+cargo test --locked
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked
 ```
@@ -186,7 +186,7 @@ cargo clippy --workspace --all-targets --locked
 
 ## Known limitations: F#
 
-F# (`.fs`, `.fsi`, `.fsx`, feature `lang-fsharp`) is implemented in [src/extraction/fsharp_extractor.rs](../../src/extraction/fsharp_extractor.rs) using the bundled `fsharp` grammar from `tokensave-large-treesitters`.
+F# (`.fs`, `.fsi`, `.fsx`, feature `lang-fsharp`) is implemented in `src/extraction/fsharp_extractor.rs` (tokensave-core) using the bundled `fsharp` grammar from `tokensave-large-treesitters`.
 
 **Currently extracted:**
 
@@ -201,4 +201,4 @@ F# (`.fs`, `.fsi`, `.fsx`, feature `lang-fsharp`) is implemented in [src/extract
 - **No nested bindings:** `visit_function_or_value` scans function bodies only for calls (stopping at nested `function_or_value_defn` and `type_definition` nodes), so nested `let` helpers and local types are not emitted as nodes.
 - **Hard-coded visibility and async metadata:** declarations default to `Visibility::Pub` (and `open_decl` to `Visibility::Private`) without inspecting `private`/`internal` accessibility modifiers, and `is_async` is always `false` (computation expressions such as `async { ... }` and `task { ... }` are not detected).
 - **Incomplete call and language-construct coverage:** calls are extracted only from the first child of `application_expression`, so pipe chains (`|>`), member/dot invocations, and curried/qualified applications can yield raw or partial callee names; attributes (`[<...>]`), active patterns, and `.fsi` signature-to-implementation pairing are not yet modeled.
-- **Baseline complexity and test coverage:** `FSHARP_COMPLEXITY` in [src/extraction/complexity.rs](../../src/extraction/complexity.rs) tracks `if`/`elif`/`match`, `for`/`while`, `sequential_expression` nesting, and basic assertion names, but does not yet count individual match cases, early exits, or Halstead operators/operands; F# also does not yet have a dedicated `tests/fsharp_extraction_test.rs` integration suite.
+- **Baseline complexity and test coverage:** `FSHARP_COMPLEXITY` in `src/extraction/complexity.rs` (tokensave-core) tracks `if`/`elif`/`match`, `for`/`while`, `sequential_expression` nesting, and basic assertion names, but does not yet count individual match cases, early exits, or Halstead operators/operands; F# also does not yet have a dedicated `tests/fsharp_extraction_test.rs` integration suite.

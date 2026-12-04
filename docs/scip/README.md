@@ -31,11 +31,11 @@ tokensave scip-compare --index <file.scip>
 The command:
 
 1. decodes the index with a bounded, hand-written protobuf reader
-   ([src/scip/wire.rs](../../src/scip/wire.rs)), adding no dependency;
-2. parses SCIP symbol strings ([src/scip/symbol.rs](../../src/scip/symbol.rs));
+   ([src/scip/wire.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/scip/wire.rs)), adding no dependency;
+2. parses SCIP symbol strings ([src/scip/symbol.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/scip/symbol.rs));
 3. verifies each SCIP document against the current source and the tokensave
    graph, maps it onto graph nodes and edges, and prints a JSON report
-   ([src/scip/compare.rs](../../src/scip/compare.rs)).
+   ([src/scip/compare.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/scip/compare.rs)).
 
 It opens the graph exactly as `graphify-export` does: read-only, after the
 channel/schema preflight, inside one read transaction. It runs no sync, no

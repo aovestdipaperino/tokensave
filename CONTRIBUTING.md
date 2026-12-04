@@ -57,19 +57,22 @@ local measurements are in
 
 ```
 src/
-  extraction/    Language-specific extractors (tree-sitter based)
-  db/            Database layer (libSQL)
-  graph/         Knowledge graph queries and traversal
   mcp/           MCP server (tools + handlers)
-  context/       Context builder for AI-ready output
-  resolution/    Cross-file reference resolution
-  sync.rs        Incremental sync engine
   main.rs        CLI entry point
 tests/           Integration tests (one per module/language)
 tests/fixtures/  Sample source files for extraction tests
-vendor/          Vendored tree-sitter grammars
+vendor/          Vendored libSQL patch
 docs/            Design docs and guides
 ```
+
+## Repository boundaries
+
+[TokenSave Core](https://github.com/tokensave-dev/tokensave-core) owns engine
+features, bug fixes, business logic and their regression tests. Put new work
+there by default. Update the CLI's pinned dependency and integration when
+needed, with tests in both repositories for changes that cross the boundary.
+This repository owns the CLI, MCP transport, agent integrations, hooks,
+accounting, upgrades, telemetry and packaging. See [the integration guide](docs/TOKENSAVE-CORE.md).
 
 ## Feature Flags
 
@@ -91,7 +94,7 @@ cargo test --locked --no-default-features --features lite
 ## Making Changes
 
 1. **Fork and branch** from `master` for stable changes, `beta` for experimental features.
-2. **Write tests.** Every extraction change should have a corresponding test in `tests/`. Follow the existing pattern: create a fixture in `tests/fixtures/` and assert on extracted nodes/edges.
+2. **Write tests.** Put engine regressions in core. Put CLI and MCP integration tests in this repository.
 3. **Run the full test suite** before submitting:
    ```bash
    cargo test --workspace --locked
@@ -310,15 +313,10 @@ mapped files and `process::exit`. The checks are listed in
 
 ## Adding a New Language Extractor
 
+Add the grammar, extractor and extraction tests in [TokenSave Core](https://github.com/tokensave-dev/tokensave-core).
 See [Adding or upgrading a language extractor](docs/guide/LANGUAGES.md#adding-or-upgrading-a-language-extractor)
-for the full walkthrough (including grammar loading paths, graph mapping, and
-the boundary between syntactic extraction and semantic resolution). In short:
-
-1. Add a tree-sitter grammar dependency (or vendor it under `vendor/` and add it to `VENDORED_GRAMMARS` in `build/constants.rs`).
-2. Create `src/extraction/{lang}_extractor.rs` implementing the `LanguageExtractor` trait.
-3. Register it in `LanguageRegistry` with a feature flag (e.g., `lang-{name}`).
-4. Add a fixture file `tests/fixtures/sample.{ext}` (if needed) and a test file `tests/{lang}_extraction_test.rs`, then declare it as `mod {lang}_extraction_test;` in `tests/integration.rs` (test files are not auto-discovered; see [Test layout](#test-layout)).
-5. Update the feature flag tables in `Cargo.toml` and [Supported Languages](docs/guide/LANGUAGES.md).
+for the workflow. Update the forwarding feature and supported language guide
+in this repository when the new core version is available.
 
 ## Running Specific Tests
 

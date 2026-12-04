@@ -479,19 +479,8 @@ pub(crate) fn normalize_path_separators(path: &str) -> String {
     path.replace('\\', "/")
 }
 
-/// Returns the user's home directory, preferring nonempty HOME and then
-/// USERPROFILE over the platform default.
-pub fn home_dir() -> Option<PathBuf> {
-    [
-        super::constants::HOME_ENV,
-        super::constants::USERPROFILE_ENV,
-    ]
-    .into_iter()
-    .filter_map(std::env::var_os)
-    .find(|home| !home.is_empty())
-    .map(PathBuf::from)
-    .or_else(dirs::home_dir)
-}
+// Home resolution moved to tokensave-core with the engine paths that use it.
+pub use tokensave_core::host::home_dir;
 
 /// Expand a leading `~` to the given home directory.
 pub(crate) fn expand_tilde(s: &str, home: &Path) -> String {

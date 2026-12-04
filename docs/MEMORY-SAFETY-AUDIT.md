@@ -29,7 +29,7 @@ TokenSave or its dependencies are sound.
 
 | Area | Result |
 |---|---|
-| `unsafe` in TokenSave code | At the audit baseline on both branches: 9 sites in 3 files, made up of 3 grammar FFI declarations and 6 `memmap2` mappings. The FreeBSD watcher follow-up (#1051) adds two resource-query calls on master. A later master change adds two process-liveness calls for stale-lock reclamation in `src/tokensave/guard.rs`. Beta only: 3 more Win32 console calls in `src/app_identity.rs`. Each site has a `SAFETY:` comment. There is no unchecked indexing, `transmute`, `static mut`, raw-pointer arithmetic or manual initialization. On beta, one console-title buffer needed a NUL-termination hardening, which is made in the beta change. |
+| `unsafe` in TokenSave code | At the audit baseline on both branches: 9 sites in 3 files, made up of 3 grammar FFI declarations and 6 `memmap2` mappings. The FreeBSD watcher follow-up (#1051) adds two resource-query calls on master. A later master change adds two process-liveness calls for stale-lock reclamation in [`src/tokensave/guard.rs`](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/tokensave/guard.rs). Beta only: 3 more Win32 console calls in `src/app_identity.rs`. Each site has a `SAFETY:` comment. There is no unchecked indexing, `transmute`, `static mut`, raw-pointer arithmetic or manual initialization. On beta, one console-title buffer needed a NUL-termination hardening, which is made in the beta change. |
 | Pattern 1, panic safety | No partially initialized state is visible during unwinding. `safe_extract` is the only `catch_unwind`. No actionable finding. |
 | Pattern 2, untrusted trait implementations | No `unsafe` code depends on a trait implementation's result. The one custom `Ord` is a total order. No actionable finding. |
 | Pattern 3, OS and process state | **One confirmed test-only defect, fixed on both branches:** `tests/incremental_resolution_test.rs` mutated `TOKENSAVE_FULL_RESOLVE` while sibling tests synced concurrently. Production code never mutates the environment. |
@@ -37,18 +37,21 @@ TokenSave or its dependencies are sound.
 
 ## Inventory of `unsafe` code
 
+The inventory spans the CLI and the pinned `tokensave-core` revision. Links to
+core identify sites that moved with the engine.
+
 Found by searching `src/`, `tests/`, `benches/`, `examples/` and `build.rs`
 for `unsafe`. Hits in comments, string literals and complexity-metric code
 that only *counts* `unsafe` blocks in indexed source are excluded.
 
 | Location | Operation | Invariant | Assessment |
 |---|---|---|---|
-| `src/extraction/ts_provider.rs` (`wgsl_grammar`, `actionscript_grammar`, `gdscript_grammar`) | `unsafe extern "C"` declarations and `LanguageFn::from_raw` | The C symbol is the generated tree-sitter entry point: no arguments, returns a static `TSLanguage` pointer. | Sound if the vendored grammar matches its declaration. `build.rs` compiles the grammars only when the feature is on, and the module has the same `cfg`. Grammar C code is not memory-safe. That risk is contained by worker-process isolation, see [FFI and native libraries](#ffi-and-native-libraries). |
+| [`src/extraction/ts_provider.rs`](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/extraction/ts_provider.rs) (`wgsl_grammar`, `actionscript_grammar`, `gdscript_grammar`) | `unsafe extern "C"` declarations and `LanguageFn::from_raw` | The C symbol is the generated tree-sitter entry point: no arguments, returns a static `TSLanguage` pointer. | Sound if the vendored grammar matches its declaration. `build.rs` compiles the grammars only when the feature is on, and the module has the same `cfg`. Grammar C code is not memory-safe. That risk is contained by worker-process isolation, see [FFI and native libraries](#ffi-and-native-libraries). |
 | `src/monitor.rs` `write_entry_inner`, `MmapReader::open_at`, `MmapReader::refresh` | `memmap2::MmapMut::map_mut` and `Mmap::map` of `~/.tokensave/monitor.mmap` | The file is never truncated while mapped. Writers hold `lock_exclusive`. | TokenSave only grows the file to `FILE_SIZE`. Readers check bounds against `mmap.len()` and copy bytes out. A concurrent writer can cause at most a torn entry. |
-| `src/memstats.rs` writer, `open_at`, `purge_dead_slots` | Same `memmap2` mappings for the memory-stats table | Same as above. | Same as above. |
+| [`src/memstats.rs`](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/memstats.rs) writer, `open_at`, `purge_dead_slots` | Same `memmap2` mappings for the memory-stats table | Same as above. | Same as above. |
 | `src/app_identity.rs` `ConsoleIdentity` (*beta only*, Windows) | `SetCurrentProcessExplicitAppUserModelID`, `GetConsoleTitleW` and `SetConsoleTitleW`, with the old title restored in `Drop` | Strings passed in are NUL-terminated UTF-16 that outlive the call. The buffer restored in `Drop` is NUL-terminated. | The input strings are built with `.chain(Some(0))`. `GetConsoleTitleW` returns the title length without its NUL. The original code then truncated to `length + 1`, which does nothing when the reported length is the full title and not what fit in the 32,768-unit buffer. The result relied on the API terminating a truncated title. **Hardened on beta:** the last element is now forced to NUL after truncation, so `Drop` can never read past the buffer. No crash was reproduced. This is defense in depth against an unusually long or failed title read. |
 | `src/mcp/fs_watch/freebsd.rs` (`available_fds`, #1051) | `getrlimit(RLIMIT_NOFILE)` and read-only `sysctl(KERN_PROC_NFDS)` | Both calls borrow initialized, aligned stack buffers. The sysctl output capacity is exactly the size of a C integer. | Check the return status and reject an unexpected size or negative count. The read is advisory because other threads can open files after the check. Owned files and the fixed cap bound the watch registry. |
-| `src/tokensave/guard.rs` `process_is_gone` (later master change) | `libc::kill(pid, 0)` on Unix and `OpenProcess`/`CloseHandle` on Windows | The PID is passed as a scalar. A non-null Windows handle is closed exactly once; no handle data is dereferenced. | A permission error, out-of-range PID or failed probe leaves liveness unknown, so the reclaim gate refuses to remove the lockfile. The gate is an `fs2` exclusive lock that is released on drop. |
+| [`src/tokensave/guard.rs`](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/tokensave/guard.rs) `process_is_gone` (later master change) | `libc::kill(pid, 0)` on Unix and `OpenProcess`/`CloseHandle` on Windows | The PID is passed as a scalar. A non-null Windows handle is closed exactly once; no handle data is dereferenced. | A permission error, out-of-range PID or failed probe leaves liveness unknown, so the reclaim gate refuses to remove the lockfile. The gate is an `fs2` exclusive lock that is released on drop. |
 
 **Residual mmap risk (accepted, documented).** `memmap2` mappings are only as
 safe as the file behind them. If something outside TokenSave truncates the
@@ -68,20 +71,20 @@ serialized.
   initialization progress. A panic therefore cannot expose uninitialized
   memory in TokenSave code, which is the shape of #156501.
 - **`catch_unwind`.** The only use is `safe_extract` in
-  `src/tokensave/extract.rs`. It wraps `LanguageExtractor::extract`, which
+  [`src/tokensave/extract.rs`](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/tokensave/extract.rs). It wraps `LanguageExtractor::extract`, which
   takes `&self` and returns an owned `ExtractionResult`. No extractor in
-  `src/extraction/` holds `RefCell`, `Cell`, `Mutex` or thread-local state, so
+  [`src/extraction/`](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/extraction/) holds `RefCell`, `Cell`, `Mutex` or thread-local state, so
   a panic leaves no shared extractor state behind, and `AssertUnwindSafe` is
   justified. The result of a panicking extraction is discarded and the file is
   skipped. Unwinding cannot catch C `abort()` calls from grammars, so worker
-  subprocess isolation (`src/extraction_worker.rs`) remains the primary
+  subprocess isolation ([`src/extraction_worker.rs`](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/extraction_worker.rs)) remains the primary
   defense, as `AGENTS.md` already requires.
 - **Database consistency after errors and panics.** The insert phases of a
   sync are not one transaction. An error, panic or cancellation partway
   through can leave some files updated and others not. That is the same state
   a crash leaves. A dirty sentinel covers it: the index stays marked stale and
   the next sync redoes the work, as described for `check_partial` in
-  `src/cancel.rs`. This partial state is a logical inconsistency, not a memory
+  [`src/cancel.rs`](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/cancel.rs). This partial state is a logical inconsistency, not a memory
   safety issue: TokenSave has no `unsafe` cleanup in the database layer, and
   SQLite rolls back any transaction left open. This audit did not add
   panic-injection tests for the database layer. Crash recovery is covered by
@@ -140,7 +143,7 @@ serialized.
     `sync()` without a lock, while the others called `init`/`sync` on other
     threads. Every sync reads that
     variable (`incremental_resolution_enabled` in
-    `src/tokensave/indexing.rs`), so a sibling test could run in full-resolve
+    [`src/tokensave/indexing.rs`](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/tokensave/indexing.rs)), so a sibling test could run in full-resolve
     mode. On `master`,
     `an_untouched_call_loses_its_stale_edge_when_a_new_target_makes_it_ambiguous`
     exists to test the incremental path, so it could then pass without
@@ -159,7 +162,7 @@ serialized.
   `#[tokio::main]` runs the main future on the main thread through
   `block_on`. No spawned thread or task calls `exit`, and no `Drop` or
   thread-local access calls it either.
-- **Signals.** On Unix, `install_signal_handlers` in `src/cancel.rs` uses
+- **Signals.** On Unix, `install_signal_handlers` in [`src/cancel.rs`](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/cancel.rs) uses
   `signal_hook::low_level::pipe::register`. The handler only writes a byte to
   a self-pipe, which is async-signal-safe, and a dedicated thread translates
   that byte into the cancellation flag. On Windows, `tokio::signal::ctrl_c` is
@@ -186,7 +189,7 @@ serialized.
 - **File locks.** `fs2` advisory locks are released when the file is
   dropped, including during unwinding.
 - **Stale lock reclamation.** `reclaim_abandoned_lock` in
-  `src/tokensave/guard.rs` takes an `fs2` exclusive gate before removing a
+  [`src/tokensave/guard.rs`](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/tokensave/guard.rs) takes an `fs2` exclusive gate before removing a
   lockfile, then re-reads the PID and checks liveness with `process_is_gone`.
   Unix uses signal zero only as an existence probe; Windows uses
   `OpenProcess` with query-limited access and closes any returned handle.

@@ -4,6 +4,10 @@ Snapshot: existing branch inventory with #835 compatibility changes inspected on
 
 ## Scope and reading guide
 
+The CLI consumes the engine from `tokensave-core`. Engine entries link to the
+source revision of the pinned registry release. The CLI's own queries remain
+in this inventory, including `src/global_db.rs` and accounting.
+
 This report interprets “queries” as SQL used by tokensave’s own Rust application. It inventories SQL statement literals and templates throughout `src/`, including reads, writes, schema creation and migrations, triggers, verification, maintenance, transaction control, and inline test/example SQL. Vendored database implementation code, the `codegraph` submodule, external dependencies, standalone test fixtures, and benchmark workloads are outside this application inventory. Tree-sitter extraction patterns and natural-language search inputs are different query languages and are not catalogued here.
 
 Entries are grouped by source file and retain separate occurrences, even when SQL is repeated. Each entry identifies its source line and enclosing function when available. Module-level constants and documentation/example strings are labelled as such; inline test functions are retained, so this is a source inventory rather than a runtime execution trace. A fenced block may contain an entire SQL batch or trigger definition.
@@ -98,46 +102,46 @@ unchanged.
 | [src/accounting/codex.rs](../src/accounting/codex.rs) | 1 |
 | [src/agents/hooks.rs](../src/agents/hooks.rs) | 4 |
 | [src/agents/mod.rs](../src/agents/mod.rs) | 1 |
-| [src/blame_engine.rs](../src/blame_engine.rs) | 16 |
-| [src/branch.rs](../src/branch.rs) | 2 |
-| [src/db/compatibility.rs](../src/db/compatibility.rs) | 7 |
-| [src/db/connection.rs](../src/db/connection.rs) | 19 |
-| [src/db/migrations.rs](../src/db/migrations.rs) | 57 |
-| [src/db/queries/clear.rs](../src/db/queries/clear.rs) | 1 |
-| [src/db/queries/edges.rs](../src/db/queries/edges.rs) | 51 |
-| [src/db/queries/files.rs](../src/db/queries/files.rs) | 9 |
-| [src/db/queries/fingerprints.rs](../src/db/queries/fingerprints.rs) | 3 |
-| [src/db/queries/metadata.rs](../src/db/queries/metadata.rs) | 5 |
-| [src/db/queries/mod.rs](../src/db/queries/mod.rs) | 3 |
-| [src/db/queries/nodes.rs](../src/db/queries/nodes.rs) | 37 |
-| [src/db/queries/routes.rs](../src/db/queries/routes.rs) | 18 |
-| [src/db/queries/search.rs](../src/db/queries/search.rs) | 9 |
-| [src/db/queries/stats.rs](../src/db/queries/stats.rs) | 5 |
-| [src/db/queries/unresolved.rs](../src/db/queries/unresolved.rs) | 12 |
-| [src/db_integrity.rs](../src/db_integrity.rs) | 3 |
+| [src/blame_engine.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/blame_engine.rs) | 16 |
+| [src/branch.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/branch.rs) | 2 |
+| [src/db/compatibility.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/compatibility.rs) | 7 |
+| [src/db/connection.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs) | 19 |
+| [src/db/migrations.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs) | 57 |
+| [src/db/queries/clear.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/clear.rs) | 1 |
+| [src/db/queries/edges.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs) | 51 |
+| [src/db/queries/files.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/files.rs) | 9 |
+| [src/db/queries/fingerprints.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/fingerprints.rs) | 3 |
+| [src/db/queries/metadata.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/metadata.rs) | 5 |
+| [src/db/queries/mod.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/mod.rs) | 3 |
+| [src/db/queries/nodes.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs) | 37 |
+| [src/db/queries/routes.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/routes.rs) | 18 |
+| [src/db/queries/search.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/search.rs) | 9 |
+| [src/db/queries/stats.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/stats.rs) | 5 |
+| [src/db/queries/unresolved.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/unresolved.rs) | 12 |
+| [src/db_integrity.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db_integrity.rs) | 3 |
 | [src/doctor.rs](../src/doctor.rs) | 1 |
-| [src/edge_audit.rs](../src/edge_audit.rs) | 4 |
-| [src/extraction/fstar_extractor.rs](../src/extraction/fstar_extractor.rs) | 2 |
-| [src/extraction/ruby_extractor.rs](../src/extraction/ruby_extractor.rs) | 1 |
-| [src/extraction/ruby_template_extractor.rs](../src/extraction/ruby_template_extractor.rs) | 1 |
-| [src/graphify.rs](../src/graphify.rs) | 5 |
+| [src/edge_audit.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/edge_audit.rs) | 4 |
+| [src/extraction/fstar_extractor.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/extraction/fstar_extractor.rs) | 2 |
+| [src/extraction/ruby_extractor.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/extraction/ruby_extractor.rs) | 1 |
+| [src/extraction/ruby_template_extractor.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/extraction/ruby_template_extractor.rs) | 1 |
+| [src/graphify.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/graphify.rs) | 5 |
 | [src/global_db.rs](../src/global_db.rs) | 51 |
-| [src/graph/imports.rs](../src/graph/imports.rs) | 1 |
-| [src/graph/queries.rs](../src/graph/queries.rs) | 5 |
-| [src/grep_annotate/index.rs](../src/grep_annotate/index.rs) | 7 |
+| [src/graph/imports.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/graph/imports.rs) | 1 |
+| [src/graph/queries.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/graph/queries.rs) | 5 |
+| [src/grep_annotate/index.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/grep_annotate/index.rs) | 7 |
 | [src/hooks.rs](../src/hooks.rs) | 1 |
 | [src/mcp/tools/definitions.rs](../src/mcp/tools/definitions.rs) | 4 |
 | [src/mcp/tools/handlers/workflow.rs](../src/mcp/tools/handlers/workflow.rs) | 1 |
-| [src/okf/export.rs](../src/okf/export.rs) | 5 |
-| [src/quality_diff.rs](../src/quality_diff.rs) | 2 |
-| [src/runtime_telemetry.rs](../src/runtime_telemetry.rs) | 4 |
-| [src/scip/compare.rs](../src/scip/compare.rs) | 5 |
-| [src/tokensave/memory.rs](../src/tokensave/memory.rs) | 7 |
-| [src/tokensave/rename.rs](../src/tokensave/rename.rs) | 3 |
-| [src/tokensave/runtime.rs](../src/tokensave/runtime.rs) | 2 |
+| [src/okf/export.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/okf/export.rs) | 5 |
+| [src/quality_diff.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/quality_diff.rs) | 2 |
+| [src/runtime_telemetry.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/runtime_telemetry.rs) | 4 |
+| [src/scip/compare.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/scip/compare.rs) | 5 |
+| [src/tokensave/memory.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/tokensave/memory.rs) | 7 |
+| [src/tokensave/rename.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/tokensave/rename.rs) | 3 |
+| [src/tokensave/runtime.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/tokensave/runtime.rs) | 2 |
 | [src/upgrade.rs](../src/upgrade.rs) | 3 |
-| [src/verify.rs](../src/verify.rs) | 12 |
-| [src/worktree.rs](../src/worktree.rs) | 2 |
+| [src/verify.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/verify.rs) | 12 |
+| [src/worktree.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/worktree.rs) | 2 |
 
 ## SQL statements and templates
 
@@ -189,7 +193,7 @@ release
 
 #### Q0006 — `log_returns_events_when_function_body_changes`
 
-Source: [src/blame_engine.rs:859](../src/blame_engine.rs#L859).
+Source: [src/blame_engine.rs:859](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/blame_engine.rs#L859).
 
 ```sql
 commit.gpgsign
@@ -197,7 +201,7 @@ commit.gpgsign
 
 #### Q0007 — `log_returns_events_when_function_body_changes`
 
-Source: [src/blame_engine.rs:868](../src/blame_engine.rs#L868).
+Source: [src/blame_engine.rs:868](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/blame_engine.rs#L868).
 
 ```sql
 commit
@@ -205,7 +209,7 @@ commit
 
 #### Q0008 — `log_returns_events_when_function_body_changes`
 
-Source: [src/blame_engine.rs:876](../src/blame_engine.rs#L876).
+Source: [src/blame_engine.rs:876](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/blame_engine.rs#L876).
 
 ```sql
 commit
@@ -213,7 +217,7 @@ commit
 
 #### Q0009 — `log_returns_events_when_function_body_changes`
 
-Source: [src/blame_engine.rs:884](../src/blame_engine.rs#L884).
+Source: [src/blame_engine.rs:884](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/blame_engine.rs#L884).
 
 ```sql
 commit
@@ -221,7 +225,7 @@ commit
 
 #### Q0010 — `log_follows_function_renamed_across_files`
 
-Source: [src/blame_engine.rs:916](../src/blame_engine.rs#L916).
+Source: [src/blame_engine.rs:916](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/blame_engine.rs#L916).
 
 ```sql
 commit.gpgsign
@@ -229,7 +233,7 @@ commit.gpgsign
 
 #### Q0011 — `log_follows_function_renamed_across_files`
 
-Source: [src/blame_engine.rs:921](../src/blame_engine.rs#L921).
+Source: [src/blame_engine.rs:921](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/blame_engine.rs#L921).
 
 ```sql
 commit
@@ -237,7 +241,7 @@ commit
 
 #### Q0012 — `log_follows_function_renamed_across_files`
 
-Source: [src/blame_engine.rs:927](../src/blame_engine.rs#L927).
+Source: [src/blame_engine.rs:927](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/blame_engine.rs#L927).
 
 ```sql
 commit
@@ -245,7 +249,7 @@ commit
 
 #### Q0013 — `log_follows_function_renamed_across_files`
 
-Source: [src/blame_engine.rs:931](../src/blame_engine.rs#L931).
+Source: [src/blame_engine.rs:931](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/blame_engine.rs#L931).
 
 ```sql
 commit
@@ -253,7 +257,7 @@ commit
 
 #### Q0014 — `max_commits_boundary_classifies_correctly`
 
-Source: [src/blame_engine.rs:962](../src/blame_engine.rs#L962).
+Source: [src/blame_engine.rs:962](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/blame_engine.rs#L962).
 
 ```sql
 commit.gpgsign
@@ -261,7 +265,7 @@ commit.gpgsign
 
 #### Q0015 — `max_commits_boundary_classifies_correctly`
 
-Source: [src/blame_engine.rs:974](../src/blame_engine.rs#L974).
+Source: [src/blame_engine.rs:974](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/blame_engine.rs#L974).
 
 ```sql
 commit
@@ -269,7 +273,7 @@ commit
 
 #### Q0016 — `blob_size_cap_records_skipped`
 
-Source: [src/blame_engine.rs:1003](../src/blame_engine.rs#L1003).
+Source: [src/blame_engine.rs:1003](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/blame_engine.rs#L1003).
 
 ```sql
 commit.gpgsign
@@ -277,7 +281,7 @@ commit.gpgsign
 
 #### Q0017 — `blob_size_cap_records_skipped`
 
-Source: [src/blame_engine.rs:1012](../src/blame_engine.rs#L1012).
+Source: [src/blame_engine.rs:1012](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/blame_engine.rs#L1012).
 
 ```sql
 commit
@@ -285,7 +289,7 @@ commit
 
 #### Q0018 — `walk_history_yields_commits_in_reverse_chrono_order`
 
-Source: [src/blame_engine.rs:1042](../src/blame_engine.rs#L1042).
+Source: [src/blame_engine.rs:1042](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/blame_engine.rs#L1042).
 
 ```sql
 commit.gpgsign
@@ -293,7 +297,7 @@ commit.gpgsign
 
 #### Q0019 — `walk_history_yields_commits_in_reverse_chrono_order`
 
-Source: [src/blame_engine.rs:1046](../src/blame_engine.rs#L1046).
+Source: [src/blame_engine.rs:1046](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/blame_engine.rs#L1046).
 
 ```sql
 commit
@@ -301,7 +305,7 @@ commit
 
 #### Q0020 — `walk_history_yields_commits_in_reverse_chrono_order`
 
-Source: [src/blame_engine.rs:1049](../src/blame_engine.rs#L1049).
+Source: [src/blame_engine.rs:1049](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/blame_engine.rs#L1049).
 
 ```sql
 commit
@@ -309,7 +313,7 @@ commit
 
 #### Q0021 — `walk_history_yields_commits_in_reverse_chrono_order`
 
-Source: [src/blame_engine.rs:1052](../src/blame_engine.rs#L1052).
+Source: [src/blame_engine.rs:1052](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/blame_engine.rs#L1052).
 
 ```sql
 commit
@@ -319,7 +323,7 @@ commit
 
 #### Q0022 — `vacuum_into`
 
-Source: [src/branch.rs:39](../src/branch.rs#L39).
+Source: [src/branch.rs:39](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/branch.rs#L39).
 
 ```sql
 VACUUM INTO ?1
@@ -327,7 +331,7 @@ VACUUM INTO ?1
 
 #### Q0023 — `copy_branch_db`
 
-Source: [src/branch.rs:102](../src/branch.rs#L102).
+Source: [src/branch.rs:102](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/branch.rs#L102).
 
 ```sql
 PRAGMA wal_checkpoint(TRUNCATE);
@@ -337,7 +341,7 @@ PRAGMA wal_checkpoint(TRUNCATE);
 
 #### Q0024 — `try_open_read_only`
 
-Source: [src/db/connection.rs:235](../src/db/connection.rs#L235).
+Source: [src/db/connection.rs:235](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L235).
 
 ```sql
 PRAGMA query_only = 1; PRAGMA busy_timeout = 120000;
@@ -345,7 +349,7 @@ PRAGMA query_only = 1; PRAGMA busy_timeout = 120000;
 
 #### Q0025 — `try_open_read_only`
 
-Source: [src/db/connection.rs:243](../src/db/connection.rs#L243).
+Source: [src/db/connection.rs:243](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L243).
 
 ```sql
 PRAGMA user_version
@@ -353,7 +357,7 @@ PRAGMA user_version
 
 #### Q0026 — `checkpoint`
 
-Source: [src/db/connection.rs:310](../src/db/connection.rs#L310).
+Source: [src/db/connection.rs:310](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L310).
 
 ```sql
 PRAGMA wal_checkpoint(TRUNCATE);
@@ -361,7 +365,7 @@ PRAGMA wal_checkpoint(TRUNCATE);
 
 #### Q0027 — `optimize`
 
-Source: [src/db/connection.rs:322](../src/db/connection.rs#L322).
+Source: [src/db/connection.rs:322](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L322).
 
 ```sql
 VACUUM; ANALYZE;
@@ -369,7 +373,7 @@ VACUUM; ANALYZE;
 
 #### Q0028 — `size`
 
-Source: [src/db/connection.rs:336](../src/db/connection.rs#L336).
+Source: [src/db/connection.rs:336](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L336).
 
 ```sql
 SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()
@@ -377,7 +381,7 @@ SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()
 
 #### Q0029 — `quick_check`
 
-Source: [src/db/connection.rs:372](../src/db/connection.rs#L372).
+Source: [src/db/connection.rs:372](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L372).
 
 ```sql
 PRAGMA quick_check
@@ -385,7 +389,7 @@ PRAGMA quick_check
 
 #### Q0030 — `needs_bulk_load_finalization`
 
-Source: [src/db/connection.rs:403](../src/db/connection.rs#L403).
+Source: [src/db/connection.rs:403](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L403).
 
 ```sql
 SELECT name FROM sqlite_master WHERE type IN ('table', 'index')
@@ -393,7 +397,7 @@ SELECT name FROM sqlite_master WHERE type IN ('table', 'index')
 
 #### Q0031 — `rebuild_fts`
 
-Source: [src/db/connection.rs:432](../src/db/connection.rs#L432).
+Source: [src/db/connection.rs:432](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L432).
 
 ```sql
 INSERT INTO nodes_fts(nodes_fts) VALUES('rebuild')
@@ -401,7 +405,7 @@ INSERT INTO nodes_fts(nodes_fts) VALUES('rebuild')
 
 #### Q0032 — `apply_pragmas`
 
-Source: [src/db/connection.rs:449](../src/db/connection.rs#L449).
+Source: [src/db/connection.rs:449](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L449).
 
 ```sql
 PRAGMA page_size = 8192;
@@ -416,7 +420,7 @@ PRAGMA page_size = 8192;
 
 #### Q0033 — `begin_bulk_load`
 
-Source: [src/db/connection.rs:473](../src/db/connection.rs#L473).
+Source: [src/db/connection.rs:473](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L473).
 
 ```sql
 PRAGMA foreign_keys = OFF;
@@ -446,7 +450,7 @@ PRAGMA foreign_keys = OFF;
 
 #### Q0034 — `end_bulk_load`
 
-Source: [src/db/connection.rs:516](../src/db/connection.rs#L516).
+Source: [src/db/connection.rs:516](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L516).
 
 ```sql
 DELETE FROM edges
@@ -487,7 +491,7 @@ DELETE FROM edges
 
 #### Q0411 — `purge_legacy_read_cache`
 
-Source: [src/db/connection.rs:597](../src/db/connection.rs#L597).
+Source: [src/db/connection.rs:597](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L597).
 
 ```sql
 SELECT EXISTS (SELECT 1 FROM read_cache)
@@ -495,7 +499,7 @@ SELECT EXISTS (SELECT 1 FROM read_cache)
 
 #### Q0412 — `purge_legacy_read_cache`
 
-Source: [src/db/connection.rs:602](../src/db/connection.rs#L602).
+Source: [src/db/connection.rs:602](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L602).
 
 ```sql
 PRAGMA secure_delete
@@ -503,7 +507,7 @@ PRAGMA secure_delete
 
 #### Q0413 — `purge_legacy_read_cache`
 
-Source: [src/db/connection.rs:604](../src/db/connection.rs#L604).
+Source: [src/db/connection.rs:604](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L604).
 
 ```sql
 PRAGMA secure_delete = ON; DELETE FROM read_cache;
@@ -511,7 +515,7 @@ PRAGMA secure_delete = ON; DELETE FROM read_cache;
 
 #### Q0414 — `purge_legacy_read_cache`
 
-Source: [src/db/connection.rs:608](../src/db/connection.rs#L608).
+Source: [src/db/connection.rs:608](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L608).
 
 ```sql
 PRAGMA secure_delete = {previous};
@@ -519,7 +523,7 @@ PRAGMA secure_delete = {previous};
 
 #### Q0415 — `writable_open_clears_legacy_read_cache_rows`
 
-Source: [src/db/connection.rs:630](../src/db/connection.rs#L630).
+Source: [src/db/connection.rs:630](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L630).
 
 ```sql
 INSERT INTO read_cache (project_id, session_id, file_path, mtime_ns, mode, args_hash, digest, body, token_count, created_at) VALUES ('p', 's', 'src/secret.rs', 0, 'full', 'h', 'd', X'544f4b454e', 1, 0)
@@ -527,7 +531,7 @@ INSERT INTO read_cache (project_id, session_id, file_path, mtime_ns, mode, args_
 
 #### Q0416 — `writable_open_clears_legacy_read_cache_rows`
 
-Source: [src/db/connection.rs:639](../src/db/connection.rs#L639).
+Source: [src/db/connection.rs:639](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L639).
 
 ```sql
 PRAGMA secure_delete
@@ -535,7 +539,7 @@ PRAGMA secure_delete
 
 #### Q0417 — `writable_open_clears_legacy_read_cache_rows`
 
-Source: [src/db/connection.rs:646](../src/db/connection.rs#L646).
+Source: [src/db/connection.rs:646](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L646).
 
 ```sql
 SELECT COUNT(*) FROM read_cache
@@ -543,7 +547,7 @@ SELECT COUNT(*) FROM read_cache
 
 #### Q0418 — `writable_open_clears_legacy_read_cache_rows`
 
-Source: [src/db/connection.rs:661](../src/db/connection.rs#L661).
+Source: [src/db/connection.rs:661](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L661).
 
 ```sql
 PRAGMA secure_delete
@@ -553,7 +557,7 @@ PRAGMA secure_delete
 
 #### Q0035 — `module constant / top-level string`
 
-Source: [src/db/migrations.rs:22](../src/db/migrations.rs#L22).
+Source: [src/db/migrations.rs:22](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L22).
 
 ```sql
 CREATE TABLE IF NOT EXISTS ambiguous_calls (
@@ -569,7 +573,7 @@ CREATE INDEX IF NOT EXISTS idx_ambiguous_calls_file ON ambiguous_calls(file_path
 
 #### Q0036 — `module constant / top-level string`
 
-Source: [src/db/migrations.rs:32](../src/db/migrations.rs#L32).
+Source: [src/db/migrations.rs:32](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L32).
 
 ```sql
 CREATE TRIGGER IF NOT EXISTS trait_dispatch_call_insert
@@ -624,7 +628,7 @@ END;
 
 #### Q0037 — `get_version`
 
-Source: [src/db/migrations.rs:100](../src/db/migrations.rs#L100).
+Source: [src/db/migrations.rs:100](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L100).
 
 ```sql
 PRAGMA user_version
@@ -632,7 +636,7 @@ PRAGMA user_version
 
 #### Q0038 — `set_version`
 
-Source: [src/db/migrations.rs:127](../src/db/migrations.rs#L127).
+Source: [src/db/migrations.rs:127](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L127).
 
 ```sql
 PRAGMA user_version = {version}
@@ -640,7 +644,7 @@ PRAGMA user_version = {version}
 
 #### Q0039 — `create_schema`
 
-Source: [src/db/migrations.rs:147](../src/db/migrations.rs#L147).
+Source: [src/db/migrations.rs:147](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L147).
 
 ```sql
 CREATE TABLE IF NOT EXISTS nodes (
@@ -861,7 +865,7 @@ CREATE TABLE IF NOT EXISTS nodes (
 
 #### Q0040 — `migrate`
 
-Source: [src/db/migrations.rs:405](../src/db/migrations.rs#L405).
+Source: [src/db/migrations.rs:405](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L405).
 
 ```sql
 BEGIN EXCLUSIVE
@@ -869,7 +873,7 @@ BEGIN EXCLUSIVE
 
 #### Q0041 — `migrate`
 
-Source: [src/db/migrations.rs:431](../src/db/migrations.rs#L431).
+Source: [src/db/migrations.rs:431](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L431).
 
 ```sql
 COMMIT
@@ -877,7 +881,7 @@ COMMIT
 
 #### Q0042 — `migrate`
 
-Source: [src/db/migrations.rs:440](../src/db/migrations.rs#L440).
+Source: [src/db/migrations.rs:440](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L440).
 
 ```sql
 ROLLBACK
@@ -885,7 +889,7 @@ ROLLBACK
 
 #### Q0043 — `migrate_v1`
 
-Source: [src/db/migrations.rs:555](../src/db/migrations.rs#L555).
+Source: [src/db/migrations.rs:555](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L555).
 
 ```sql
 CREATE TABLE IF NOT EXISTS nodes (
@@ -947,7 +951,7 @@ CREATE TABLE IF NOT EXISTS nodes (
 
 #### Q0044 — `migrate_v1`
 
-Source: [src/db/migrations.rs:619](../src/db/migrations.rs#L619).
+Source: [src/db/migrations.rs:619](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L619).
 
 ```sql
 CREATE VIRTUAL TABLE IF NOT EXISTS nodes_fts USING fts5(
@@ -979,7 +983,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS nodes_fts USING fts5(
 
 #### Q0045 — `migrate_v1`
 
-Source: [src/db/migrations.rs:653](../src/db/migrations.rs#L653).
+Source: [src/db/migrations.rs:653](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L653).
 
 ```sql
 CREATE INDEX IF NOT EXISTS idx_nodes_kind ON nodes(kind);
@@ -1001,7 +1005,7 @@ CREATE INDEX IF NOT EXISTS idx_nodes_kind ON nodes(kind);
 
 #### Q0046 — `migrate_v2`
 
-Source: [src/db/migrations.rs:685](../src/db/migrations.rs#L685).
+Source: [src/db/migrations.rs:685](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L685).
 
 ```sql
 CREATE TABLE IF NOT EXISTS metadata (
@@ -1012,7 +1016,7 @@ CREATE TABLE IF NOT EXISTS metadata (
 
 #### Q0047 — `migrate_v2`
 
-Source: [src/db/migrations.rs:698](../src/db/migrations.rs#L698).
+Source: [src/db/migrations.rs:698](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L698).
 
 ```sql
 DROP TABLE IF EXISTS schema_versions
@@ -1020,7 +1024,7 @@ DROP TABLE IF EXISTS schema_versions
 
 #### Q0048 — `migrate_v3`
 
-Source: [src/db/migrations.rs:715](../src/db/migrations.rs#L715).
+Source: [src/db/migrations.rs:715](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L715).
 
 ```sql
 ALTER TABLE nodes ADD COLUMN branches INTEGER NOT NULL DEFAULT 0;
@@ -1031,7 +1035,7 @@ ALTER TABLE nodes ADD COLUMN branches INTEGER NOT NULL DEFAULT 0;
 
 #### Q0049 — `migrate_v4`
 
-Source: [src/db/migrations.rs:736](../src/db/migrations.rs#L736).
+Source: [src/db/migrations.rs:736](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L736).
 
 ```sql
 ALTER TABLE nodes ADD COLUMN unsafe_blocks INTEGER NOT NULL DEFAULT 0;
@@ -1041,7 +1045,7 @@ ALTER TABLE nodes ADD COLUMN unsafe_blocks INTEGER NOT NULL DEFAULT 0;
 
 #### Q0050 — `migrate_v5`
 
-Source: [src/db/migrations.rs:761](../src/db/migrations.rs#L761).
+Source: [src/db/migrations.rs:761](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L761).
 
 ```sql
 CREATE TABLE edges_dedup (
@@ -1071,7 +1075,7 @@ CREATE TABLE edges_dedup (
 
 #### Q0051 — `migrate_v6`
 
-Source: [src/db/migrations.rs:802](../src/db/migrations.rs#L802).
+Source: [src/db/migrations.rs:802](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L802).
 
 ```sql
 CREATE INDEX IF NOT EXISTS idx_nodes_lower_name ON nodes(lower(name))
@@ -1079,7 +1083,7 @@ CREATE INDEX IF NOT EXISTS idx_nodes_lower_name ON nodes(lower(name))
 
 #### Q0052 — `migrate_v7`
 
-Source: [src/db/migrations.rs:827](../src/db/migrations.rs#L827).
+Source: [src/db/migrations.rs:827](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L827).
 
 ```sql
 ALTER TABLE nodes ADD COLUMN attrs_start_line INTEGER NOT NULL DEFAULT 0
@@ -1087,7 +1091,7 @@ ALTER TABLE nodes ADD COLUMN attrs_start_line INTEGER NOT NULL DEFAULT 0
 
 #### Q0053 — `migrate_v7`
 
-Source: [src/db/migrations.rs:837](../src/db/migrations.rs#L837).
+Source: [src/db/migrations.rs:837](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L837).
 
 ```sql
 UPDATE nodes SET attrs_start_line = start_line WHERE attrs_start_line = 0
@@ -1095,7 +1099,7 @@ UPDATE nodes SET attrs_start_line = start_line WHERE attrs_start_line = 0
 
 #### Q0054 — `migrate_v8`
 
-Source: [src/db/migrations.rs:860](../src/db/migrations.rs#L860).
+Source: [src/db/migrations.rs:860](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L860).
 
 ```sql
 CREATE TABLE IF NOT EXISTS memory_decisions (
@@ -1148,7 +1152,7 @@ CREATE TABLE IF NOT EXISTS memory_decisions (
 
 #### Q0055 — `migrate_v9`
 
-Source: [src/db/migrations.rs:931](../src/db/migrations.rs#L931).
+Source: [src/db/migrations.rs:931](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L931).
 
 ```sql
 CREATE TABLE IF NOT EXISTS read_cache (
@@ -1171,7 +1175,7 @@ CREATE TABLE IF NOT EXISTS read_cache (
 
 #### Q0056 — `migrate_v9`
 
-Source: [src/db/migrations.rs:960](../src/db/migrations.rs#L960).
+Source: [src/db/migrations.rs:960](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L960).
 
 ```sql
 PRAGMA table_info(nodes)
@@ -1179,7 +1183,7 @@ PRAGMA table_info(nodes)
 
 #### Q0057 — `migrate_v9`
 
-Source: [src/db/migrations.rs:982](../src/db/migrations.rs#L982).
+Source: [src/db/migrations.rs:982](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L982).
 
 ```sql
 ALTER TABLE nodes ADD COLUMN parent_id TEXT
@@ -1187,7 +1191,7 @@ ALTER TABLE nodes ADD COLUMN parent_id TEXT
 
 #### Q0058 — `migrate_v9`
 
-Source: [src/db/migrations.rs:996](../src/db/migrations.rs#L996).
+Source: [src/db/migrations.rs:996](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L996).
 
 ```sql
 SELECT 1 FROM sqlite_master WHERE type='table' AND name='edges'
@@ -1195,7 +1199,7 @@ SELECT 1 FROM sqlite_master WHERE type='table' AND name='edges'
 
 #### Q0059 — `migrate_v9`
 
-Source: [src/db/migrations.rs:1018](../src/db/migrations.rs#L1018).
+Source: [src/db/migrations.rs:1018](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1018).
 
 ```sql
 UPDATE nodes SET parent_id = (
@@ -1207,7 +1211,7 @@ UPDATE nodes SET parent_id = (
 
 #### Q0060 — `migrate_v9`
 
-Source: [src/db/migrations.rs:1031](../src/db/migrations.rs#L1031).
+Source: [src/db/migrations.rs:1031](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1031).
 
 ```sql
 DELETE FROM edges WHERE kind = 'contains'
@@ -1215,7 +1219,7 @@ DELETE FROM edges WHERE kind = 'contains'
 
 #### Q0061 — `migrate_v9`
 
-Source: [src/db/migrations.rs:1040](../src/db/migrations.rs#L1040).
+Source: [src/db/migrations.rs:1040](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1040).
 
 ```sql
 CREATE INDEX IF NOT EXISTS idx_nodes_parent_id ON nodes(parent_id)
@@ -1223,7 +1227,7 @@ CREATE INDEX IF NOT EXISTS idx_nodes_parent_id ON nodes(parent_id)
 
 #### Q0062 — `migrate_v10`
 
-Source: [src/db/migrations.rs:1062](../src/db/migrations.rs#L1062).
+Source: [src/db/migrations.rs:1062](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1062).
 
 ```sql
 CREATE TABLE IF NOT EXISTS node_fingerprints (
@@ -1243,7 +1247,7 @@ CREATE TABLE IF NOT EXISTS node_fingerprints (
 
 #### Q0063 — `migrate_v11`
 
-Source: [src/db/migrations.rs:1115](../src/db/migrations.rs#L1115).
+Source: [src/db/migrations.rs:1115](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1115).
 
 ```sql
 ALTER TABLE nodes ADD COLUMN {col} INTEGER NOT NULL DEFAULT 0
@@ -1251,7 +1255,7 @@ ALTER TABLE nodes ADD COLUMN {col} INTEGER NOT NULL DEFAULT 0
 
 #### Q0064 — `migrate_v12`
 
-Source: [src/db/migrations.rs:1138](../src/db/migrations.rs#L1138).
+Source: [src/db/migrations.rs:1138](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1138).
 
 ```sql
 CREATE VIRTUAL TABLE IF NOT EXISTS executable_body_fts USING fts5(
@@ -1273,7 +1277,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS executable_body_fts USING fts5(
 
 #### Q0065 — `migrate_v12`
 
-Source: [src/db/migrations.rs:1161](../src/db/migrations.rs#L1161).
+Source: [src/db/migrations.rs:1161](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1161).
 
 ```sql
 SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'edges'
@@ -1281,7 +1285,7 @@ SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'edges'
 
 #### Q0066 — `migrate_v13`
 
-Source: [src/db/migrations.rs:1198](../src/db/migrations.rs#L1198).
+Source: [src/db/migrations.rs:1198](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1198).
 
 ```sql
 CREATE TABLE IF NOT EXISTS trait_dispatch_callers (
@@ -1297,7 +1301,7 @@ CREATE TABLE IF NOT EXISTS trait_dispatch_callers (
 
 #### Q0067 — `migrate_v13`
 
-Source: [src/db/migrations.rs:1216](../src/db/migrations.rs#L1216).
+Source: [src/db/migrations.rs:1216](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1216).
 
 ```sql
 SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'edges'
@@ -1305,7 +1309,7 @@ SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'edges'
 
 #### Q0068 — `migrate_v14`
 
-Source: [src/db/migrations.rs:1292](../src/db/migrations.rs#L1292).
+Source: [src/db/migrations.rs:1292](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1292).
 
 ```sql
 SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'edges'
@@ -1313,7 +1317,7 @@ SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'edges'
 
 #### Q0069 — `migrate_v14`
 
-Source: [src/db/migrations.rs:1312](../src/db/migrations.rs#L1312).
+Source: [src/db/migrations.rs:1312](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1312).
 
 ```sql
 DELETE FROM edges
@@ -1325,7 +1329,7 @@ DELETE FROM edges
 
 #### Q0070 — `migrate_v14`
 
-Source: [src/db/migrations.rs:1329](../src/db/migrations.rs#L1329).
+Source: [src/db/migrations.rs:1329](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1329).
 
 ```sql
 ALTER TABLE nodes ADD COLUMN search_terms TEXT NOT NULL DEFAULT ''
@@ -1333,7 +1337,7 @@ ALTER TABLE nodes ADD COLUMN search_terms TEXT NOT NULL DEFAULT ''
 
 #### Q0071 — `migrate_v14`
 
-Source: [src/db/migrations.rs:1341](../src/db/migrations.rs#L1341).
+Source: [src/db/migrations.rs:1341](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1341).
 
 ```sql
 DROP TRIGGER IF EXISTS nodes_fts_insert;
@@ -1344,7 +1348,7 @@ DROP TRIGGER IF EXISTS nodes_fts_insert;
 
 #### Q0072 — `migrate_v14`
 
-Source: [src/db/migrations.rs:1356](../src/db/migrations.rs#L1356).
+Source: [src/db/migrations.rs:1356](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1356).
 
 ```sql
 SELECT rowid, name, qualified_name FROM nodes
@@ -1352,7 +1356,7 @@ SELECT rowid, name, qualified_name FROM nodes
 
 #### Q0073 — `migrate_v14`
 
-Source: [src/db/migrations.rs:1387](../src/db/migrations.rs#L1387).
+Source: [src/db/migrations.rs:1387](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1387).
 
 ```sql
 UPDATE nodes SET search_terms = ?1 WHERE rowid = ?2
@@ -1360,7 +1364,7 @@ UPDATE nodes SET search_terms = ?1 WHERE rowid = ?2
 
 #### Q0074 — `migrate_v14`
 
-Source: [src/db/migrations.rs:1400](../src/db/migrations.rs#L1400).
+Source: [src/db/migrations.rs:1400](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1400).
 
 ```sql
 CREATE VIRTUAL TABLE nodes_fts USING fts5(
@@ -1391,7 +1395,7 @@ CREATE VIRTUAL TABLE nodes_fts USING fts5(
 
 #### Q0075 — `table_exists`
 
-Source: [src/db/migrations.rs:1459](../src/db/migrations.rs#L1459).
+Source: [src/db/migrations.rs:1459](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1459).
 
 ```sql
 SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1
@@ -1399,7 +1403,7 @@ SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1
 
 #### Q0076 — `migrate_v15`
 
-Source: [src/db/migrations.rs:1497](../src/db/migrations.rs#L1497).
+Source: [src/db/migrations.rs:1497](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1497).
 
 ```sql
 CREATE INDEX IF NOT EXISTS idx_nodes_kind ON nodes(kind);
@@ -1411,7 +1415,7 @@ CREATE INDEX IF NOT EXISTS idx_nodes_kind ON nodes(kind);
 
 #### Q0077 — `migrate_v15`
 
-Source: [src/db/migrations.rs:1513](../src/db/migrations.rs#L1513).
+Source: [src/db/migrations.rs:1513](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1513).
 
 ```sql
 CREATE INDEX IF NOT EXISTS idx_edges_source_kind ON edges(source, kind);
@@ -1423,7 +1427,7 @@ CREATE INDEX IF NOT EXISTS idx_edges_source_kind ON edges(source, kind);
 
 #### Q0078 — `migrate_v15`
 
-Source: [src/db/migrations.rs:1529](../src/db/migrations.rs#L1529).
+Source: [src/db/migrations.rs:1529](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1529).
 
 ```sql
 CREATE INDEX IF NOT EXISTS idx_unresolved_refs_from_node_id ON unresolved_refs(from_node_id);
@@ -1433,7 +1437,7 @@ CREATE INDEX IF NOT EXISTS idx_unresolved_refs_from_node_id ON unresolved_refs(f
 
 #### Q0079 — `migrate_v15`
 
-Source: [src/db/migrations.rs:1548](../src/db/migrations.rs#L1548).
+Source: [src/db/migrations.rs:1548](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1548).
 
 ```sql
 DROP TRIGGER IF EXISTS nodes_fts_insert;
@@ -1460,7 +1464,7 @@ DROP TRIGGER IF EXISTS nodes_fts_insert;
 
 #### Q0080 — `node_columns`
 
-Source: [src/db/migrations.rs:1593](../src/db/migrations.rs#L1593).
+Source: [src/db/migrations.rs:1593](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1593).
 
 ```sql
 PRAGMA table_info(nodes)
@@ -1468,7 +1472,7 @@ PRAGMA table_info(nodes)
 
 #### Q0081 — `migrate_v16`
 
-Source: [src/db/migrations.rs:1640](../src/db/migrations.rs#L1640).
+Source: [src/db/migrations.rs:1640](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1640).
 
 ```sql
 ALTER TABLE files ADD COLUMN kind TEXT NOT NULL DEFAULT 'code';
@@ -1476,7 +1480,7 @@ ALTER TABLE files ADD COLUMN kind TEXT NOT NULL DEFAULT 'code';
 
 #### Q0082 — `indexes_naming`
 
-Source: [src/db/migrations.rs:1677](../src/db/migrations.rs#L1677).
+Source: [src/db/migrations.rs:1677](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1677).
 
 ```sql
 SELECT name FROM sqlite_master
@@ -1485,7 +1489,7 @@ SELECT name FROM sqlite_master
 
 #### Q0083 — `table_columns`
 
-Source: [src/db/migrations.rs:1701](../src/db/migrations.rs#L1701).
+Source: [src/db/migrations.rs:1701](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1701).
 
 ```sql
 PRAGMA table_info({table})
@@ -1493,7 +1497,7 @@ PRAGMA table_info({table})
 
 #### Q0084 — `migrate_v18`
 
-Source: [src/db/migrations.rs:1751](../src/db/migrations.rs#L1751).
+Source: [src/db/migrations.rs:1751](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1751).
 
 ```sql
 PRAGMA table_info(edges)
@@ -1501,7 +1505,7 @@ PRAGMA table_info(edges)
 
 #### Q0085 — `migrate_v18`
 
-Source: [src/db/migrations.rs:1780](../src/db/migrations.rs#L1780).
+Source: [src/db/migrations.rs:1780](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1780).
 
 ```sql
 DROP INDEX IF EXISTS "{index}";
@@ -1509,7 +1513,7 @@ DROP INDEX IF EXISTS "{index}";
 
 #### Q0086 — `migrate_v18`
 
-Source: [src/db/migrations.rs:1787](../src/db/migrations.rs#L1787).
+Source: [src/db/migrations.rs:1787](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1787).
 
 ```sql
 ALTER TABLE edges DROP COLUMN resolved_by;
@@ -1517,7 +1521,7 @@ ALTER TABLE edges DROP COLUMN resolved_by;
 
 #### Q0087 — `migrate_v18`
 
-Source: [src/db/migrations.rs:1794](../src/db/migrations.rs#L1794).
+Source: [src/db/migrations.rs:1794](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1794).
 
 ```sql
 ALTER TABLE edges ADD COLUMN resolved_by INTEGER;
@@ -1525,7 +1529,7 @@ ALTER TABLE edges ADD COLUMN resolved_by INTEGER;
 
 #### Q0405 — `migrate_v19`
 
-Source: [src/db/migrations.rs:1819](../src/db/migrations.rs#L1819).
+Source: [src/db/migrations.rs:1819](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1819).
 
 ```sql
 ALTER TABLE unresolved_refs
@@ -1534,7 +1538,7 @@ ALTER TABLE unresolved_refs
 
 #### Q0406 — `migrate_v19`
 
-Source: [src/db/migrations.rs:1835](../src/db/migrations.rs#L1835).
+Source: [src/db/migrations.rs:1835](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1835).
 
 ```sql
 SELECT id, reference_name FROM unresolved_refs
@@ -1543,7 +1547,7 @@ SELECT id, reference_name FROM unresolved_refs
 
 #### Q0407 — `migrate_v19`
 
-Source: [src/db/migrations.rs:1858](../src/db/migrations.rs#L1858).
+Source: [src/db/migrations.rs:1858](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1858).
 
 ```sql
 UPDATE unresolved_refs SET reference_leaf = ?1 WHERE id = ?2
@@ -1551,7 +1555,7 @@ UPDATE unresolved_refs SET reference_leaf = ?1 WHERE id = ?2
 
 #### Q0408 — `migrate_v19`
 
-Source: [src/db/migrations.rs:1878](../src/db/migrations.rs#L1878).
+Source: [src/db/migrations.rs:1878](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1878).
 
 ```sql
 CREATE INDEX IF NOT EXISTS idx_unresolved_refs_reference_leaf
@@ -1562,7 +1566,7 @@ CREATE INDEX IF NOT EXISTS idx_unresolved_refs_reference_leaf
 
 #### Q0088 — `clear`
 
-Source: [src/db/queries/clear.rs:13](../src/db/queries/clear.rs#L13).
+Source: [src/db/queries/clear.rs:13](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/clear.rs#L13).
 
 ```sql
 DELETE FROM vectors;
@@ -1578,7 +1582,7 @@ DELETE FROM vectors;
 
 #### Q0089 — `rebuild_ruby_reopenings`
 
-Source: [src/db/queries/edges.rs:15](../src/db/queries/edges.rs#L15).
+Source: [src/db/queries/edges.rs:15](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L15).
 
 ```sql
 BEGIN
@@ -1586,7 +1590,7 @@ BEGIN
 
 #### Q0090 — `rebuild_ruby_reopenings`
 
-Source: [src/db/queries/edges.rs:25](../src/db/queries/edges.rs#L25).
+Source: [src/db/queries/edges.rs:25](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L25).
 
 ```sql
 DELETE FROM edges WHERE kind = 'reopens'
@@ -1594,7 +1598,7 @@ DELETE FROM edges WHERE kind = 'reopens'
 
 #### Q0091 — `rebuild_ruby_reopenings`
 
-Source: [src/db/queries/edges.rs:29](../src/db/queries/edges.rs#L29).
+Source: [src/db/queries/edges.rs:29](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L29).
 
 ```sql
 INSERT INTO edges (source, target, kind, line)
@@ -1626,7 +1630,7 @@ INSERT INTO edges (source, target, kind, line)
 
 #### Q0092 — `rebuild_ruby_reopenings`
 
-Source: [src/db/queries/edges.rs:64](../src/db/queries/edges.rs#L64).
+Source: [src/db/queries/edges.rs:64](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L64).
 
 ```sql
 COMMIT
@@ -1634,7 +1638,7 @@ COMMIT
 
 #### Q0093 — `rebuild_ruby_reopenings`
 
-Source: [src/db/queries/edges.rs:72](../src/db/queries/edges.rs#L72).
+Source: [src/db/queries/edges.rs:72](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L72).
 
 ```sql
 ROLLBACK
@@ -1642,7 +1646,7 @@ ROLLBACK
 
 #### Q0094 — `insert_edge`
 
-Source: [src/db/queries/edges.rs:88](../src/db/queries/edges.rs#L88).
+Source: [src/db/queries/edges.rs:88](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L88).
 
 ```sql
 UPDATE nodes SET parent_id = ?1 WHERE id = ?2
@@ -1650,7 +1654,7 @@ UPDATE nodes SET parent_id = ?1 WHERE id = ?2
 
 #### Q0095 — `insert_edge`
 
-Source: [src/db/queries/edges.rs:101](../src/db/queries/edges.rs#L101).
+Source: [src/db/queries/edges.rs:101](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L101).
 
 ```sql
 INSERT INTO edges (source, target, kind, line, resolved_by) SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM nodes WHERE id = ?1) AND EXISTS (SELECT 1 FROM nodes WHERE id = ?2){EDGE_UPSERT_CLAUSE}
@@ -1658,7 +1662,7 @@ INSERT INTO edges (source, target, kind, line, resolved_by) SELECT ?1, ?2, ?3, ?
 
 #### Q0096 — `insert_edges`
 
-Source: [src/db/queries/edges.rs:135](../src/db/queries/edges.rs#L135).
+Source: [src/db/queries/edges.rs:135](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L135).
 
 ```sql
 BEGIN
@@ -1666,7 +1670,7 @@ BEGIN
 
 #### Q0097 — `insert_edges`
 
-Source: [src/db/queries/edges.rs:148](../src/db/queries/edges.rs#L148).
+Source: [src/db/queries/edges.rs:148](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L148).
 
 ```sql
 INSERT INTO edges (source, target, kind, line, resolved_by) SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM nodes WHERE id = ?1) AND EXISTS (SELECT 1 FROM nodes WHERE id = ?2){EDGE_UPSERT_CLAUSE}
@@ -1674,7 +1678,7 @@ INSERT INTO edges (source, target, kind, line, resolved_by) SELECT ?1, ?2, ?3, ?
 
 #### Q0098 — `insert_edges`
 
-Source: [src/db/queries/edges.rs:161](../src/db/queries/edges.rs#L161).
+Source: [src/db/queries/edges.rs:161](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L161).
 
 ```sql
 UPDATE nodes SET parent_id = ?1 WHERE id = ?2
@@ -1682,7 +1686,7 @@ UPDATE nodes SET parent_id = ?1 WHERE id = ?2
 
 #### Q0099 — `insert_edges`
 
-Source: [src/db/queries/edges.rs:196](../src/db/queries/edges.rs#L196).
+Source: [src/db/queries/edges.rs:196](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L196).
 
 ```sql
 COMMIT
@@ -1690,7 +1694,7 @@ COMMIT
 
 #### Q0100 — `get_outgoing_edges`
 
-Source: [src/db/queries/edges.rs:218](../src/db/queries/edges.rs#L218).
+Source: [src/db/queries/edges.rs:218](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L218).
 
 ```sql
 SELECT source, target, kind, line, resolved_by FROM edges WHERE source = ?1
@@ -1698,7 +1702,7 @@ SELECT source, target, kind, line, resolved_by FROM edges WHERE source = ?1
 
 #### Q0101 — `get_outgoing_edges`
 
-Source: [src/db/queries/edges.rs:235](../src/db/queries/edges.rs#L235).
+Source: [src/db/queries/edges.rs:235](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L235).
 
 ```sql
 SELECT source, target, kind, line, resolved_by FROM edges WHERE source = ?1 AND kind IN ({})
@@ -1706,7 +1710,7 @@ SELECT source, target, kind, line, resolved_by FROM edges WHERE source = ?1 AND 
 
 #### Q0102 — `get_incoming_edges`
 
-Source: [src/db/queries/edges.rs:270](../src/db/queries/edges.rs#L270).
+Source: [src/db/queries/edges.rs:270](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L270).
 
 ```sql
 SELECT source, target, kind, line, resolved_by FROM edges WHERE target = ?1
@@ -1714,7 +1718,7 @@ SELECT source, target, kind, line, resolved_by FROM edges WHERE target = ?1
 
 #### Q0103 — `get_incoming_edges`
 
-Source: [src/db/queries/edges.rs:287](../src/db/queries/edges.rs#L287).
+Source: [src/db/queries/edges.rs:287](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L287).
 
 ```sql
 SELECT source, target, kind, line, resolved_by FROM edges WHERE target = ?1 AND kind IN ({})
@@ -1722,7 +1726,7 @@ SELECT source, target, kind, line, resolved_by FROM edges WHERE target = ?1 AND 
 
 #### Q0104 — `rebuild_trait_dispatch_callers`
 
-Source: [src/db/queries/edges.rs:316](../src/db/queries/edges.rs#L316).
+Source: [src/db/queries/edges.rs:316](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L316).
 
 ```sql
 DELETE FROM trait_dispatch_callers;
@@ -1745,7 +1749,7 @@ DELETE FROM trait_dispatch_callers;
 
 #### Q0105 — `refresh_trait_dispatch_callers`
 
-Source: [src/db/queries/edges.rs:346](../src/db/queries/edges.rs#L346).
+Source: [src/db/queries/edges.rs:346](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L346).
 
 ```sql
 SELECT caller.id, caller.kind, caller.name, caller.qualified_name, caller.file_path,
@@ -1769,7 +1773,7 @@ SELECT caller.id, caller.kind, caller.name, caller.qualified_name, caller.file_p
 
 #### Q0106 — `get_incoming_edges_bulk`
 
-Source: [src/db/queries/edges.rs:461](../src/db/queries/edges.rs#L461).
+Source: [src/db/queries/edges.rs:461](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L461).
 
 ```sql
 SELECT source, target, kind, line, resolved_by FROM edges WHERE target IN ({})
@@ -1777,7 +1781,7 @@ SELECT source, target, kind, line, resolved_by FROM edges WHERE target IN ({})
 
 #### Q0107 — `get_incoming_edges_bulk`
 
-Source: [src/db/queries/edges.rs:472](../src/db/queries/edges.rs#L472).
+Source: [src/db/queries/edges.rs:472](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L472).
 
 ```sql
 SELECT source, target, kind, line, resolved_by FROM edges WHERE target IN ({}) AND kind IN ({})
@@ -1785,7 +1789,7 @@ SELECT source, target, kind, line, resolved_by FROM edges WHERE target IN ({}) A
 
 #### Q0108 — `get_test_annotated_node_ids`
 
-Source: [src/db/queries/edges.rs:504](../src/db/queries/edges.rs#L504).
+Source: [src/db/queries/edges.rs:504](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L504).
 
 ```sql
 SELECT DISTINCT e.target FROM edges e JOIN nodes n ON e.source = n.id WHERE n.kind = 'annotation_usage' AND n.name = 'test' AND e.kind = 'annotates' AND e.target IN ({})
@@ -1793,7 +1797,7 @@ SELECT DISTINCT e.target FROM edges e JOIN nodes n ON e.source = n.id WHERE n.ki
 
 #### Q0109 — `get_annotation_histogram`
 
-Source: [src/db/queries/edges.rs:552](../src/db/queries/edges.rs#L552).
+Source: [src/db/queries/edges.rs:552](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L552).
 
 ```sql
 SELECT name, COUNT(*) AS n FROM nodes WHERE kind = 'annotation_usage' AND
@@ -1801,7 +1805,7 @@ SELECT name, COUNT(*) AS n FROM nodes WHERE kind = 'annotation_usage' AND
 
 #### Q0110 — `get_annotation_histogram`
 
-Source: [src/db/queries/edges.rs:561](../src/db/queries/edges.rs#L561).
+Source: [src/db/queries/edges.rs:561](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L561).
 
 ```sql
 SELECT name, COUNT(*) AS n FROM nodes WHERE kind = 'annotation_usage' GROUP BY name ORDER BY n DESC, name ASC
@@ -1809,7 +1813,7 @@ SELECT name, COUNT(*) AS n FROM nodes WHERE kind = 'annotation_usage' GROUP BY n
 
 #### Q0111 — `get_annotation_sites`
 
-Source: [src/db/queries/edges.rs:612](../src/db/queries/edges.rs#L612).
+Source: [src/db/queries/edges.rs:612](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L612).
 
 ```sql
 SELECT a.name AS annotation, a.file_path AS a_file, a.start_line AS a_line, t.id AS target_id, t.name AS target_name, t.kind AS target_kind, t.file_path AS target_file, t.start_line AS target_line, t.qualified_name AS target_qname FROM edges e JOIN nodes a ON e.source = a.id JOIN nodes t ON e.target = t.id WHERE a.kind = 'annotation_usage' AND e.kind = 'annotates'
@@ -1817,7 +1821,7 @@ SELECT a.name AS annotation, a.file_path AS a_file, a.start_line AS a_line, t.id
 
 #### Q0112 — `get_files_with_test_annotations`
 
-Source: [src/db/queries/edges.rs:679](../src/db/queries/edges.rs#L679).
+Source: [src/db/queries/edges.rs:679](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L679).
 
 ```sql
 SELECT DISTINCT t.file_path FROM edges e JOIN nodes n ON e.source = n.id JOIN nodes t ON e.target = t.id WHERE n.kind = 'annotation_usage' AND n.name = 'test' AND e.kind = 'annotates' AND t.kind IN ('function', 'method', 'singleton_method')
@@ -1825,7 +1829,7 @@ SELECT DISTINCT t.file_path FROM edges e JOIN nodes n ON e.source = n.id JOIN no
 
 #### Q0113 — `get_skip_test_coverage_node_ids`
 
-Source: [src/db/queries/edges.rs:709](../src/db/queries/edges.rs#L709).
+Source: [src/db/queries/edges.rs:709](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L709).
 
 ```sql
 SELECT id FROM nodes WHERE docstring LIKE '%skip-test-coverage%'
@@ -1833,7 +1837,7 @@ SELECT id FROM nodes WHERE docstring LIKE '%skip-test-coverage%'
 
 #### Q0114 — `get_nodes_by_name`
 
-Source: [src/db/queries/edges.rs:738](../src/db/queries/edges.rs#L738).
+Source: [src/db/queries/edges.rs:738](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L738).
 
 ```sql
 SELECT id, kind, name, qualified_name, file_path,
@@ -1846,7 +1850,7 @@ SELECT id, kind, name, qualified_name, file_path,
 
 #### Q0115 — `get_nodes_by_qualified_name`
 
-Source: [src/db/queries/edges.rs:763](../src/db/queries/edges.rs#L763).
+Source: [src/db/queries/edges.rs:763](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L763).
 
 ```sql
 SELECT id, kind, name, qualified_name, file_path,
@@ -1858,7 +1862,7 @@ SELECT id, kind, name, qualified_name, file_path,
 
 #### Q0116 — `get_nodes_by_qualified_name`
 
-Source: [src/db/queries/edges.rs:798](../src/db/queries/edges.rs#L798).
+Source: [src/db/queries/edges.rs:798](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L798).
 
 ```sql
 SELECT id, kind, name, qualified_name, file_path,
@@ -1871,7 +1875,7 @@ SELECT id, kind, name, qualified_name, file_path,
 
 #### Q0117 — `get_nodes_by_qualified_name`
 
-Source: [src/db/queries/edges.rs:808](../src/db/queries/edges.rs#L808).
+Source: [src/db/queries/edges.rs:808](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L808).
 
 ```sql
 SELECT id, kind, name, qualified_name, file_path,
@@ -1884,7 +1888,7 @@ SELECT id, kind, name, qualified_name, file_path,
 
 #### Q0118 — `get_ranked_nodes_by_edge_kind`
 
-Source: [src/db/queries/edges.rs:882](../src/db/queries/edges.rs#L882).
+Source: [src/db/queries/edges.rs:882](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L882).
 
 ```sql
 SELECT n.id, n.kind, n.name, n.qualified_name, n.file_path,
@@ -1901,7 +1905,7 @@ SELECT n.id, n.kind, n.name, n.qualified_name, n.file_path,
 
 #### Q0119 — `get_largest_nodes`
 
-Source: [src/db/queries/edges.rs:954](../src/db/queries/edges.rs#L954).
+Source: [src/db/queries/edges.rs:954](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L954).
 
 ```sql
 SELECT id, kind, name, qualified_name, file_path,
@@ -1916,7 +1920,7 @@ SELECT id, kind, name, qualified_name, file_path,
 
 #### Q0120 — `get_file_coupling`
 
-Source: [src/db/queries/edges.rs:1021](../src/db/queries/edges.rs#L1021).
+Source: [src/db/queries/edges.rs:1021](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1021).
 
 ```sql
 SELECT {group_alias}.file_path, COUNT(DISTINCT {count_alias}.file_path) AS coupling
@@ -1933,7 +1937,7 @@ SELECT {group_alias}.file_path, COUNT(DISTINCT {count_alias}.file_path) AS coupl
 
 #### Q0121 — `get_inheritance_depth`
 
-Source: [src/db/queries/edges.rs:1096](../src/db/queries/edges.rs#L1096).
+Source: [src/db/queries/edges.rs:1096](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1096).
 
 ```sql
 WITH RECURSIVE hierarchy(leaf_id, current_id, depth, path) AS (
@@ -1967,7 +1971,7 @@ WITH RECURSIVE hierarchy(leaf_id, current_id, depth, path) AS (
 
 #### Q0122 — `get_node_distribution`
 
-Source: [src/db/queries/edges.rs:1162](../src/db/queries/edges.rs#L1162).
+Source: [src/db/queries/edges.rs:1162](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1162).
 
 ```sql
 SELECT file_path, kind, COUNT(*) AS cnt FROM nodes
@@ -1975,7 +1979,7 @@ SELECT file_path, kind, COUNT(*) AS cnt FROM nodes
 
 #### Q0123 — `get_call_edges`
 
-Source: [src/db/queries/edges.rs:1210](../src/db/queries/edges.rs#L1210).
+Source: [src/db/queries/edges.rs:1210](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1210).
 
 ```sql
 SELECT e.source, e.target FROM edges e
@@ -1985,7 +1989,7 @@ SELECT e.source, e.target FROM edges e
 
 #### Q0124 — `get_call_edges`
 
-Source: [src/db/queries/edges.rs:1218](../src/db/queries/edges.rs#L1218).
+Source: [src/db/queries/edges.rs:1218](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1218).
 
 ```sql
 SELECT source, target FROM edges WHERE kind = 'calls'
@@ -1993,7 +1997,7 @@ SELECT source, target FROM edges WHERE kind = 'calls'
 
 #### Q0125 — `get_call_edges_with_lines`
 
-Source: [src/db/queries/edges.rs:1261](../src/db/queries/edges.rs#L1261).
+Source: [src/db/queries/edges.rs:1261](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1261).
 
 ```sql
 SELECT e.source, e.target, e.line FROM edges e
@@ -2003,7 +2007,7 @@ SELECT e.source, e.target, e.line FROM edges e
 
 #### Q0126 — `get_call_edges_with_lines`
 
-Source: [src/db/queries/edges.rs:1269](../src/db/queries/edges.rs#L1269).
+Source: [src/db/queries/edges.rs:1269](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1269).
 
 ```sql
 SELECT source, target, line FROM edges WHERE kind = 'calls'
@@ -2011,7 +2015,7 @@ SELECT source, target, line FROM edges WHERE kind = 'calls'
 
 #### Q0127 — `get_complexity_ranked`
 
-Source: [src/db/queries/edges.rs:1336](../src/db/queries/edges.rs#L1336).
+Source: [src/db/queries/edges.rs:1336](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1336).
 
 ```sql
 SELECT n.id, n.kind, n.name, n.qualified_name, n.file_path,
@@ -2031,7 +2035,7 @@ SELECT n.id, n.kind, n.name, n.qualified_name, n.file_path,
 
 #### Q0433 — `count_undocumented_public_symbols`
 
-Source: [src/db/queries/edges.rs:1468](../src/db/queries/edges.rs#L1468).
+Source: [src/db/queries/edges.rs:1468](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1468).
 
 ```sql
 SELECT COUNT(*)
@@ -2045,7 +2049,7 @@ SELECT COUNT(*)
 
 #### Q0434 — `count_undocumented_public_symbols`
 
-Source: [src/db/queries/edges.rs:1478](../src/db/queries/edges.rs#L1478).
+Source: [src/db/queries/edges.rs:1478](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1478).
 
 ```sql
 SELECT COUNT(*)
@@ -2058,7 +2062,7 @@ SELECT COUNT(*)
 
 #### Q0128 — `get_undocumented_public_symbols`
 
-Source: [src/db/queries/edges.rs:1525](../src/db/queries/edges.rs#L1525).
+Source: [src/db/queries/edges.rs:1525](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1525).
 
 ```sql
 SELECT id, kind, name, qualified_name, file_path,
@@ -2076,7 +2080,7 @@ SELECT id, kind, name, qualified_name, file_path,
 
 #### Q0129 — `get_undocumented_public_symbols`
 
-Source: [src/db/queries/edges.rs:1541](../src/db/queries/edges.rs#L1541).
+Source: [src/db/queries/edges.rs:1541](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1541).
 
 ```sql
 SELECT id, kind, name, qualified_name, file_path,
@@ -2093,7 +2097,7 @@ SELECT id, kind, name, qualified_name, file_path,
 
 #### Q0130 — `get_god_classes_filtered`
 
-Source: [src/db/queries/edges.rs:1585](../src/db/queries/edges.rs#L1585).
+Source: [src/db/queries/edges.rs:1585](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1585).
 
 ```sql
 SELECT n.id, n.kind, n.name, n.qualified_name, n.file_path,
@@ -2115,7 +2119,7 @@ SELECT n.id, n.kind, n.name, n.qualified_name, n.file_path,
 
 #### Q0131 — `get_all_edges`
 
-Source: [src/db/queries/edges.rs:1539](../src/db/queries/edges.rs#L1539).
+Source: [src/db/queries/edges.rs:1539](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1539).
 
 ```sql
 SELECT source, target, kind, line, resolved_by FROM edges
@@ -2123,7 +2127,7 @@ SELECT source, target, kind, line, resolved_by FROM edges
 
 #### Q0132 — `get_edges_by_kind`
 
-Source: [src/db/queries/edges.rs:1560](../src/db/queries/edges.rs#L1560).
+Source: [src/db/queries/edges.rs:1560](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1560).
 
 ```sql
 SELECT source, target, kind, line, resolved_by FROM edges WHERE kind = ?1
@@ -2131,7 +2135,7 @@ SELECT source, target, kind, line, resolved_by FROM edges WHERE kind = ?1
 
 #### Q0133 — `get_edges_by_kinds`
 
-Source: [src/db/queries/edges.rs:1583](../src/db/queries/edges.rs#L1583).
+Source: [src/db/queries/edges.rs:1583](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1583).
 
 ```sql
 SELECT source, target, kind, line, resolved_by FROM edges WHERE kind IN ({})
@@ -2139,7 +2143,7 @@ SELECT source, target, kind, line, resolved_by FROM edges WHERE kind IN ({})
 
 #### Q0134 — `variant_group_candidates`
 
-Source: [src/db/queries/edges.rs:1635](../src/db/queries/edges.rs#L1635).
+Source: [src/db/queries/edges.rs:1635](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1635).
 
 ```sql
 SELECT 'rs' || char(1) || n.qualified_name, n.id FROM nodes n JOIN edges e ON e.target = n.id AND e.kind = 'annotates' JOIN nodes a ON a.id = e.source WHERE a.kind = 'annotation_usage' AND a.name IN ('cfg', 'cfg_attr') AND lower(n.file_path) LIKE '%.rs' AND n.kind IN ({kinds})
@@ -2147,7 +2151,7 @@ SELECT 'rs' || char(1) || n.qualified_name, n.id FROM nodes n JOIN edges e ON e.
 
 #### Q0135 — `go_variant_candidates`
 
-Source: [src/db/queries/edges.rs:1667](../src/db/queries/edges.rs#L1667).
+Source: [src/db/queries/edges.rs:1667](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1667).
 
 ```sql
 SELECT file_path, name, id FROM nodes                    WHERE kind = 'function' AND lower(file_path) LIKE '%.go'                      AND name IN (                        SELECT name FROM nodes                        WHERE kind = 'function' AND lower(file_path) LIKE '%.go'                        GROUP BY name HAVING COUNT(*) >= 2                      )
@@ -2155,7 +2159,7 @@ SELECT file_path, name, id FROM nodes                    WHERE kind = 'function'
 
 #### Q0136 — `calls_edges_into`
 
-Source: [src/db/queries/edges.rs:1700](../src/db/queries/edges.rs#L1700).
+Source: [src/db/queries/edges.rs:1700](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1700).
 
 ```sql
 SELECT source, target, kind, line, resolved_by FROM edges WHERE kind = 'calls' AND target IN ({})
@@ -2163,7 +2167,7 @@ SELECT source, target, kind, line, resolved_by FROM edges WHERE kind = 'calls' A
 
 #### Q0137 — `get_top_degree_nodes`
 
-Source: [src/db/queries/edges.rs:1740](../src/db/queries/edges.rs#L1740).
+Source: [src/db/queries/edges.rs:1740](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1740).
 
 ```sql
 SELECT id, SUM(inc) AS in_degree, SUM(outg) AS out_degree FROM ( SELECT target AS id, 1 AS inc, 0 AS outg FROM edges WHERE source <> target UNION ALL SELECT source AS id, 0 AS inc, 1 AS outg FROM edges WHERE source <> target ) GROUP BY id ORDER BY (in_degree + out_degree) DESC, id ASC LIMIT ?1
@@ -2171,7 +2175,7 @@ SELECT id, SUM(inc) AS in_degree, SUM(outg) AS out_degree FROM ( SELECT target A
 
 #### Q0138 — `delete_edges_by_source`
 
-Source: [src/db/queries/edges.rs:1787](../src/db/queries/edges.rs#L1787).
+Source: [src/db/queries/edges.rs:1787](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1787).
 
 ```sql
 DELETE FROM edges WHERE source = ?1
@@ -2179,7 +2183,7 @@ DELETE FROM edges WHERE source = ?1
 
 #### Q0139 — `delete_call_edges_at_sites`
 
-Source: [src/db/queries/edges.rs:1806](../src/db/queries/edges.rs#L1806).
+Source: [src/db/queries/edges.rs:1806](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1806).
 
 ```sql
 DELETE FROM edges
@@ -2191,7 +2195,7 @@ DELETE FROM edges
 
 #### Q0140 — `upsert_files`
 
-Source: [src/db/queries/files.rs:17](../src/db/queries/files.rs#L17).
+Source: [src/db/queries/files.rs:17](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/files.rs#L17).
 
 ```sql
 BEGIN
@@ -2199,7 +2203,7 @@ BEGIN
 
 #### Q0141 — `upsert_files`
 
-Source: [src/db/queries/files.rs:25](../src/db/queries/files.rs#L25).
+Source: [src/db/queries/files.rs:25](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/files.rs#L25).
 
 ```sql
 INSERT OR REPLACE INTO files (path,content_hash,size,modified_at,indexed_at,node_count,kind) VALUES (?1,?2,?3,?4,?5,?6,?7)
@@ -2207,7 +2211,7 @@ INSERT OR REPLACE INTO files (path,content_hash,size,modified_at,indexed_at,node
 
 #### Q0142 — `upsert_files`
 
-Source: [src/db/queries/files.rs:51](../src/db/queries/files.rs#L51).
+Source: [src/db/queries/files.rs:51](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/files.rs#L51).
 
 ```sql
 COMMIT
@@ -2215,7 +2219,7 @@ COMMIT
 
 #### Q0143 — `upsert_file`
 
-Source: [src/db/queries/files.rs:63](../src/db/queries/files.rs#L63).
+Source: [src/db/queries/files.rs:63](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/files.rs#L63).
 
 ```sql
 INSERT OR REPLACE INTO files
@@ -2225,7 +2229,7 @@ INSERT OR REPLACE INTO files
 
 #### Q0144 — `get_file`
 
-Source: [src/db/queries/files.rs:89](../src/db/queries/files.rs#L89).
+Source: [src/db/queries/files.rs:89](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/files.rs#L89).
 
 ```sql
 SELECT path, content_hash, size, modified_at, indexed_at, node_count, kind
@@ -2234,7 +2238,7 @@ SELECT path, content_hash, size, modified_at, indexed_at, node_count, kind
 
 #### Q0145 — `get_all_files`
 
-Source: [src/db/queries/files.rs:119](../src/db/queries/files.rs#L119).
+Source: [src/db/queries/files.rs:119](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/files.rs#L119).
 
 ```sql
 SELECT path, content_hash, size, modified_at, indexed_at, node_count, kind FROM files
@@ -2242,7 +2246,7 @@ SELECT path, content_hash, size, modified_at, indexed_at, node_count, kind FROM 
 
 #### Q0146 — `get_code_files`
 
-Source: [src/db/queries/files.rs:175](../src/db/queries/files.rs#L175).
+Source: [src/db/queries/files.rs:175](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/files.rs#L175).
 
 ```sql
 SELECT path, content_hash, size, modified_at, indexed_at, node_count, kind
@@ -2251,7 +2255,7 @@ SELECT path, content_hash, size, modified_at, indexed_at, node_count, kind
 
 #### Q0147 — `delete_file`
 
-Source: [src/db/queries/files.rs:192](../src/db/queries/files.rs#L192).
+Source: [src/db/queries/files.rs:192](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/files.rs#L192).
 
 ```sql
 DELETE FROM files WHERE path = ?1
@@ -2261,7 +2265,7 @@ DELETE FROM files WHERE path = ?1
 
 #### Q0148 — `upsert_fingerprint`
 
-Source: [src/db/queries/fingerprints.rs:29](../src/db/queries/fingerprints.rs#L29).
+Source: [src/db/queries/fingerprints.rs:29](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/fingerprints.rs#L29).
 
 ```sql
 INSERT OR REPLACE INTO node_fingerprints
@@ -2271,7 +2275,7 @@ INSERT OR REPLACE INTO node_fingerprints
 
 #### Q0149 — `get_fingerprint`
 
-Source: [src/db/queries/fingerprints.rs:55](../src/db/queries/fingerprints.rs#L55).
+Source: [src/db/queries/fingerprints.rs:55](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/fingerprints.rs#L55).
 
 ```sql
 SELECT node_id, ast_hash, cfg_hash, call_seq_hash, shingles, body_tokens, source_hash
@@ -2280,7 +2284,7 @@ SELECT node_id, ast_hash, cfg_hash, call_seq_hash, shingles, body_tokens, source
 
 #### Q0150 — `get_all_fingerprints`
 
-Source: [src/db/queries/fingerprints.rs:80](../src/db/queries/fingerprints.rs#L80).
+Source: [src/db/queries/fingerprints.rs:80](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/fingerprints.rs#L80).
 
 ```sql
 SELECT node_id, ast_hash, cfg_hash, call_seq_hash, shingles, body_tokens, source_hash
@@ -2291,7 +2295,7 @@ SELECT node_id, ast_hash, cfg_hash, call_seq_hash, shingles, body_tokens, source
 
 #### Q0151 — `get_metadata`
 
-Source: [src/db/queries/metadata.rs:13](../src/db/queries/metadata.rs#L13).
+Source: [src/db/queries/metadata.rs:13](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/metadata.rs#L13).
 
 ```sql
 SELECT value FROM metadata WHERE key = ?1
@@ -2299,7 +2303,7 @@ SELECT value FROM metadata WHERE key = ?1
 
 #### Q0152 — `set_metadata`
 
-Source: [src/db/queries/metadata.rs:39](../src/db/queries/metadata.rs#L39).
+Source: [src/db/queries/metadata.rs:39](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/metadata.rs#L39).
 
 ```sql
 INSERT OR REPLACE INTO metadata (key, value) VALUES (?1, ?2)
@@ -2307,7 +2311,7 @@ INSERT OR REPLACE INTO metadata (key, value) VALUES (?1, ?2)
 
 #### Q0153 — `get_nodes_by_dir`
 
-Source: [src/db/queries/metadata.rs:66](../src/db/queries/metadata.rs#L66).
+Source: [src/db/queries/metadata.rs:66](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/metadata.rs#L66).
 
 ```sql
 SELECT id, kind, name, qualified_name, file_path,
@@ -2322,7 +2326,7 @@ SELECT id, kind, name, qualified_name, file_path,
 
 #### Q0154 — `get_internal_edges`
 
-Source: [src/db/queries/metadata.rs:119](../src/db/queries/metadata.rs#L119).
+Source: [src/db/queries/metadata.rs:119](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/metadata.rs#L119).
 
 ```sql
 SELECT source, target, kind, line, resolved_by FROM edges WHERE source IN ({})
@@ -2330,7 +2334,7 @@ SELECT source, target, kind, line, resolved_by FROM edges WHERE source IN ({})
 
 #### Q0155 — `collect_test_marker_ids`
 
-Source: [src/db/queries/metadata.rs:167](../src/db/queries/metadata.rs#L167).
+Source: [src/db/queries/metadata.rs:167](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/metadata.rs#L167).
 
 ```sql
 SELECT id FROM nodes
@@ -2347,7 +2351,7 @@ SELECT id FROM nodes
 
 #### Q0164 — `query_kind_counts_coalesces_null_kind`
 
-Source: [src/db/queries/mod.rs:498](../src/db/queries/mod.rs#L498).
+Source: [src/db/queries/mod.rs:498](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/mod.rs#L498).
 
 ```sql
 CREATE TABLE t (kind TEXT)
@@ -2355,7 +2359,7 @@ CREATE TABLE t (kind TEXT)
 
 #### Q0165 — `query_kind_counts_coalesces_null_kind`
 
-Source: [src/db/queries/mod.rs:501](../src/db/queries/mod.rs#L501).
+Source: [src/db/queries/mod.rs:501](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/mod.rs#L501).
 
 ```sql
 INSERT INTO t (kind) VALUES ('function'), (NULL)
@@ -2363,7 +2367,7 @@ INSERT INTO t (kind) VALUES ('function'), (NULL)
 
 #### Q0166 — `query_kind_counts_coalesces_null_kind`
 
-Source: [src/db/queries/mod.rs:505](../src/db/queries/mod.rs#L505).
+Source: [src/db/queries/mod.rs:505](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/mod.rs#L505).
 
 ```sql
 SELECT kind, COUNT(*) FROM t GROUP BY kind
@@ -2373,7 +2377,7 @@ SELECT kind, COUNT(*) FROM t GROUP BY kind
 
 #### Q0167 — `insert_node`
 
-Source: [src/db/queries/nodes.rs:141](../src/db/queries/nodes.rs#L141).
+Source: [src/db/queries/nodes.rs:141](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L141).
 
 ```sql
 INSERT OR REPLACE INTO nodes
@@ -2387,7 +2391,7 @@ INSERT OR REPLACE INTO nodes
 
 #### Q0168 — `insert_all`
 
-Source: [src/db/queries/nodes.rs:241](../src/db/queries/nodes.rs#L241).
+Source: [src/db/queries/nodes.rs:241](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L241).
 
 ```sql
 BEGIN;
@@ -2395,7 +2399,7 @@ BEGIN;
 
 #### Q0169 — `insert_all`
 
-Source: [src/db/queries/nodes.rs:246](../src/db/queries/nodes.rs#L246).
+Source: [src/db/queries/nodes.rs:246](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L246).
 
 ```sql
 INSERT OR REPLACE INTO nodes (id,kind,name,qualified_name,file_path,start_line,end_line,start_column,end_column,docstring,signature,visibility,is_async,branches,loops,returns,max_nesting,unsafe_blocks,unchecked_calls,assertions,updated_at,attrs_start_line,parent_id,cognitive_complexity,distinct_operators,distinct_operands,total_operators,total_operands,search_terms) VALUES
@@ -2403,7 +2407,7 @@ INSERT OR REPLACE INTO nodes (id,kind,name,qualified_name,file_path,start_line,e
 
 #### Q0170 — `insert_all`
 
-Source: [src/db/queries/nodes.rs:325](../src/db/queries/nodes.rs#L325).
+Source: [src/db/queries/nodes.rs:325](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L325).
 
 ```sql
 INSERT INTO edges (source,target,kind,line,resolved_by) VALUES
@@ -2411,7 +2415,7 @@ INSERT INTO edges (source,target,kind,line,resolved_by) VALUES
 
 #### Q0171 — `insert_all`
 
-Source: [src/db/queries/nodes.rs:355](../src/db/queries/nodes.rs#L355).
+Source: [src/db/queries/nodes.rs:355](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L355).
 
 ```sql
 INSERT OR REPLACE INTO files (path,content_hash,size,modified_at,indexed_at,node_count) VALUES
@@ -2419,7 +2423,7 @@ INSERT OR REPLACE INTO files (path,content_hash,size,modified_at,indexed_at,node
 
 #### Q0172 — `insert_all`
 
-Source: [src/db/queries/nodes.rs:379](../src/db/queries/nodes.rs#L379).
+Source: [src/db/queries/nodes.rs:379](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L379).
 
 ```sql
 COMMIT;
@@ -2427,7 +2431,7 @@ COMMIT;
 
 #### Q0173 — `insert_nodes`
 
-Source: [src/db/queries/nodes.rs:399](../src/db/queries/nodes.rs#L399).
+Source: [src/db/queries/nodes.rs:399](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L399).
 
 ```sql
 BEGIN
@@ -2435,7 +2439,7 @@ BEGIN
 
 #### Q0174 — `insert_nodes`
 
-Source: [src/db/queries/nodes.rs:408](../src/db/queries/nodes.rs#L408).
+Source: [src/db/queries/nodes.rs:408](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L408).
 
 ```sql
 INSERT OR REPLACE INTO nodes (id,kind,name,qualified_name,file_path,start_line,end_line,start_column,end_column,docstring,signature,visibility,is_async,branches,loops,returns,max_nesting,unsafe_blocks,unchecked_calls,assertions,updated_at,attrs_start_line,parent_id,cognitive_complexity,distinct_operators,distinct_operands,total_operators,total_operands,search_terms) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29)
@@ -2443,7 +2447,7 @@ INSERT OR REPLACE INTO nodes (id,kind,name,qualified_name,file_path,start_line,e
 
 #### Q0175 — `insert_nodes`
 
-Source: [src/db/queries/nodes.rs:463](../src/db/queries/nodes.rs#L463).
+Source: [src/db/queries/nodes.rs:463](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L463).
 
 ```sql
 COMMIT
@@ -2451,7 +2455,7 @@ COMMIT
 
 #### Q0176 — `get_node_by_id`
 
-Source: [src/db/queries/nodes.rs:477](../src/db/queries/nodes.rs#L477).
+Source: [src/db/queries/nodes.rs:477](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L477).
 
 ```sql
 SELECT id, kind, name, qualified_name, file_path,
@@ -2462,7 +2466,7 @@ SELECT id, kind, name, qualified_name, file_path,
 
 #### Q0177 — `get_nodes_by_ids`
 
-Source: [src/db/queries/nodes.rs:518](../src/db/queries/nodes.rs#L518).
+Source: [src/db/queries/nodes.rs:518](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L518).
 
 ```sql
 SELECT id, kind, name, qualified_name, file_path,
@@ -2473,7 +2477,7 @@ SELECT id, kind, name, qualified_name, file_path,
 
 #### Q0178 — `get_nodes_by_file`
 
-Source: [src/db/queries/nodes.rs:543](../src/db/queries/nodes.rs#L543).
+Source: [src/db/queries/nodes.rs:543](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L543).
 
 ```sql
 SELECT id, kind, name, qualified_name, file_path,
@@ -2484,7 +2488,7 @@ SELECT id, kind, name, qualified_name, file_path,
 
 #### Q0179 — `get_children_of`
 
-Source: [src/db/queries/nodes.rs:565](../src/db/queries/nodes.rs#L565).
+Source: [src/db/queries/nodes.rs:565](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L565).
 
 ```sql
 SELECT id, kind, name, qualified_name, file_path,
@@ -2495,7 +2499,7 @@ SELECT id, kind, name, qualified_name, file_path,
 
 #### Q0180 — `get_children_of_many`
 
-Source: [src/db/queries/nodes.rs:587](../src/db/queries/nodes.rs#L587).
+Source: [src/db/queries/nodes.rs:587](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L587).
 
 ```sql
 SELECT id, kind, name, qualified_name, file_path,
@@ -2506,7 +2510,7 @@ SELECT id, kind, name, qualified_name, file_path,
 
 #### Q0181 — `get_trait_methods_for_impl_method`
 
-Source: [src/db/queries/nodes.rs:618](../src/db/queries/nodes.rs#L618).
+Source: [src/db/queries/nodes.rs:618](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L618).
 
 ```sql
 SELECT method.id, method.kind, method.name, method.qualified_name, method.file_path,
@@ -2529,7 +2533,7 @@ SELECT method.id, method.kind, method.name, method.qualified_name, method.file_p
 
 #### Q0182 — `get_nodes_by_kind`
 
-Source: [src/db/queries/nodes.rs:649](../src/db/queries/nodes.rs#L649).
+Source: [src/db/queries/nodes.rs:649](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L649).
 
 ```sql
 SELECT id, kind, name, qualified_name, file_path,
@@ -2540,7 +2544,7 @@ SELECT id, kind, name, qualified_name, file_path,
 
 #### Q0183 — `get_all_nodes`
 
-Source: [src/db/queries/nodes.rs:669](../src/db/queries/nodes.rs#L669).
+Source: [src/db/queries/nodes.rs:669](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L669).
 
 ```sql
 SELECT id, kind, name, qualified_name, file_path,
@@ -2551,7 +2555,7 @@ SELECT id, kind, name, qualified_name, file_path,
 
 #### Q0184 — `replace_ambiguous_calls`
 
-Source: [src/db/queries/nodes.rs:699](../src/db/queries/nodes.rs#L699).
+Source: [src/db/queries/nodes.rs:699](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L699).
 
 ```sql
 DELETE FROM ambiguous_calls WHERE file_path = ?1
@@ -2559,7 +2563,7 @@ DELETE FROM ambiguous_calls WHERE file_path = ?1
 
 #### Q0185 — `replace_ambiguous_calls_for_refs`
 
-Source: [src/db/queries/nodes.rs:742](../src/db/queries/nodes.rs#L742).
+Source: [src/db/queries/nodes.rs:742](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L742).
 
 ```sql
 BEGIN
@@ -2567,7 +2571,7 @@ BEGIN
 
 #### Q0186 — `replace_ambiguous_calls_for_refs`
 
-Source: [src/db/queries/nodes.rs:744](../src/db/queries/nodes.rs#L744).
+Source: [src/db/queries/nodes.rs:744](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L744).
 
 ```sql
 begin
@@ -2575,7 +2579,7 @@ begin
 
 #### Q0187 — `replace_ambiguous_calls_for_refs`
 
-Source: [src/db/queries/nodes.rs:748](../src/db/queries/nodes.rs#L748).
+Source: [src/db/queries/nodes.rs:748](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L748).
 
 ```sql
 DELETE FROM ambiguous_calls
@@ -2585,7 +2589,7 @@ DELETE FROM ambiguous_calls
 
 #### Q0188 — `replace_ambiguous_calls_for_refs`
 
-Source: [src/db/queries/nodes.rs:766](../src/db/queries/nodes.rs#L766).
+Source: [src/db/queries/nodes.rs:766](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L766).
 
 ```sql
 COMMIT
@@ -2593,7 +2597,7 @@ COMMIT
 
 #### Q0189 — `replace_ambiguous_calls_for_refs`
 
-Source: [src/db/queries/nodes.rs:768](../src/db/queries/nodes.rs#L768).
+Source: [src/db/queries/nodes.rs:768](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L768).
 
 ```sql
 commit
@@ -2601,7 +2605,7 @@ commit
 
 #### Q0190 — `insert_ambiguous_calls`
 
-Source: [src/db/queries/nodes.rs:783](../src/db/queries/nodes.rs#L783).
+Source: [src/db/queries/nodes.rs:783](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L783).
 
 ```sql
 INSERT OR REPLACE INTO ambiguous_calls
@@ -2611,7 +2615,7 @@ INSERT OR REPLACE INTO ambiguous_calls
 
 #### Q0435 — `count_ambiguous_calls`
 
-Source: [src/db/queries/nodes.rs:832](../src/db/queries/nodes.rs#L832).
+Source: [src/db/queries/nodes.rs:832](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L832).
 
 ```sql
 SELECT COUNT(*) FROM ambiguous_calls
@@ -2619,7 +2623,7 @@ SELECT COUNT(*) FROM ambiguous_calls
 
 #### Q0191 — `get_ambiguous_calls`
 
-Source: [src/db/queries/nodes.rs:860](../src/db/queries/nodes.rs#L860).
+Source: [src/db/queries/nodes.rs:860](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L860).
 
 ```sql
 SELECT from_node_id, reference_name, file_path, line, candidate_node_ids
@@ -2628,7 +2632,7 @@ SELECT from_node_id, reference_name, file_path, line, candidate_node_ids
 
 #### Q0192 — `ambiguous_candidate_ids`
 
-Source: [src/db/queries/nodes.rs:872](../src/db/queries/nodes.rs#L872).
+Source: [src/db/queries/nodes.rs:872](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L872).
 
 ```sql
 SELECT candidate_node_ids FROM ambiguous_calls
@@ -2636,7 +2640,7 @@ SELECT candidate_node_ids FROM ambiguous_calls
 
 #### Q0193 — `get_ambiguous_calls_naming`
 
-Source: [src/db/queries/nodes.rs:905](../src/db/queries/nodes.rs#L905).
+Source: [src/db/queries/nodes.rs:905](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L905).
 
 ```sql
 SELECT from_node_id, reference_name, file_path, line, candidate_node_ids
@@ -2647,7 +2651,7 @@ SELECT from_node_id, reference_name, file_path, line, candidate_node_ids
 
 #### Q0194 — `get_node_paths`
 
-Source: [src/db/queries/nodes.rs:954](../src/db/queries/nodes.rs#L954).
+Source: [src/db/queries/nodes.rs:954](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L954).
 
 ```sql
 SELECT id, file_path FROM nodes
@@ -2655,7 +2659,7 @@ SELECT id, file_path FROM nodes
 
 #### Q0195 — `get_nodes_filtered`
 
-Source: [src/db/queries/nodes.rs:994](../src/db/queries/nodes.rs#L994).
+Source: [src/db/queries/nodes.rs:994](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L994).
 
 ```sql
 SELECT id, kind, name, qualified_name, file_path,
@@ -2666,7 +2670,7 @@ SELECT id, kind, name, qualified_name, file_path,
 
 #### Q0196 — `get_all_nodes_for_resolution`
 
-Source: [src/db/queries/nodes.rs:1049](../src/db/queries/nodes.rs#L1049).
+Source: [src/db/queries/nodes.rs:1049](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L1049).
 
 ```sql
 SELECT id, kind, name, qualified_name, file_path,
@@ -2689,7 +2693,7 @@ SELECT id, kind, name, qualified_name, file_path,
 
 #### Q0197 — `touched_nodes_by_file`
 
-Source: [src/db/queries/nodes.rs:1080](../src/db/queries/nodes.rs#L1080).
+Source: [src/db/queries/nodes.rs:1080](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L1080).
 
 ```sql
 SELECT kind, name, qualified_name FROM nodes WHERE file_path = ?1
@@ -2697,7 +2701,7 @@ SELECT kind, name, qualified_name FROM nodes WHERE file_path = ?1
 
 #### Q0198 — `delete_nodes_by_file`
 
-Source: [src/db/queries/nodes.rs:1123](../src/db/queries/nodes.rs#L1123).
+Source: [src/db/queries/nodes.rs:1123](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L1123).
 
 ```sql
 DELETE FROM executable_body_fts WHERE file_path = ?1
@@ -2705,7 +2709,7 @@ DELETE FROM executable_body_fts WHERE file_path = ?1
 
 #### Q0199 — `delete_nodes_by_file`
 
-Source: [src/db/queries/nodes.rs:1137](../src/db/queries/nodes.rs#L1137).
+Source: [src/db/queries/nodes.rs:1137](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L1137).
 
 ```sql
 SELECT id FROM nodes WHERE file_path = ?1
@@ -2713,7 +2717,7 @@ SELECT id FROM nodes WHERE file_path = ?1
 
 #### Q0200 — `delete_nodes_by_file`
 
-Source: [src/db/queries/nodes.rs:1174](../src/db/queries/nodes.rs#L1174).
+Source: [src/db/queries/nodes.rs:1174](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L1174).
 
 ```sql
 DELETE FROM edges WHERE source = ?1 OR target = ?1
@@ -2721,7 +2725,7 @@ DELETE FROM edges WHERE source = ?1 OR target = ?1
 
 #### Q0201 — `delete_nodes_by_file`
 
-Source: [src/db/queries/nodes.rs:1184](../src/db/queries/nodes.rs#L1184).
+Source: [src/db/queries/nodes.rs:1184](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L1184).
 
 ```sql
 DELETE FROM unresolved_refs WHERE from_node_id = ?1
@@ -2729,7 +2733,7 @@ DELETE FROM unresolved_refs WHERE from_node_id = ?1
 
 #### Q0202 — `delete_nodes_by_file`
 
-Source: [src/db/queries/nodes.rs:1194](../src/db/queries/nodes.rs#L1194).
+Source: [src/db/queries/nodes.rs:1194](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L1194).
 
 ```sql
 DELETE FROM vectors WHERE node_id = ?1
@@ -2737,7 +2741,7 @@ DELETE FROM vectors WHERE node_id = ?1
 
 #### Q0203 — `delete_nodes_by_file`
 
-Source: [src/db/queries/nodes.rs:1204](../src/db/queries/nodes.rs#L1204).
+Source: [src/db/queries/nodes.rs:1204](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L1204).
 
 ```sql
 DELETE FROM nodes WHERE file_path = ?1
@@ -2747,7 +2751,7 @@ DELETE FROM nodes WHERE file_path = ?1
 
 #### Q0204 — `invalidate_rails_routes`
 
-Source: [src/db/queries/routes.rs:203](../src/db/queries/routes.rs#L203).
+Source: [src/db/queries/routes.rs:203](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/routes.rs#L203).
 
 ```sql
 SELECT EXISTS (SELECT 1 FROM nodes WHERE kind = 'route')
@@ -2756,7 +2760,7 @@ SELECT EXISTS (SELECT 1 FROM nodes WHERE kind = 'route')
 
 #### Q0205 — `rebuild_rails_routes`
 
-Source: [src/db/queries/routes.rs:236](../src/db/queries/routes.rs#L236).
+Source: [src/db/queries/routes.rs:236](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/routes.rs#L236).
 
 ```sql
 BEGIN
@@ -2764,7 +2768,7 @@ BEGIN
 
 #### Q0206 — `rebuild_rails_routes`
 
-Source: [src/db/queries/routes.rs:242](../src/db/queries/routes.rs#L242).
+Source: [src/db/queries/routes.rs:242](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/routes.rs#L242).
 
 ```sql
 COMMIT
@@ -2772,7 +2776,7 @@ COMMIT
 
 #### Q0207 — `rebuild_rails_routes`
 
-Source: [src/db/queries/routes.rs:243](../src/db/queries/routes.rs#L243).
+Source: [src/db/queries/routes.rs:243](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/routes.rs#L243).
 
 ```sql
 ROLLBACK
@@ -2780,7 +2784,7 @@ ROLLBACK
 
 #### Q0208 — `rebuild_rails_routes`
 
-Source: [src/db/queries/routes.rs:249](../src/db/queries/routes.rs#L249).
+Source: [src/db/queries/routes.rs:249](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/routes.rs#L249).
 
 ```sql
 ROLLBACK
@@ -2788,7 +2792,7 @@ ROLLBACK
 
 #### Q0209 — `rebuild_rails_routes_inner`
 
-Source: [src/db/queries/routes.rs:263](../src/db/queries/routes.rs#L263).
+Source: [src/db/queries/routes.rs:263](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/routes.rs#L263).
 
 ```sql
 DELETE FROM edges WHERE resolved_by = ?1
@@ -2797,7 +2801,7 @@ DELETE FROM edges WHERE resolved_by = ?1
 
 #### Q0210 — `rebuild_rails_routes_inner`
 
-Source: [src/db/queries/routes.rs:345](../src/db/queries/routes.rs#L345).
+Source: [src/db/queries/routes.rs:345](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/routes.rs#L345).
 
 ```sql
 INSERT INTO edges(source,target,kind,line,resolved_by) VALUES (?1,?2,'calls',?3,?4)
@@ -2805,7 +2809,7 @@ INSERT INTO edges(source,target,kind,line,resolved_by) VALUES (?1,?2,'calls',?3,
 
 #### Q0211 — `rebuild_rails_routes_inner`
 
-Source: [src/db/queries/routes.rs:359](../src/db/queries/routes.rs#L359).
+Source: [src/db/queries/routes.rs:359](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/routes.rs#L359).
 
 ```sql
 INSERT OR REPLACE INTO metadata(key,value) VALUES ('rails_routes_pending','0')
@@ -2813,7 +2817,7 @@ INSERT OR REPLACE INTO metadata(key,value) VALUES ('rails_routes_pending','0')
 
 #### Q0212 — `route_rows`
 
-Source: [src/db/queries/routes.rs:472](../src/db/queries/routes.rs#L472).
+Source: [src/db/queries/routes.rs:472](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/routes.rs#L472).
 
 ```sql
 SELECT n.id, n.file_path, n.start_line, r.reference_name
@@ -2824,7 +2828,7 @@ SELECT n.id, n.file_path, n.start_line, r.reference_name
 
 #### Q0213 — `rails_evidence`
 
-Source: [src/db/queries/routes.rs:496](../src/db/queries/routes.rs#L496).
+Source: [src/db/queries/routes.rs:496](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/routes.rs#L496).
 
 ```sql
 SELECT file_path, from_node_id, reference_name, line FROM unresolved_refs
@@ -2833,7 +2837,7 @@ SELECT file_path, from_node_id, reference_name, line FROM unresolved_refs
 
 #### Q0214 — `rails_evidence`
 
-Source: [src/db/queries/routes.rs:502](../src/db/queries/routes.rs#L502).
+Source: [src/db/queries/routes.rs:502](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/routes.rs#L502).
 
 ```sql
 SELECT file_path, from_node_id, reference_name, line FROM unresolved_refs
@@ -2842,7 +2846,7 @@ SELECT file_path, from_node_id, reference_name, line FROM unresolved_refs
 
 #### Q0215 — `ruby_owners`
 
-Source: [src/db/queries/routes.rs:620](../src/db/queries/routes.rs#L620).
+Source: [src/db/queries/routes.rs:620](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/routes.rs#L620).
 
 ```sql
 SELECT id, kind, qualified_name, file_path FROM nodes
@@ -2851,7 +2855,7 @@ SELECT id, kind, qualified_name, file_path FROM nodes
 
 #### Q0216 — `owner_methods`
 
-Source: [src/db/queries/routes.rs:661](../src/db/queries/routes.rs#L661).
+Source: [src/db/queries/routes.rs:661](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/routes.rs#L661).
 
 ```sql
 SELECT parent_id, id, name, kind, visibility FROM nodes
@@ -2860,7 +2864,7 @@ SELECT parent_id, id, name, kind, visibility FROM nodes
 
 #### Q0217 — `owner_visibility_evidence`
 
-Source: [src/db/queries/routes.rs:697](../src/db/queries/routes.rs#L697).
+Source: [src/db/queries/routes.rs:697](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/routes.rs#L697).
 
 ```sql
 SELECT from_node_id, reference_name FROM unresolved_refs
@@ -2870,7 +2874,7 @@ SELECT from_node_id, reference_name FROM unresolved_refs
 
 #### Q0218 — `route_invalidation_waits_for_concurrent_transaction`
 
-Source: [src/db/queries/routes.rs:739](../src/db/queries/routes.rs#L739).
+Source: [src/db/queries/routes.rs:739](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/routes.rs#L739).
 
 ```sql
 BEGIN
@@ -2878,7 +2882,7 @@ BEGIN
 
 #### Q0219 — `route_invalidation_waits_for_concurrent_transaction`
 
-Source: [src/db/queries/routes.rs:742](../src/db/queries/routes.rs#L742).
+Source: [src/db/queries/routes.rs:742](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/routes.rs#L742).
 
 ```sql
 ROLLBACK
@@ -2886,7 +2890,7 @@ ROLLBACK
 
 #### Q0220 — `route_rebuild_checks_pending_after_waiting_for_write_transaction`
 
-Source: [src/db/queries/routes.rs:768](../src/db/queries/routes.rs#L768).
+Source: [src/db/queries/routes.rs:768](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/routes.rs#L768).
 
 ```sql
 BEGIN
@@ -2894,7 +2898,7 @@ BEGIN
 
 #### Q0221 — `route_rebuild_checks_pending_after_waiting_for_write_transaction`
 
-Source: [src/db/queries/routes.rs:772](../src/db/queries/routes.rs#L772).
+Source: [src/db/queries/routes.rs:772](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/routes.rs#L772).
 
 ```sql
 ROLLBACK
@@ -2904,7 +2908,7 @@ ROLLBACK
 
 #### Q0222 — `insert_executable_body_documents`
 
-Source: [src/db/queries/search.rs:59](../src/db/queries/search.rs#L59).
+Source: [src/db/queries/search.rs:59](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/search.rs#L59).
 
 ```sql
 BEGIN
@@ -2912,7 +2916,7 @@ BEGIN
 
 #### Q0223 — `insert_executable_body_documents`
 
-Source: [src/db/queries/search.rs:68](../src/db/queries/search.rs#L68).
+Source: [src/db/queries/search.rs:68](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/search.rs#L68).
 
 ```sql
 INSERT INTO executable_body_fts (node_id, file_path, body) VALUES (?1, ?2, ?3)
@@ -2920,7 +2924,7 @@ INSERT INTO executable_body_fts (node_id, file_path, body) VALUES (?1, ?2, ?3)
 
 #### Q0224 — `insert_executable_body_documents`
 
-Source: [src/db/queries/search.rs:89](../src/db/queries/search.rs#L89).
+Source: [src/db/queries/search.rs:89](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/search.rs#L89).
 
 ```sql
 COMMIT
@@ -2928,7 +2932,7 @@ COMMIT
 
 #### Q0225 — `search_executable_bodies`
 
-Source: [src/db/queries/search.rs:143](../src/db/queries/search.rs#L143).
+Source: [src/db/queries/search.rs:143](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/search.rs#L143).
 
 ```sql
 SELECT node_id, body FROM executable_body_fts
@@ -2938,7 +2942,7 @@ SELECT node_id, body FROM executable_body_fts
 
 #### Q0226 — `search_nodes`
 
-Source: [src/db/queries/search.rs:273](../src/db/queries/search.rs#L273).
+Source: [src/db/queries/search.rs:273](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/search.rs#L273).
 
 ```sql
 SELECT id, kind, name, qualified_name, file_path,
@@ -2951,7 +2955,7 @@ SELECT id, kind, name, qualified_name, file_path,
 
 #### Q0227 — `search_nodes_bounded_fts`
 
-Source: [src/db/queries/search.rs:351](../src/db/queries/search.rs#L351).
+Source: [src/db/queries/search.rs:351](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/search.rs#L351).
 
 ```sql
 SELECT n.id, n.kind, n.name, n.qualified_name, n.file_path,
@@ -2968,7 +2972,7 @@ SELECT n.id, n.kind, n.name, n.qualified_name, n.file_path,
 
 #### Q0228 — `search_nodes_fts`
 
-Source: [src/db/queries/search.rs:396](../src/db/queries/search.rs#L396).
+Source: [src/db/queries/search.rs:396](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/search.rs#L396).
 
 ```sql
 SELECT n.id, n.kind, n.name, n.qualified_name, n.file_path,
@@ -2984,7 +2988,7 @@ SELECT n.id, n.kind, n.name, n.qualified_name, n.file_path,
 
 #### Q0229 — `batch_incoming_call_counts`
 
-Source: [src/db/queries/search.rs:443](../src/db/queries/search.rs#L443).
+Source: [src/db/queries/search.rs:443](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/search.rs#L443).
 
 ```sql
 SELECT target, COUNT(*) AS cnt FROM edges WHERE target IN ({placeholders}) AND kind = 'calls' GROUP BY target
@@ -2992,7 +2996,7 @@ SELECT target, COUNT(*) AS cnt FROM edges WHERE target IN ({placeholders}) AND k
 
 #### Q0230 — `search_nodes_by_exact_name`
 
-Source: [src/db/queries/search.rs:481](../src/db/queries/search.rs#L481).
+Source: [src/db/queries/search.rs:481](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/search.rs#L481).
 
 ```sql
 SELECT id, kind, name, qualified_name, file_path,
@@ -3009,7 +3013,7 @@ SELECT id, kind, name, qualified_name, file_path,
 
 #### Q0231 — `get_stats_with_languages`
 
-Source: [src/db/queries/stats.rs:23](../src/db/queries/stats.rs#L23).
+Source: [src/db/queries/stats.rs:23](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/stats.rs#L23).
 
 ```sql
 SELECT (SELECT COUNT(*) FROM nodes), (SELECT COUNT(*) FROM edges), (SELECT COUNT(*) FROM files), (SELECT COALESCE(MAX(indexed_at), 0) FROM files), (SELECT COALESCE(SUM(size), 0) FROM files)
@@ -3017,7 +3021,7 @@ SELECT (SELECT COUNT(*) FROM nodes), (SELECT COUNT(*) FROM edges), (SELECT COUNT
 
 #### Q0232 — `get_stats_with_languages`
 
-Source: [src/db/queries/stats.rs:59](../src/db/queries/stats.rs#L59).
+Source: [src/db/queries/stats.rs:59](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/stats.rs#L59).
 
 ```sql
 SELECT kind, COUNT(*) FROM nodes GROUP BY kind
@@ -3025,7 +3029,7 @@ SELECT kind, COUNT(*) FROM nodes GROUP BY kind
 
 #### Q0233 — `get_stats_with_languages`
 
-Source: [src/db/queries/stats.rs:66](../src/db/queries/stats.rs#L66).
+Source: [src/db/queries/stats.rs:66](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/stats.rs#L66).
 
 ```sql
 SELECT kind, COUNT(*) FROM edges GROUP BY kind
@@ -3033,7 +3037,7 @@ SELECT kind, COUNT(*) FROM edges GROUP BY kind
 
 #### Q0234 — `get_stats_with_languages`
 
-Source: [src/db/queries/stats.rs:78](../src/db/queries/stats.rs#L78).
+Source: [src/db/queries/stats.rs:78](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/stats.rs#L78).
 
 ```sql
 SELECT path FROM files
@@ -3041,7 +3045,7 @@ SELECT path FROM files
 
 #### Q0235 — `last_index_time`
 
-Source: [src/db/queries/stats.rs:144](../src/db/queries/stats.rs#L144).
+Source: [src/db/queries/stats.rs:144](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/stats.rs#L144).
 
 ```sql
 SELECT COALESCE(MAX(indexed_at), 0) FROM files
@@ -3051,7 +3055,7 @@ SELECT COALESCE(MAX(indexed_at), 0) FROM files
 
 #### Q0236 — `get_gdscript_typed_refs`
 
-Source: [src/db/queries/unresolved.rs:17](../src/db/queries/unresolved.rs#L17).
+Source: [src/db/queries/unresolved.rs:17](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/unresolved.rs#L17).
 
 ```sql
 SELECT from_node_id, reference_name, line, col, file_path
@@ -3063,7 +3067,7 @@ SELECT from_node_id, reference_name, line, col, file_path
 
 #### Q0237 — `insert_unresolved_ref`
 
-Source: [src/db/queries/unresolved.rs:49](../src/db/queries/unresolved.rs#L49).
+Source: [src/db/queries/unresolved.rs:49](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/unresolved.rs#L49).
 
 ```sql
 INSERT INTO unresolved_refs
@@ -3073,7 +3077,7 @@ INSERT INTO unresolved_refs
 
 #### Q0238 — `insert_unresolved_refs`
 
-Source: [src/db/queries/unresolved.rs:87](../src/db/queries/unresolved.rs#L87).
+Source: [src/db/queries/unresolved.rs:87](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/unresolved.rs#L87).
 
 ```sql
 BEGIN
@@ -3081,7 +3085,7 @@ BEGIN
 
 #### Q0239 — `insert_unresolved_refs`
 
-Source: [src/db/queries/unresolved.rs:95](../src/db/queries/unresolved.rs#L95).
+Source: [src/db/queries/unresolved.rs:95](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/unresolved.rs#L95).
 
 ```sql
 INSERT INTO unresolved_refs (from_node_id,reference_name,reference_leaf,reference_kind,line,col,file_path) VALUES (?1,?2,?3,?4,?5,?6,?7)
@@ -3089,7 +3093,7 @@ INSERT INTO unresolved_refs (from_node_id,reference_name,reference_leaf,referenc
 
 #### Q0240 — `insert_unresolved_refs`
 
-Source: [src/db/queries/unresolved.rs:121](../src/db/queries/unresolved.rs#L121).
+Source: [src/db/queries/unresolved.rs:121](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/unresolved.rs#L121).
 
 ```sql
 COMMIT
@@ -3097,7 +3101,7 @@ COMMIT
 
 #### Q0241 — `get_unresolved_refs`
 
-Source: [src/db/queries/unresolved.rs:121](../src/db/queries/unresolved.rs#L121).
+Source: [src/db/queries/unresolved.rs:121](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/unresolved.rs#L121).
 
 ```sql
 SELECT from_node_id, reference_name, reference_kind, line, col, file_path
@@ -3106,7 +3110,7 @@ SELECT from_node_id, reference_name, reference_kind, line, col, file_path
 
 #### Q0242 — `count_unresolved_refs`
 
-Source: [src/db/queries/unresolved.rs:141](../src/db/queries/unresolved.rs#L141).
+Source: [src/db/queries/unresolved.rs:141](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/unresolved.rs#L141).
 
 ```sql
 SELECT COUNT(*) FROM unresolved_refs
@@ -3114,7 +3118,7 @@ SELECT COUNT(*) FROM unresolved_refs
 
 #### Q0243 — `get_unresolved_refs_after`
 
-Source: [src/db/queries/unresolved.rs:179](../src/db/queries/unresolved.rs#L179).
+Source: [src/db/queries/unresolved.rs:179](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/unresolved.rs#L179).
 
 ```sql
 SELECT id, from_node_id, reference_name, reference_kind, line, col, file_path
@@ -3126,7 +3130,7 @@ SELECT id, from_node_id, reference_name, reference_kind, line, col, file_path
 
 #### Q0244 — `get_unresolved_refs_for_sources`
 
-Source: [src/db/queries/unresolved.rs:231](../src/db/queries/unresolved.rs#L231).
+Source: [src/db/queries/unresolved.rs:231](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/unresolved.rs#L231).
 
 ```sql
 SELECT from_node_id, reference_name, reference_kind, line, col, file_path
@@ -3135,7 +3139,7 @@ SELECT from_node_id, reference_name, reference_kind, line, col, file_path
 
 #### Q0245 — `clear_unresolved_refs`
 
-Source: [src/db/queries/unresolved.rs:262](../src/db/queries/unresolved.rs#L262).
+Source: [src/db/queries/unresolved.rs:262](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/unresolved.rs#L262).
 
 ```sql
 DELETE FROM unresolved_refs
@@ -3143,7 +3147,7 @@ DELETE FROM unresolved_refs
 
 #### Q0409 — `get_call_references_by_name`
 
-Source: [src/db/queries/unresolved.rs:327](../src/db/queries/unresolved.rs#L327).
+Source: [src/db/queries/unresolved.rs:327](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/unresolved.rs#L327).
 
 ```sql
 SELECT COUNT(*) FROM unresolved_refs
@@ -3152,7 +3156,7 @@ SELECT COUNT(*) FROM unresolved_refs
 
 #### Q0410 — `get_call_references_by_name`
 
-Source: [src/db/queries/unresolved.rs:351](../src/db/queries/unresolved.rs#L351).
+Source: [src/db/queries/unresolved.rs:351](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/unresolved.rs#L351).
 
 ```sql
 WITH selected AS (
@@ -3189,7 +3193,7 @@ VACUUM failed: {e}
 
 #### Q0247 — `audit`
 
-Source: [src/edge_audit.rs:111](../src/edge_audit.rs#L111).
+Source: [src/edge_audit.rs:111](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/edge_audit.rs#L111).
 
 ```sql
 SELECT file_path, name FROM nodes WHERE kind = 'use'
@@ -3197,7 +3201,7 @@ SELECT file_path, name FROM nodes WHERE kind = 'use'
 
 #### Q0248 — `audit`
 
-Source: [src/edge_audit.rs:125](../src/edge_audit.rs#L125).
+Source: [src/edge_audit.rs:125](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/edge_audit.rs#L125).
 
 ```sql
 SELECT name, COUNT(*) FROM nodes WHERE kind <> 'file' AND kind <> 'use' GROUP BY name
@@ -3205,7 +3209,7 @@ SELECT name, COUNT(*) FROM nodes WHERE kind <> 'file' AND kind <> 'use' GROUP BY
 
 #### Q0249 — `audit`
 
-Source: [src/edge_audit.rs:141](../src/edge_audit.rs#L141).
+Source: [src/edge_audit.rs:141](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/edge_audit.rs#L141).
 
 ```sql
 SELECT id, name FROM nodes
@@ -3213,7 +3217,7 @@ SELECT id, name FROM nodes
 
 #### Q0250 — `audit`
 
-Source: [src/edge_audit.rs:161](../src/edge_audit.rs#L161).
+Source: [src/edge_audit.rs:161](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/edge_audit.rs#L161).
 
 ```sql
 SELECT s.file_path, n.id, n.name, n.file_path, n.kind, n.start_line, n.parent_id FROM edges e JOIN nodes n ON n.id = e.target JOIN nodes s ON s.id = e.source
@@ -3223,7 +3227,7 @@ SELECT s.file_path, n.id, n.name, n.file_path, n.kind, n.start_line, n.parent_id
 
 #### Q0251 — `apply_word`
 
-Source: [src/extraction/fstar_extractor.rs:1173](../src/extraction/fstar_extractor.rs#L1173).
+Source: [src/extraction/fstar_extractor.rs:1173](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/extraction/fstar_extractor.rs#L1173).
 
 ```sql
 begin
@@ -3231,7 +3235,7 @@ begin
 
 #### Q0252 — `ends_with_continuation`
 
-Source: [src/extraction/fstar_extractor.rs:1202](../src/extraction/fstar_extractor.rs#L1202).
+Source: [src/extraction/fstar_extractor.rs:1202](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/extraction/fstar_extractor.rs#L1202).
 
 ```sql
 begin
@@ -3241,7 +3245,7 @@ begin
 
 #### Q0253 — `visit_node`
 
-Source: [src/extraction/ruby_extractor.rs:281](../src/extraction/ruby_extractor.rs#L281).
+Source: [src/extraction/ruby_extractor.rs:281](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/extraction/ruby_extractor.rs#L281).
 
 ```sql
 begin
@@ -3251,7 +3255,7 @@ begin
 
 #### Q0254 — `opens_block`
 
-Source: [src/extraction/ruby_template_extractor.rs:337](../src/extraction/ruby_template_extractor.rs#L337).
+Source: [src/extraction/ruby_template_extractor.rs:337](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/extraction/ruby_template_extractor.rs#L337).
 
 ```sql
 begin
@@ -3731,7 +3735,7 @@ INSERT INTO savings_ledger (ts, project_path, tool_name, before_tokens, after_to
 
 #### Q0296 — `build_module_import_graph`
 
-Source: [src/graph/imports.rs:189](../src/graph/imports.rs#L189).
+Source: [src/graph/imports.rs:189](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/graph/imports.rs#L189).
 
 ```sql
 SELECT DISTINCT n1.file_path, n1.start_line, n1.name, n1.signature, n2.file_path, COALESCE(parent.kind, 'file') FROM edges e JOIN nodes n1 ON e.source = n1.id JOIN nodes n2 ON e.target = n2.id LEFT JOIN nodes parent ON parent.id = n1.parent_id WHERE e.kind = 'uses' AND n1.kind = 'use' AND n1.file_path != n2.file_path
@@ -3741,7 +3745,7 @@ SELECT DISTINCT n1.file_path, n1.start_line, n1.name, n1.signature, n2.file_path
 
 #### Q0297 — `find_dead_code`
 
-Source: [src/graph/queries.rs:306](../src/graph/queries.rs#L306).
+Source: [src/graph/queries.rs:306](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/graph/queries.rs#L306).
 
 ```sql
 SELECT id, kind, name, qualified_name, file_path, start_line, end_line,
@@ -3780,7 +3784,7 @@ SELECT id, kind, name, qualified_name, file_path, start_line, end_line,
 
 #### Q0298 — `gdscript_live_overrides`
 
-Source: [src/graph/queries.rs:385](../src/graph/queries.rs#L385).
+Source: [src/graph/queries.rs:385](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/graph/queries.rs#L385).
 
 ```sql
 WITH RECURSIVE ancestry(cls, base) AS (
@@ -3803,7 +3807,7 @@ WITH RECURSIVE ancestry(cls, base) AS (
 
 #### Q0299 — `get_file_dependencies`
 
-Source: [src/graph/queries.rs:468](../src/graph/queries.rs#L468).
+Source: [src/graph/queries.rs:468](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/graph/queries.rs#L468).
 
 ```sql
 SELECT DISTINCT e.target FROM edges e WHERE e.source IN ({}) AND e.kind IN {kind_filter}
@@ -3811,7 +3815,7 @@ SELECT DISTINCT e.target FROM edges e WHERE e.source IN ({}) AND e.kind IN {kind
 
 #### Q0300 — `get_file_dependents`
 
-Source: [src/graph/queries.rs:530](../src/graph/queries.rs#L530).
+Source: [src/graph/queries.rs:530](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/graph/queries.rs#L530).
 
 ```sql
 SELECT DISTINCT e.source FROM edges e WHERE e.target IN ({}) AND e.kind IN {kind_filter}
@@ -3819,7 +3823,7 @@ SELECT DISTINCT e.source FROM edges e WHERE e.target IN ({}) AND e.kind IN {kind
 
 #### Q0301 — `build_file_adjacency`
 
-Source: [src/graph/queries.rs:623](../src/graph/queries.rs#L623).
+Source: [src/graph/queries.rs:623](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/graph/queries.rs#L623).
 
 ```sql
 SELECT DISTINCT n1.file_path AS src_file, n2.file_path AS tgt_file FROM edges e JOIN nodes n1 ON e.source = n1.id JOIN nodes n2 ON e.target = n2.id WHERE e.kind IN ('calls', 'uses') AND n1.file_path != n2.file_path
@@ -3883,7 +3887,7 @@ release
 
 #### Q0308 — `compare`
 
-Source: [src/quality_diff.rs:556](../src/quality_diff.rs#L556).
+Source: [src/quality_diff.rs:556](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/quality_diff.rs#L556).
 
 ```sql
 BEGIN
@@ -3891,7 +3895,7 @@ BEGIN
 
 #### Q0309 — `compare`
 
-Source: [src/quality_diff.rs:586](../src/quality_diff.rs#L586).
+Source: [src/quality_diff.rs:586](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/quality_diff.rs#L586).
 
 ```sql
 BEGIN
@@ -3901,7 +3905,7 @@ BEGIN
 
 #### Q0310 — `read_journal_mode`
 
-Source: [src/runtime_telemetry.rs:242](../src/runtime_telemetry.rs#L242).
+Source: [src/runtime_telemetry.rs:242](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/runtime_telemetry.rs#L242).
 
 ```sql
 PRAGMA journal_mode
@@ -3909,7 +3913,7 @@ PRAGMA journal_mode
 
 #### Q0311 — `read_source_total_bytes`
 
-Source: [src/runtime_telemetry.rs:269](../src/runtime_telemetry.rs#L269).
+Source: [src/runtime_telemetry.rs:269](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/runtime_telemetry.rs#L269).
 
 ```sql
 SELECT COALESCE(SUM(size), 0) FROM files
@@ -3917,7 +3921,7 @@ SELECT COALESCE(SUM(size), 0) FROM files
 
 #### Q0312 — `read_graph_counts`
 
-Source: [src/runtime_telemetry.rs:294](../src/runtime_telemetry.rs#L294).
+Source: [src/runtime_telemetry.rs:294](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/runtime_telemetry.rs#L294).
 
 ```sql
 SELECT COUNT(*) FROM nodes
@@ -3925,7 +3929,7 @@ SELECT COUNT(*) FROM nodes
 
 #### Q0313 — `read_graph_counts`
 
-Source: [src/runtime_telemetry.rs:295](../src/runtime_telemetry.rs#L295).
+Source: [src/runtime_telemetry.rs:295](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/runtime_telemetry.rs#L295).
 
 ```sql
 SELECT COUNT(*) FROM edges
@@ -3935,7 +3939,7 @@ SELECT COUNT(*) FROM edges
 
 #### Q0314 — `record_decision`
 
-Source: [src/tokensave/memory.rs:100](../src/tokensave/memory.rs#L100).
+Source: [src/tokensave/memory.rs:100](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/tokensave/memory.rs#L100).
 
 ```sql
 INSERT INTO memory_decisions (text, reason, created_at, files, tags) VALUES (?1, ?2, ?3, ?4, ?5)
@@ -3943,7 +3947,7 @@ INSERT INTO memory_decisions (text, reason, created_at, files, tags) VALUES (?1,
 
 #### Q0315 — `session_recall`
 
-Source: [src/tokensave/memory.rs:140](../src/tokensave/memory.rs#L140).
+Source: [src/tokensave/memory.rs:140](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/tokensave/memory.rs#L140).
 
 ```sql
 SELECT d.id, d.text, d.reason, d.created_at, d.files, d.tags FROM memory_decisions d JOIN memory_decisions_fts f ON f.rowid = d.id WHERE memory_decisions_fts MATCH ?1 AND d.created_at >= ?2 ORDER BY d.created_at DESC LIMIT ?3
@@ -3951,7 +3955,7 @@ SELECT d.id, d.text, d.reason, d.created_at, d.files, d.tags FROM memory_decisio
 
 #### Q0316 — `session_recall`
 
-Source: [src/tokensave/memory.rs:151](../src/tokensave/memory.rs#L151).
+Source: [src/tokensave/memory.rs:151](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/tokensave/memory.rs#L151).
 
 ```sql
 SELECT d.id, d.text, d.reason, d.created_at, d.files, d.tags FROM memory_decisions d JOIN memory_decisions_fts f ON f.rowid = d.id WHERE memory_decisions_fts MATCH ?1 ORDER BY d.created_at DESC LIMIT ?2
@@ -3959,7 +3963,7 @@ SELECT d.id, d.text, d.reason, d.created_at, d.files, d.tags FROM memory_decisio
 
 #### Q0317 — `session_recall`
 
-Source: [src/tokensave/memory.rs:162](../src/tokensave/memory.rs#L162).
+Source: [src/tokensave/memory.rs:162](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/tokensave/memory.rs#L162).
 
 ```sql
 SELECT id, text, reason, created_at, files, tags FROM memory_decisions WHERE created_at >= ?1 ORDER BY created_at DESC LIMIT ?2
@@ -3967,7 +3971,7 @@ SELECT id, text, reason, created_at, files, tags FROM memory_decisions WHERE cre
 
 #### Q0318 — `session_recall`
 
-Source: [src/tokensave/memory.rs:171](../src/tokensave/memory.rs#L171).
+Source: [src/tokensave/memory.rs:171](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/tokensave/memory.rs#L171).
 
 ```sql
 SELECT id, text, reason, created_at, files, tags FROM memory_decisions ORDER BY created_at DESC LIMIT ?1
@@ -3975,7 +3979,7 @@ SELECT id, text, reason, created_at, files, tags FROM memory_decisions ORDER BY 
 
 #### Q0319 — `record_code_area`
 
-Source: [src/tokensave/memory.rs:274](../src/tokensave/memory.rs#L274).
+Source: [src/tokensave/memory.rs:274](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/tokensave/memory.rs#L274).
 
 ```sql
 INSERT INTO memory_code_areas (path, description, last_touched_at, touch_count) VALUES (?1, ?2, ?3, 1) ON CONFLICT(path) DO UPDATE SET description = COALESCE(excluded.description, memory_code_areas.description), last_touched_at = excluded.last_touched_at, touch_count = memory_code_areas.touch_count + 1
@@ -3983,7 +3987,7 @@ INSERT INTO memory_code_areas (path, description, last_touched_at, touch_count) 
 
 #### Q0320 — `list_code_areas`
 
-Source: [src/tokensave/memory.rs:299](../src/tokensave/memory.rs#L299).
+Source: [src/tokensave/memory.rs:299](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/tokensave/memory.rs#L299).
 
 ```sql
 SELECT id, path, description, last_touched_at, touch_count FROM memory_code_areas ORDER BY last_touched_at DESC LIMIT ?1
@@ -3993,7 +3997,7 @@ SELECT id, path, description, last_touched_at, touch_count FROM memory_code_area
 
 #### Q0321 — `reserved_words`
 
-Source: [src/tokensave/rename.rs:237](../src/tokensave/rename.rs#L237).
+Source: [src/tokensave/rename.rs:237](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/tokensave/rename.rs#L237).
 
 ```sql
 select
@@ -4001,7 +4005,7 @@ select
 
 #### Q0322 — `reserved_words`
 
-Source: [src/tokensave/rename.rs:589](../src/tokensave/rename.rs#L589).
+Source: [src/tokensave/rename.rs:589](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/tokensave/rename.rs#L589).
 
 ```sql
 BEGIN
@@ -4009,7 +4013,7 @@ BEGIN
 
 #### Q0323 — `reserved_words`
 
-Source: [src/tokensave/rename.rs:589](../src/tokensave/rename.rs#L589).
+Source: [src/tokensave/rename.rs:589](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/tokensave/rename.rs#L589).
 
 ```sql
 begin
@@ -4019,7 +4023,7 @@ begin
 
 #### Q0324 — `project`
 
-Source: [src/tokensave/runtime.rs:102](../src/tokensave/runtime.rs#L102).
+Source: [src/tokensave/runtime.rs:102](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/tokensave/runtime.rs#L102).
 
 ```sql
 commit
@@ -4027,7 +4031,7 @@ commit
 
 #### Q0325 — `round_trip_tracks_and_syncs_without_polluting_parent`
 
-Source: [src/tokensave/runtime.rs:120](../src/tokensave/runtime.rs#L120).
+Source: [src/tokensave/runtime.rs:120](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/tokensave/runtime.rs#L120).
 
 ```sql
 commit
@@ -4068,7 +4072,7 @@ release {tag} publishes {SUMS_ASSET} but it lists no hash for '{expected_asset}'
 
 #### Q0329 — `inspect`
 
-Source: [src/verify.rs:209](../src/verify.rs#L209).
+Source: [src/verify.rs:209](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/verify.rs#L209).
 
 ```sql
 PRAGMA query_only=1; PRAGMA busy_timeout=1000; PRAGMA cache_size=-8192; PRAGMA mmap_size=0;
@@ -4076,7 +4080,7 @@ PRAGMA query_only=1; PRAGMA busy_timeout=1000; PRAGMA cache_size=-8192; PRAGMA m
 
 #### Q0330 — `inspect`
 
-Source: [src/verify.rs:213](../src/verify.rs#L213).
+Source: [src/verify.rs:213](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/verify.rs#L213).
 
 ```sql
 PRAGMA user_version
@@ -4084,7 +4088,7 @@ PRAGMA user_version
 
 #### Q0331 — `inspect`
 
-Source: [src/verify.rs:232](../src/verify.rs#L232).
+Source: [src/verify.rs:232](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/verify.rs#L232).
 
 ```sql
 PRAGMA integrity_check
@@ -4092,7 +4096,7 @@ PRAGMA integrity_check
 
 #### Q0332 — `inspect`
 
-Source: [src/verify.rs:234](../src/verify.rs#L234).
+Source: [src/verify.rs:234](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/verify.rs#L234).
 
 ```sql
 PRAGMA quick_check
@@ -4100,7 +4104,7 @@ PRAGMA quick_check
 
 #### Q0333 — `inspect`
 
-Source: [src/verify.rs:255](../src/verify.rs#L255).
+Source: [src/verify.rs:255](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/verify.rs#L255).
 
 ```sql
 SELECT COUNT(*) FROM edges e WHERE NOT EXISTS (SELECT 1 FROM nodes n WHERE n.id=e.source) OR NOT EXISTS (SELECT 1 FROM nodes n WHERE n.id=e.target)
@@ -4108,7 +4112,7 @@ SELECT COUNT(*) FROM edges e WHERE NOT EXISTS (SELECT 1 FROM nodes n WHERE n.id=
 
 #### Q0334 — `inspect`
 
-Source: [src/verify.rs:256](../src/verify.rs#L256).
+Source: [src/verify.rs:256](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/verify.rs#L256).
 
 ```sql
 SELECT COUNT(*) FROM nodes n WHERE NOT EXISTS (SELECT 1 FROM files f WHERE f.path=n.file_path)
@@ -4116,7 +4120,7 @@ SELECT COUNT(*) FROM nodes n WHERE NOT EXISTS (SELECT 1 FROM files f WHERE f.pat
 
 #### Q0335 — `inspect`
 
-Source: [src/verify.rs:257](../src/verify.rs#L257).
+Source: [src/verify.rs:257](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/verify.rs#L257).
 
 ```sql
 SELECT COUNT(*) FROM nodes n WHERE n.parent_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM nodes p WHERE p.id=n.parent_id)
@@ -4124,7 +4128,7 @@ SELECT COUNT(*) FROM nodes n WHERE n.parent_id IS NOT NULL AND NOT EXISTS (SELEC
 
 #### Q0336 — `inspect`
 
-Source: [src/verify.rs:258](../src/verify.rs#L258).
+Source: [src/verify.rs:258](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/verify.rs#L258).
 
 ```sql
 SELECT COUNT(*) FROM unresolved_refs r WHERE NOT EXISTS (SELECT 1 FROM nodes n WHERE n.id=r.from_node_id)
@@ -4132,7 +4136,7 @@ SELECT COUNT(*) FROM unresolved_refs r WHERE NOT EXISTS (SELECT 1 FROM nodes n W
 
 #### Q0337 — `inspect`
 
-Source: [src/verify.rs:259](../src/verify.rs#L259).
+Source: [src/verify.rs:259](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/verify.rs#L259).
 
 ```sql
 SELECT COUNT(*) FROM vectors v WHERE NOT EXISTS (SELECT 1 FROM nodes n WHERE n.id=v.node_id)
@@ -4140,7 +4144,7 @@ SELECT COUNT(*) FROM vectors v WHERE NOT EXISTS (SELECT 1 FROM nodes n WHERE n.i
 
 #### Q0338 — `inspect`
 
-Source: [src/verify.rs:260](../src/verify.rs#L260).
+Source: [src/verify.rs:260](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/verify.rs#L260).
 
 ```sql
 SELECT COUNT(*) FROM ambiguous_calls a WHERE NOT EXISTS (SELECT 1 FROM nodes n WHERE n.id=a.from_node_id)
@@ -4148,7 +4152,7 @@ SELECT COUNT(*) FROM ambiguous_calls a WHERE NOT EXISTS (SELECT 1 FROM nodes n W
 
 #### Q0339 — `inspect`
 
-Source: [src/verify.rs:261](../src/verify.rs#L261).
+Source: [src/verify.rs:261](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/verify.rs#L261).
 
 ```sql
 SELECT COUNT(*) FROM trait_dispatch_callers d WHERE NOT EXISTS (SELECT 1 FROM nodes n WHERE n.id=d.concrete_method_id) OR NOT EXISTS (SELECT 1 FROM nodes n WHERE n.id=d.trait_method_id) OR NOT EXISTS (SELECT 1 FROM nodes n WHERE n.id=d.caller_id)
@@ -4156,7 +4160,7 @@ SELECT COUNT(*) FROM trait_dispatch_callers d WHERE NOT EXISTS (SELECT 1 FROM no
 
 #### Q0340 — `inspect`
 
-Source: [src/verify.rs:274](../src/verify.rs#L274).
+Source: [src/verify.rs:274](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/verify.rs#L274).
 
 ```sql
 SELECT path, content_hash, modified_at FROM files ORDER BY path
@@ -4166,7 +4170,7 @@ SELECT path, content_hash, modified_at FROM files ORDER BY path
 
 #### Q0341 — `flags_mismatch_when_started_from_linked_worktree`
 
-Source: [src/worktree.rs:224](../src/worktree.rs#L224).
+Source: [src/worktree.rs:224](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/worktree.rs#L224).
 
 ```sql
 commit
@@ -4174,7 +4178,7 @@ commit
 
 #### Q0342 — `main_with_sibling_worktree`
 
-Source: [src/worktree.rs:273](../src/worktree.rs#L273).
+Source: [src/worktree.rs:273](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/worktree.rs#L273).
 
 ```sql
 commit
@@ -4184,7 +4188,7 @@ commit
 
 #### Q0343 — `check_channel`
 
-Source: [src/db/compatibility.rs:44](../src/db/compatibility.rs#L44).
+Source: [src/db/compatibility.rs:44](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/compatibility.rs#L44).
 
 ```sql
 PRAGMA application_id
@@ -4192,7 +4196,7 @@ PRAGMA application_id
 
 #### Q0344 — `check_channel`
 
-Source: [src/db/compatibility.rs:56](../src/db/compatibility.rs#L56).
+Source: [src/db/compatibility.rs:56](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/compatibility.rs#L56).
 
 ```sql
 PRAGMA user_version
@@ -4200,7 +4204,7 @@ PRAGMA user_version
 
 #### Q0345 — `mark_empty`
 
-Source: [src/db/compatibility.rs:118](../src/db/compatibility.rs#L118).
+Source: [src/db/compatibility.rs:118](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/compatibility.rs#L118).
 
 ```sql
 SELECT count(*) FROM sqlite_schema
@@ -4208,7 +4212,7 @@ SELECT count(*) FROM sqlite_schema
 
 #### Q0346 — `mark_empty`
 
-Source: [src/db/compatibility.rs:119](../src/db/compatibility.rs#L119).
+Source: [src/db/compatibility.rs:119](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/compatibility.rs#L119).
 
 ```sql
 PRAGMA application_id
@@ -4216,7 +4220,7 @@ PRAGMA application_id
 
 #### Q0347 — `mark_empty`
 
-Source: [src/db/compatibility.rs:126](../src/db/compatibility.rs#L126).
+Source: [src/db/compatibility.rs:126](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/compatibility.rs#L122).
 
 ```sql
 PRAGMA application_id = {origin}
@@ -4224,7 +4228,7 @@ PRAGMA application_id = {origin}
 
 #### Q0348 — `channel_policy_preserves_origin`
 
-Source: [src/db/compatibility.rs:147](../src/db/compatibility.rs#L147).
+Source: [src/db/compatibility.rs:147](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/compatibility.rs#L143).
 
 ```sql
 PRAGMA application_id = {origin}
@@ -4232,7 +4236,7 @@ PRAGMA application_id = {origin}
 
 #### Q0349 — `channel_policy_preserves_origin`
 
-Source: [src/db/compatibility.rs:153](../src/db/compatibility.rs#L153).
+Source: [src/db/compatibility.rs:153](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/compatibility.rs#L149).
 
 ```sql
 PRAGMA application_id
@@ -4338,7 +4342,7 @@ Source: [src/agents/hooks.rs:2342](../src/agents/hooks.rs#L2342).
 
 ### `migrate_v19` — src/db/migrations.rs:1809
 
-Source: [src/db/migrations.rs:1809](../src/db/migrations.rs#L1809).
+Source: [src/db/migrations.rs:1809](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1809).
 
 Q0405 runs only when `table_columns` does not report `reference_leaf`. Q0406
 binds the last processed `id` as `?1` and reads at most 25,000 rows. For every
@@ -4351,7 +4355,7 @@ by `migrate`.
 
 ### `get_call_references_by_name` — src/db/queries/unresolved.rs:318
 
-Source: [src/db/queries/unresolved.rs:318](../src/db/queries/unresolved.rs#L318).
+Source: [src/db/queries/unresolved.rs:318](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/unresolved.rs#L318).
 
 Q0409 binds the requested trailing symbol name as `?1` and returns the full
 matching call-reference count. Q0410 binds the same name as `?1` and the hard
@@ -4397,7 +4401,7 @@ pub fn cargo_build_binary_warning(path: &str) -> Option<String> {
 
 ### `log_returns_events_when_function_body_changes` — src/blame_engine.rs:844
 
-Source: [src/blame_engine.rs:844](../src/blame_engine.rs#L844).
+Source: [src/blame_engine.rs:844](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/blame_engine.rs#L844).
 
 ```rust
     fn log_returns_events_when_function_body_changes() {
@@ -4459,7 +4463,7 @@ Source: [src/blame_engine.rs:844](../src/blame_engine.rs#L844).
 
 ### `log_follows_function_renamed_across_files` — src/blame_engine.rs:901
 
-Source: [src/blame_engine.rs:901](../src/blame_engine.rs#L901).
+Source: [src/blame_engine.rs:901](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/blame_engine.rs#L901).
 
 ```rust
     fn log_follows_function_renamed_across_files() {
@@ -4511,7 +4515,7 @@ Source: [src/blame_engine.rs:901](../src/blame_engine.rs#L901).
 
 ### `max_commits_boundary_classifies_correctly` — src/blame_engine.rs:948
 
-Source: [src/blame_engine.rs:948](../src/blame_engine.rs#L948).
+Source: [src/blame_engine.rs:948](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/blame_engine.rs#L948).
 
 ```rust
     fn max_commits_boundary_classifies_correctly() {
@@ -4557,7 +4561,7 @@ Source: [src/blame_engine.rs:948](../src/blame_engine.rs#L948).
 
 ### `blob_size_cap_records_skipped` — src/blame_engine.rs:989
 
-Source: [src/blame_engine.rs:989](../src/blame_engine.rs#L989).
+Source: [src/blame_engine.rs:989](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/blame_engine.rs#L989).
 
 ```rust
     fn blob_size_cap_records_skipped() {
@@ -4598,7 +4602,7 @@ Source: [src/blame_engine.rs:989](../src/blame_engine.rs#L989).
 
 ### `walk_history_yields_commits_in_reverse_chrono_order` — src/blame_engine.rs:1025
 
-Source: [src/blame_engine.rs:1025](../src/blame_engine.rs#L1025).
+Source: [src/blame_engine.rs:1025](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/blame_engine.rs#L1025).
 
 ```rust
     fn walk_history_yields_commits_in_reverse_chrono_order() {
@@ -4641,7 +4645,7 @@ Source: [src/blame_engine.rs:1025](../src/blame_engine.rs#L1025).
 
 ### `copy_branch_db` — src/branch.rs:68
 
-Source: [src/branch.rs:68](../src/branch.rs#L68).
+Source: [src/branch.rs:68](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/branch.rs#L68).
 
 ```rust
 pub async fn copy_branch_db(parent_db: &Path, new_db_path: &Path) -> crate::errors::Result<()> {
@@ -4692,7 +4696,7 @@ pub async fn copy_branch_db(parent_db: &Path, new_db_path: &Path) -> crate::erro
 
 ### `try_open_read_only` — src/db/connection.rs:220
 
-Source: [src/db/connection.rs:220](../src/db/connection.rs#L220).
+Source: [src/db/connection.rs:220](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L220).
 
 ```rust
     async fn try_open_read_only(db_path: &Path) -> Result<Self> {
@@ -4767,7 +4771,7 @@ Source: [src/db/connection.rs:220](../src/db/connection.rs#L220).
 
 ### `checkpoint` — src/db/connection.rs:308
 
-Source: [src/db/connection.rs:308](../src/db/connection.rs#L308).
+Source: [src/db/connection.rs:308](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L308).
 
 ```rust
     pub async fn checkpoint(&self) -> Result<()> {
@@ -4784,7 +4788,7 @@ Source: [src/db/connection.rs:308](../src/db/connection.rs#L308).
 
 ### `optimize` — src/db/connection.rs:320
 
-Source: [src/db/connection.rs:320](../src/db/connection.rs#L320).
+Source: [src/db/connection.rs:320](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L320).
 
 ```rust
     pub async fn optimize(&self) -> Result<()> {
@@ -4801,7 +4805,7 @@ Source: [src/db/connection.rs:320](../src/db/connection.rs#L320).
 
 ### `size` — src/db/connection.rs:332
 
-Source: [src/db/connection.rs:332](../src/db/connection.rs#L332).
+Source: [src/db/connection.rs:332](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L332).
 
 ```rust
     pub async fn size(&self) -> Result<u64> {
@@ -4840,7 +4844,7 @@ Source: [src/db/connection.rs:332](../src/db/connection.rs#L332).
 
 ### `quick_check` — src/db/connection.rs:369
 
-Source: [src/db/connection.rs:369](../src/db/connection.rs#L369).
+Source: [src/db/connection.rs:369](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L369).
 
 ```rust
     pub async fn quick_check(&self) -> Result<bool> {
@@ -4867,7 +4871,7 @@ Source: [src/db/connection.rs:369](../src/db/connection.rs#L369).
 
 ### `needs_bulk_load_finalization` — src/db/connection.rs:399
 
-Source: [src/db/connection.rs:399](../src/db/connection.rs#L399).
+Source: [src/db/connection.rs:399](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L399).
 
 ```rust
     pub async fn needs_bulk_load_finalization(&self) -> Result<bool> {
@@ -4900,7 +4904,7 @@ Source: [src/db/connection.rs:399](../src/db/connection.rs#L399).
 
 ### `rebuild_fts` — src/db/connection.rs:430
 
-Source: [src/db/connection.rs:430](../src/db/connection.rs#L430).
+Source: [src/db/connection.rs:430](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L430).
 
 ```rust
     pub async fn rebuild_fts(&self) -> Result<()> {
@@ -4917,7 +4921,7 @@ Source: [src/db/connection.rs:430](../src/db/connection.rs#L430).
 
 ### `apply_pragmas` — src/db/connection.rs:445
 
-Source: [src/db/connection.rs:445](../src/db/connection.rs#L445).
+Source: [src/db/connection.rs:445](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L445).
 
 ```rust
     async fn apply_pragmas(conn: &Connection, db_file_size: u64) -> Result<()> {
@@ -4944,7 +4948,7 @@ Source: [src/db/connection.rs:445](../src/db/connection.rs#L445).
 
 ### `begin_bulk_load` — src/db/connection.rs:470
 
-Source: [src/db/connection.rs:470](../src/db/connection.rs#L470).
+Source: [src/db/connection.rs:470](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L470).
 
 ```rust
     pub async fn begin_bulk_load(&self) -> Result<()> {
@@ -4985,7 +4989,7 @@ Source: [src/db/connection.rs:470](../src/db/connection.rs#L470).
 
 ### `end_bulk_load` — src/db/connection.rs:514
 
-Source: [src/db/connection.rs:514](../src/db/connection.rs#L514).
+Source: [src/db/connection.rs:514](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/connection.rs#L514).
 
 ```rust
     pub async fn end_bulk_load(&self) -> Result<()> {
@@ -5041,7 +5045,7 @@ Source: [src/db/connection.rs:514](../src/db/connection.rs#L514).
 
 ### `get_version` — src/db/migrations.rs:98
 
-Source: [src/db/migrations.rs:98](../src/db/migrations.rs#L98).
+Source: [src/db/migrations.rs:98](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L98).
 
 ```rust
 async fn get_version(conn: &Connection) -> Result<u32> {
@@ -5071,7 +5075,7 @@ async fn get_version(conn: &Connection) -> Result<u32> {
 
 ### `set_version` — src/db/migrations.rs:126
 
-Source: [src/db/migrations.rs:126](../src/db/migrations.rs#L126).
+Source: [src/db/migrations.rs:126](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L126).
 
 ```rust
 async fn set_version(conn: &Connection, version: u32) -> Result<()> {
@@ -5087,7 +5091,7 @@ async fn set_version(conn: &Connection, version: u32) -> Result<()> {
 
 ### `create_schema` — src/db/migrations.rs:138
 
-Source: [src/db/migrations.rs:138](../src/db/migrations.rs#L138).
+Source: [src/db/migrations.rs:138](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L138).
 
 ```rust
 pub async fn create_schema(conn: &Connection) -> Result<()> {
@@ -5342,7 +5346,7 @@ pub async fn create_schema(conn: &Connection) -> Result<()> {
 
 ### `migrate` — src/db/migrations.rs:393
 
-Source: [src/db/migrations.rs:393](../src/db/migrations.rs#L393).
+Source: [src/db/migrations.rs:393](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L393).
 
 ```rust
 pub async fn migrate(conn: &Connection) -> Result<bool> {
@@ -5426,7 +5430,7 @@ pub async fn migrate(conn: &Connection) -> Result<bool> {
 
 ### `migrate_v1` — src/db/migrations.rs:552
 
-Source: [src/db/migrations.rs:552](../src/db/migrations.rs#L552).
+Source: [src/db/migrations.rs:552](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L552).
 
 ```rust
 async fn migrate_v1(conn: &Connection) -> Result<()> {
@@ -5558,7 +5562,7 @@ async fn migrate_v1(conn: &Connection) -> Result<()> {
 
 ### `migrate_v2` — src/db/migrations.rs:683
 
-Source: [src/db/migrations.rs:683](../src/db/migrations.rs#L683).
+Source: [src/db/migrations.rs:683](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L683).
 
 ```rust
 async fn migrate_v2(conn: &Connection) -> Result<()> {
@@ -5589,7 +5593,7 @@ async fn migrate_v2(conn: &Connection) -> Result<()> {
 
 ### `migrate_v3` — src/db/migrations.rs:713
 
-Source: [src/db/migrations.rs:713](../src/db/migrations.rs#L713).
+Source: [src/db/migrations.rs:713](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L713).
 
 ```rust
 async fn migrate_v3(conn: &Connection) -> Result<()> {
@@ -5611,7 +5615,7 @@ async fn migrate_v3(conn: &Connection) -> Result<()> {
 
 ### `migrate_v4` — src/db/migrations.rs:734
 
-Source: [src/db/migrations.rs:734](../src/db/migrations.rs#L734).
+Source: [src/db/migrations.rs:734](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L734).
 
 ```rust
 async fn migrate_v4(conn: &Connection) -> Result<()> {
@@ -5632,7 +5636,7 @@ async fn migrate_v4(conn: &Connection) -> Result<()> {
 
 ### `migrate_v5` — src/db/migrations.rs:756
 
-Source: [src/db/migrations.rs:756](../src/db/migrations.rs#L756).
+Source: [src/db/migrations.rs:756](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L756).
 
 ```rust
 async fn migrate_v5(conn: &Connection) -> Result<()> {
@@ -5676,7 +5680,7 @@ async fn migrate_v5(conn: &Connection) -> Result<()> {
 
 ### `migrate_v6` — src/db/migrations.rs:800
 
-Source: [src/db/migrations.rs:800](../src/db/migrations.rs#L800).
+Source: [src/db/migrations.rs:800](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L800).
 
 ```rust
 async fn migrate_v6(conn: &Connection) -> Result<()> {
@@ -5696,7 +5700,7 @@ async fn migrate_v6(conn: &Connection) -> Result<()> {
 
 ### `migrate_v7` — src/db/migrations.rs:825
 
-Source: [src/db/migrations.rs:825](../src/db/migrations.rs#L825).
+Source: [src/db/migrations.rs:825](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L825).
 
 ```rust
 async fn migrate_v7(conn: &Connection) -> Result<()> {
@@ -5726,7 +5730,7 @@ async fn migrate_v7(conn: &Connection) -> Result<()> {
 
 ### `migrate_v8` — src/db/migrations.rs:858
 
-Source: [src/db/migrations.rs:858](../src/db/migrations.rs#L858).
+Source: [src/db/migrations.rs:858](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L858).
 
 ```rust
 async fn migrate_v8(conn: &Connection) -> Result<()> {
@@ -5790,7 +5794,7 @@ async fn migrate_v8(conn: &Connection) -> Result<()> {
 
 ### `migrate_v9` — src/db/migrations.rs:929
 
-Source: [src/db/migrations.rs:929](../src/db/migrations.rs#L929).
+Source: [src/db/migrations.rs:929](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L929).
 
 ```rust
 async fn migrate_v9(conn: &Connection) -> Result<()> {
@@ -5919,7 +5923,7 @@ async fn migrate_v9(conn: &Connection) -> Result<()> {
 
 ### `migrate_v10` — src/db/migrations.rs:1060
 
-Source: [src/db/migrations.rs:1060](../src/db/migrations.rs#L1060).
+Source: [src/db/migrations.rs:1060](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1060).
 
 ```rust
 async fn migrate_v10(conn: &Connection) -> Result<()> {
@@ -5950,7 +5954,7 @@ async fn migrate_v10(conn: &Connection) -> Result<()> {
 
 ### `migrate_v11` — src/db/migrations.rs:1102
 
-Source: [src/db/migrations.rs:1102](../src/db/migrations.rs#L1102).
+Source: [src/db/migrations.rs:1102](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1102).
 
 ```rust
 async fn migrate_v11(conn: &Connection) -> Result<()> {
@@ -5982,7 +5986,7 @@ async fn migrate_v11(conn: &Connection) -> Result<()> {
 
 ### `migrate_v12` — src/db/migrations.rs:1136
 
-Source: [src/db/migrations.rs:1136](../src/db/migrations.rs#L1136).
+Source: [src/db/migrations.rs:1136](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1136).
 
 ```rust
 async fn migrate_v12(conn: &Connection) -> Result<()> {
@@ -6041,7 +6045,7 @@ async fn migrate_v12(conn: &Connection) -> Result<()> {
 
 ### `migrate_v13` — src/db/migrations.rs:1196
 
-Source: [src/db/migrations.rs:1196](../src/db/migrations.rs#L1196).
+Source: [src/db/migrations.rs:1196](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1196).
 
 ```rust
 async fn migrate_v13(conn: &Connection) -> Result<()> {
@@ -6095,7 +6099,7 @@ async fn migrate_v13(conn: &Connection) -> Result<()> {
 
 ### `migrate_v14` — src/db/migrations.rs:1288
 
-Source: [src/db/migrations.rs:1288](../src/db/migrations.rs#L1288).
+Source: [src/db/migrations.rs:1288](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1288).
 
 ```rust
 async fn migrate_v14(conn: &Connection) -> Result<()> {
@@ -6247,7 +6251,7 @@ async fn migrate_v14(conn: &Connection) -> Result<()> {
 
 ### `table_exists` — src/db/migrations.rs:1456
 
-Source: [src/db/migrations.rs:1456](../src/db/migrations.rs#L1456).
+Source: [src/db/migrations.rs:1456](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1456).
 
 ```rust
 async fn table_exists(conn: &Connection, name: &str) -> Result<bool> {
@@ -6275,7 +6279,7 @@ async fn table_exists(conn: &Connection, name: &str) -> Result<bool> {
 
 ### `migrate_v15` — src/db/migrations.rs:1488
 
-Source: [src/db/migrations.rs:1488](../src/db/migrations.rs#L1488).
+Source: [src/db/migrations.rs:1488](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1488).
 
 ```rust
 async fn migrate_v15(conn: &Connection) -> Result<()> {
@@ -6383,7 +6387,7 @@ async fn migrate_v15(conn: &Connection) -> Result<()> {
 
 ### `node_columns` — src/db/migrations.rs:1591
 
-Source: [src/db/migrations.rs:1591](../src/db/migrations.rs#L1591).
+Source: [src/db/migrations.rs:1591](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1591).
 
 ```rust
 async fn node_columns(conn: &Connection) -> Result<Vec<String>> {
@@ -6412,7 +6416,7 @@ async fn node_columns(conn: &Connection) -> Result<Vec<String>> {
 
 ### `migrate_v16` — src/db/migrations.rs:1628
 
-Source: [src/db/migrations.rs:1628](../src/db/migrations.rs#L1628).
+Source: [src/db/migrations.rs:1628](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1628).
 
 ```rust
 async fn migrate_v16(conn: &Connection) -> Result<()> {
@@ -6439,7 +6443,7 @@ async fn migrate_v16(conn: &Connection) -> Result<()> {
 
 ### `indexes_naming` — src/db/migrations.rs:1673
 
-Source: [src/db/migrations.rs:1673](../src/db/migrations.rs#L1673).
+Source: [src/db/migrations.rs:1673](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1673).
 
 ```rust
 async fn indexes_naming(conn: &Connection, table: &str, column: &str) -> Result<Vec<String>> {
@@ -6468,7 +6472,7 @@ async fn indexes_naming(conn: &Connection, table: &str, column: &str) -> Result<
 
 ### `table_columns` — src/db/migrations.rs:1697
 
-Source: [src/db/migrations.rs:1697](../src/db/migrations.rs#L1697).
+Source: [src/db/migrations.rs:1697](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1697).
 
 ```rust
 async fn table_columns(conn: &Connection, table: &str) -> Result<Vec<String>> {
@@ -6499,7 +6503,7 @@ async fn table_columns(conn: &Connection, table: &str) -> Result<Vec<String>> {
 
 ### `migrate_v18` — src/db/migrations.rs:1744
 
-Source: [src/db/migrations.rs:1744](../src/db/migrations.rs#L1744).
+Source: [src/db/migrations.rs:1744](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/migrations.rs#L1744).
 
 ```rust
 async fn migrate_v18(conn: &Connection) -> Result<()> {
@@ -6564,7 +6568,7 @@ async fn migrate_v18(conn: &Connection) -> Result<()> {
 
 ### `clear` — src/db/queries/clear.rs:10
 
-Source: [src/db/queries/clear.rs:10](../src/db/queries/clear.rs#L10).
+Source: [src/db/queries/clear.rs:10](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/clear.rs#L10).
 
 ```rust
     pub async fn clear(&self) -> Result<()> {
@@ -6593,7 +6597,7 @@ Source: [src/db/queries/clear.rs:10](../src/db/queries/clear.rs#L10).
 
 ### `rebuild_ruby_reopenings` — src/db/queries/edges.rs:12
 
-Source: [src/db/queries/edges.rs:12](../src/db/queries/edges.rs#L12).
+Source: [src/db/queries/edges.rs:12](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L12).
 
 ```rust
     pub async fn rebuild_ruby_reopenings(&self) -> Result<()> {
@@ -6668,7 +6672,7 @@ Source: [src/db/queries/edges.rs:12](../src/db/queries/edges.rs#L12).
 
 ### `insert_edge` — src/db/queries/edges.rs:82
 
-Source: [src/db/queries/edges.rs:82](../src/db/queries/edges.rs#L82).
+Source: [src/db/queries/edges.rs:82](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L82).
 
 ```rust
     pub async fn insert_edge(&self, edge: &Edge) -> Result<()> {
@@ -6715,7 +6719,7 @@ Source: [src/db/queries/edges.rs:82](../src/db/queries/edges.rs#L82).
 
 ### `insert_edges` — src/db/queries/edges.rs:129
 
-Source: [src/db/queries/edges.rs:129](../src/db/queries/edges.rs#L129).
+Source: [src/db/queries/edges.rs:129](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L129).
 
 ```rust
     pub async fn insert_edges(&self, edges: &[Edge]) -> Result<()> {
@@ -6798,7 +6802,7 @@ Source: [src/db/queries/edges.rs:129](../src/db/queries/edges.rs#L129).
 
 ### `get_outgoing_edges` — src/db/queries/edges.rs:209
 
-Source: [src/db/queries/edges.rs:209](../src/db/queries/edges.rs#L209).
+Source: [src/db/queries/edges.rs:209](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L209).
 
 ```rust
     pub async fn get_outgoing_edges(
@@ -6853,7 +6857,7 @@ Source: [src/db/queries/edges.rs:209](../src/db/queries/edges.rs#L209).
 
 ### `get_incoming_edges` — src/db/queries/edges.rs:261
 
-Source: [src/db/queries/edges.rs:261](../src/db/queries/edges.rs#L261).
+Source: [src/db/queries/edges.rs:261](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L261).
 
 ```rust
     pub async fn get_incoming_edges(
@@ -6908,7 +6912,7 @@ Source: [src/db/queries/edges.rs:261](../src/db/queries/edges.rs#L261).
 
 ### `rebuild_trait_dispatch_callers` — src/db/queries/edges.rs:313
 
-Source: [src/db/queries/edges.rs:313](../src/db/queries/edges.rs#L313).
+Source: [src/db/queries/edges.rs:313](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L313).
 
 ```rust
     pub async fn rebuild_trait_dispatch_callers(&self) -> Result<()> {
@@ -6943,7 +6947,7 @@ Source: [src/db/queries/edges.rs:313](../src/db/queries/edges.rs#L313).
 
 ### `refresh_trait_dispatch_callers` — src/db/queries/edges.rs:342
 
-Source: [src/db/queries/edges.rs:342](../src/db/queries/edges.rs#L342).
+Source: [src/db/queries/edges.rs:342](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L342).
 
 ```rust
     pub async fn refresh_trait_dispatch_callers(&self) -> Result<()> {
@@ -7024,7 +7028,7 @@ Source: [src/db/queries/edges.rs:342](../src/db/queries/edges.rs#L342).
 
 ### `get_incoming_edges_bulk` — src/db/queries/edges.rs:443
 
-Source: [src/db/queries/edges.rs:443](../src/db/queries/edges.rs#L443).
+Source: [src/db/queries/edges.rs:443](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L443).
 
 ```rust
     pub async fn get_incoming_edges_bulk(
@@ -7078,7 +7082,7 @@ Source: [src/db/queries/edges.rs:443](../src/db/queries/edges.rs#L443).
 
 ### `get_test_annotated_node_ids` — src/db/queries/edges.rs:494
 
-Source: [src/db/queries/edges.rs:494](../src/db/queries/edges.rs#L494).
+Source: [src/db/queries/edges.rs:494](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L494).
 
 ```rust
     pub async fn get_test_annotated_node_ids(
@@ -7127,7 +7131,7 @@ Source: [src/db/queries/edges.rs:494](../src/db/queries/edges.rs#L494).
 
 ### `get_annotation_histogram` — src/db/queries/edges.rs:546
 
-Source: [src/db/queries/edges.rs:546](../src/db/queries/edges.rs#L546).
+Source: [src/db/queries/edges.rs:546](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L546).
 
 ```rust
     pub async fn get_annotation_histogram(
@@ -7178,7 +7182,7 @@ Source: [src/db/queries/edges.rs:546](../src/db/queries/edges.rs#L546).
 
 ### `get_annotation_sites` — src/db/queries/edges.rs:603
 
-Source: [src/db/queries/edges.rs:603](../src/db/queries/edges.rs#L603).
+Source: [src/db/queries/edges.rs:603](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L603).
 
 ```rust
     pub async fn get_annotation_sites(
@@ -7257,7 +7261,7 @@ Source: [src/db/queries/edges.rs:603](../src/db/queries/edges.rs#L603).
 
 ### `get_files_with_test_annotations` — src/db/queries/edges.rs:678
 
-Source: [src/db/queries/edges.rs:678](../src/db/queries/edges.rs#L678).
+Source: [src/db/queries/edges.rs:678](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L678).
 
 ```rust
     pub async fn get_files_with_test_annotations(&self) -> Result<HashSet<String>> {
@@ -7292,7 +7296,7 @@ Source: [src/db/queries/edges.rs:678](../src/db/queries/edges.rs#L678).
 
 ### `get_skip_test_coverage_node_ids` — src/db/queries/edges.rs:708
 
-Source: [src/db/queries/edges.rs:708](../src/db/queries/edges.rs#L708).
+Source: [src/db/queries/edges.rs:708](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L708).
 
 ```rust
     pub async fn get_skip_test_coverage_node_ids(&self) -> Result<HashSet<String>> {
@@ -7320,7 +7324,7 @@ Source: [src/db/queries/edges.rs:708](../src/db/queries/edges.rs#L708).
 
 ### `get_nodes_by_name` — src/db/queries/edges.rs:737
 
-Source: [src/db/queries/edges.rs:737](../src/db/queries/edges.rs#L737).
+Source: [src/db/queries/edges.rs:737](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L737).
 
 ```rust
     pub async fn get_nodes_by_name(&self, name: &str) -> Result<Vec<Node>> {
@@ -7344,7 +7348,7 @@ Source: [src/db/queries/edges.rs:737](../src/db/queries/edges.rs#L737).
 
 ### `get_nodes_by_qualified_name` — src/db/queries/edges.rs:761
 
-Source: [src/db/queries/edges.rs:761](../src/db/queries/edges.rs#L761).
+Source: [src/db/queries/edges.rs:761](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L761).
 
 ```rust
     pub async fn get_nodes_by_qualified_name(&self, qname: &str) -> Result<Vec<Node>> {
@@ -7422,7 +7426,7 @@ Source: [src/db/queries/edges.rs:761](../src/db/queries/edges.rs#L761).
 
 ### `get_ranked_nodes_by_edge_kind` — src/db/queries/edges.rs:842
 
-Source: [src/db/queries/edges.rs:842](../src/db/queries/edges.rs#L842).
+Source: [src/db/queries/edges.rs:842](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L842).
 
 ```rust
     pub async fn get_ranked_nodes_by_edge_kind(
@@ -7510,7 +7514,7 @@ Source: [src/db/queries/edges.rs:842](../src/db/queries/edges.rs#L842).
 
 ### `get_largest_nodes` — src/db/queries/edges.rs:926
 
-Source: [src/db/queries/edges.rs:926](../src/db/queries/edges.rs#L926).
+Source: [src/db/queries/edges.rs:926](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L926).
 
 ```rust
     pub async fn get_largest_nodes(
@@ -7584,7 +7588,7 @@ Source: [src/db/queries/edges.rs:926](../src/db/queries/edges.rs#L926).
 
 ### `get_file_coupling` — src/db/queries/edges.rs:999
 
-Source: [src/db/queries/edges.rs:999](../src/db/queries/edges.rs#L999).
+Source: [src/db/queries/edges.rs:999](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L999).
 
 ```rust
     pub async fn get_file_coupling(
@@ -7653,7 +7657,7 @@ Source: [src/db/queries/edges.rs:999](../src/db/queries/edges.rs#L999).
 
 ### `get_inheritance_depth` — src/db/queries/edges.rs:1067
 
-Source: [src/db/queries/edges.rs:1067](../src/db/queries/edges.rs#L1067).
+Source: [src/db/queries/edges.rs:1067](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1067).
 
 ```rust
     pub async fn get_inheritance_depth(
@@ -7746,7 +7750,7 @@ Source: [src/db/queries/edges.rs:1067](../src/db/queries/edges.rs#L1067).
 
 ### `get_node_distribution` — src/db/queries/edges.rs:1158
 
-Source: [src/db/queries/edges.rs:1158](../src/db/queries/edges.rs#L1158).
+Source: [src/db/queries/edges.rs:1158](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1158).
 
 ```rust
     pub async fn get_node_distribution(
@@ -7796,7 +7800,7 @@ Source: [src/db/queries/edges.rs:1158](../src/db/queries/edges.rs#L1158).
 
 ### `get_call_edges` — src/db/queries/edges.rs:1205
 
-Source: [src/db/queries/edges.rs:1205](../src/db/queries/edges.rs#L1205).
+Source: [src/db/queries/edges.rs:1205](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1205).
 
 ```rust
     pub async fn get_call_edges(&self, path_prefix: Option<&str>) -> Result<Vec<(String, String)>> {
@@ -7847,7 +7851,7 @@ Source: [src/db/queries/edges.rs:1205](../src/db/queries/edges.rs#L1205).
 
 ### `get_call_edges_with_lines` — src/db/queries/edges.rs:1253
 
-Source: [src/db/queries/edges.rs:1253](../src/db/queries/edges.rs#L1253).
+Source: [src/db/queries/edges.rs:1253](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1253).
 
 ```rust
     pub async fn get_call_edges_with_lines(
@@ -7902,7 +7906,7 @@ Source: [src/db/queries/edges.rs:1253](../src/db/queries/edges.rs#L1253).
 
 ### `get_complexity_ranked` — src/db/queries/edges.rs:1307
 
-Source: [src/db/queries/edges.rs:1307](../src/db/queries/edges.rs#L1307).
+Source: [src/db/queries/edges.rs:1307](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1307).
 
 ```rust
     pub async fn get_complexity_ranked(
@@ -7994,7 +7998,7 @@ Source: [src/db/queries/edges.rs:1307](../src/db/queries/edges.rs#L1307).
 
 ### `get_undocumented_public_symbols` — src/db/queries/edges.rs:1400
 
-Source: [src/db/queries/edges.rs:1400](../src/db/queries/edges.rs#L1400).
+Source: [src/db/queries/edges.rs:1400](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1400).
 
 ```rust
     pub async fn get_undocumented_public_symbols(
@@ -8062,7 +8066,7 @@ Source: [src/db/queries/edges.rs:1400](../src/db/queries/edges.rs#L1400).
 
 ### `get_god_classes` — src/db/queries/edges.rs:1465
 
-Source: [src/db/queries/edges.rs:1465](../src/db/queries/edges.rs#L1465).
+Source: [src/db/queries/edges.rs:1465](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1465).
 
 ```rust
     pub async fn get_god_classes(
@@ -8137,7 +8141,7 @@ Source: [src/db/queries/edges.rs:1465](../src/db/queries/edges.rs#L1465).
 
 ### `get_all_edges` — src/db/queries/edges.rs:1535
 
-Source: [src/db/queries/edges.rs:1535](../src/db/queries/edges.rs#L1535).
+Source: [src/db/queries/edges.rs:1535](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1535).
 
 ```rust
     pub async fn get_all_edges(&self) -> Result<Vec<Edge>> {
@@ -8159,7 +8163,7 @@ Source: [src/db/queries/edges.rs:1535](../src/db/queries/edges.rs#L1535).
 
 ### `get_edges_by_kind` — src/db/queries/edges.rs:1556
 
-Source: [src/db/queries/edges.rs:1556](../src/db/queries/edges.rs#L1556).
+Source: [src/db/queries/edges.rs:1556](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1556).
 
 ```rust
     pub async fn get_edges_by_kind(&self, kind: EdgeKind) -> Result<Vec<Edge>> {
@@ -8181,7 +8185,7 @@ Source: [src/db/queries/edges.rs:1556](../src/db/queries/edges.rs#L1556).
 
 ### `get_edges_by_kinds` — src/db/queries/edges.rs:1577
 
-Source: [src/db/queries/edges.rs:1577](../src/db/queries/edges.rs#L1577).
+Source: [src/db/queries/edges.rs:1577](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1577).
 
 ```rust
     pub async fn get_edges_by_kinds(&self, kinds: &[EdgeKind]) -> Result<Vec<Edge>> {
@@ -8212,7 +8216,7 @@ Source: [src/db/queries/edges.rs:1577](../src/db/queries/edges.rs#L1577).
 
 ### `variant_group_candidates` — src/db/queries/edges.rs:1628
 
-Source: [src/db/queries/edges.rs:1628](../src/db/queries/edges.rs#L1628).
+Source: [src/db/queries/edges.rs:1628](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1628).
 
 ```rust
     pub async fn variant_group_candidates(&self) -> Result<Vec<(String, String)>> {
@@ -8250,7 +8254,7 @@ Source: [src/db/queries/edges.rs:1628](../src/db/queries/edges.rs#L1628).
 
 ### `go_variant_candidates` — src/db/queries/edges.rs:1666
 
-Source: [src/db/queries/edges.rs:1666](../src/db/queries/edges.rs#L1666).
+Source: [src/db/queries/edges.rs:1666](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1666).
 
 ```rust
     pub async fn go_variant_candidates(&self) -> Result<Vec<(String, String, String)>> {
@@ -8279,7 +8283,7 @@ Source: [src/db/queries/edges.rs:1666](../src/db/queries/edges.rs#L1666).
 
 ### `calls_edges_into` — src/db/queries/edges.rs:1693
 
-Source: [src/db/queries/edges.rs:1693](../src/db/queries/edges.rs#L1693).
+Source: [src/db/queries/edges.rs:1693](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1693).
 
 ```rust
     pub async fn calls_edges_into(&self, targets: &[String]) -> Result<Vec<Edge>> {
@@ -8313,7 +8317,7 @@ Source: [src/db/queries/edges.rs:1693](../src/db/queries/edges.rs#L1693).
 
 ### `get_top_degree_nodes` — src/db/queries/edges.rs:1739
 
-Source: [src/db/queries/edges.rs:1739](../src/db/queries/edges.rs#L1739).
+Source: [src/db/queries/edges.rs:1739](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1739).
 
 ```rust
     pub async fn get_top_degree_nodes(&self, limit: usize) -> Result<Vec<(String, u32, u32)>> {
@@ -8364,7 +8368,7 @@ Source: [src/db/queries/edges.rs:1739](../src/db/queries/edges.rs#L1739).
 
 ### `delete_edges_by_source` — src/db/queries/edges.rs:1785
 
-Source: [src/db/queries/edges.rs:1785](../src/db/queries/edges.rs#L1785).
+Source: [src/db/queries/edges.rs:1785](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1785).
 
 ```rust
     pub async fn delete_edges_by_source(&self, source_id: &str) -> Result<()> {
@@ -8381,7 +8385,7 @@ Source: [src/db/queries/edges.rs:1785](../src/db/queries/edges.rs#L1785).
 
 ### `delete_call_edges_at_sites` — src/db/queries/edges.rs:1799
 
-Source: [src/db/queries/edges.rs:1799](../src/db/queries/edges.rs#L1799).
+Source: [src/db/queries/edges.rs:1799](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/edges.rs#L1799).
 
 ```rust
     pub async fn delete_call_edges_at_sites(&self, sites: &[(String, u32, String)]) -> Result<()> {
@@ -8408,7 +8412,7 @@ Source: [src/db/queries/edges.rs:1799](../src/db/queries/edges.rs#L1799).
 
 ### `upsert_files` — src/db/queries/files.rs:11
 
-Source: [src/db/queries/files.rs:11](../src/db/queries/files.rs#L11).
+Source: [src/db/queries/files.rs:11](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/files.rs#L11).
 
 ```rust
     pub async fn upsert_files(&self, files: &[FileRecord]) -> Result<()> {
@@ -8463,7 +8467,7 @@ Source: [src/db/queries/files.rs:11](../src/db/queries/files.rs#L11).
 
 ### `upsert_file` — src/db/queries/files.rs:60
 
-Source: [src/db/queries/files.rs:60](../src/db/queries/files.rs#L60).
+Source: [src/db/queries/files.rs:60](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/files.rs#L60).
 
 ```rust
     pub async fn upsert_file(&self, file: &FileRecord) -> Result<()> {
@@ -8493,7 +8497,7 @@ Source: [src/db/queries/files.rs:60](../src/db/queries/files.rs#L60).
 
 ### `get_file` — src/db/queries/files.rs:85
 
-Source: [src/db/queries/files.rs:85](../src/db/queries/files.rs#L85).
+Source: [src/db/queries/files.rs:85](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/files.rs#L85).
 
 ```rust
     pub async fn get_file(&self, path: &str) -> Result<Option<FileRecord>> {
@@ -8528,7 +8532,7 @@ Source: [src/db/queries/files.rs:85](../src/db/queries/files.rs#L85).
 
 ### `get_all_files` — src/db/queries/files.rs:115
 
-Source: [src/db/queries/files.rs:115](../src/db/queries/files.rs#L115).
+Source: [src/db/queries/files.rs:115](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/files.rs#L115).
 
 ```rust
     pub async fn get_all_files(&self) -> Result<Vec<FileRecord>> {
@@ -8550,7 +8554,7 @@ Source: [src/db/queries/files.rs:115](../src/db/queries/files.rs#L115).
 
 ### `get_code_files` — src/db/queries/files.rs:136
 
-Source: [src/db/queries/files.rs:171](../src/db/queries/files.rs#L171).
+Source: [src/db/queries/files.rs:171](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/files.rs#L171).
 
 ```rust
     pub async fn get_code_files(&self) -> Result<Vec<FileRecord>> {
@@ -8573,7 +8577,7 @@ Source: [src/db/queries/files.rs:171](../src/db/queries/files.rs#L171).
 
 ### `delete_file` — src/db/queries/files.rs:154
 
-Source: [src/db/queries/files.rs:189](../src/db/queries/files.rs#L189).
+Source: [src/db/queries/files.rs:189](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/files.rs#L189).
 
 ```rust
     pub async fn delete_file(&self, path: &str) -> Result<()> {
@@ -8591,7 +8595,7 @@ Source: [src/db/queries/files.rs:189](../src/db/queries/files.rs#L189).
 
 ### `upsert_fingerprint` — src/db/queries/fingerprints.rs:22
 
-Source: [src/db/queries/fingerprints.rs:22](../src/db/queries/fingerprints.rs#L22).
+Source: [src/db/queries/fingerprints.rs:22](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/fingerprints.rs#L22).
 
 ```rust
     pub async fn upsert_fingerprint(
@@ -8625,7 +8629,7 @@ Source: [src/db/queries/fingerprints.rs:22](../src/db/queries/fingerprints.rs#L2
 
 ### `get_fingerprint` — src/db/queries/fingerprints.rs:51
 
-Source: [src/db/queries/fingerprints.rs:51](../src/db/queries/fingerprints.rs#L51).
+Source: [src/db/queries/fingerprints.rs:51](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/fingerprints.rs#L51).
 
 ```rust
     pub async fn get_fingerprint(&self, node_id: &str) -> Result<Option<StoredFingerprint>> {
@@ -8653,7 +8657,7 @@ Source: [src/db/queries/fingerprints.rs:51](../src/db/queries/fingerprints.rs#L5
 
 ### `get_all_fingerprints` — src/db/queries/fingerprints.rs:76
 
-Source: [src/db/queries/fingerprints.rs:76](../src/db/queries/fingerprints.rs#L76).
+Source: [src/db/queries/fingerprints.rs:76](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/fingerprints.rs#L76).
 
 ```rust
     pub async fn get_all_fingerprints(&self) -> Result<Vec<StoredFingerprint>> {
@@ -8682,7 +8686,7 @@ Source: [src/db/queries/fingerprints.rs:76](../src/db/queries/fingerprints.rs#L7
 
 ### `get_metadata` — src/db/queries/metadata.rs:10
 
-Source: [src/db/queries/metadata.rs:10](../src/db/queries/metadata.rs#L10).
+Source: [src/db/queries/metadata.rs:10](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/metadata.rs#L10).
 
 ```rust
     pub async fn get_metadata(&self, key: &str) -> Result<Option<String>> {
@@ -8713,7 +8717,7 @@ Source: [src/db/queries/metadata.rs:10](../src/db/queries/metadata.rs#L10).
 
 ### `set_metadata` — src/db/queries/metadata.rs:36
 
-Source: [src/db/queries/metadata.rs:36](../src/db/queries/metadata.rs#L36).
+Source: [src/db/queries/metadata.rs:36](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/metadata.rs#L36).
 
 ```rust
     pub async fn set_metadata(&self, key: &str, value: &str) -> Result<()> {
@@ -8733,7 +8737,7 @@ Source: [src/db/queries/metadata.rs:36](../src/db/queries/metadata.rs#L36).
 
 ### `get_nodes_by_dir` — src/db/queries/metadata.rs:53
 
-Source: [src/db/queries/metadata.rs:53](../src/db/queries/metadata.rs#L53).
+Source: [src/db/queries/metadata.rs:53](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/metadata.rs#L53).
 
 ```rust
     pub async fn get_nodes_by_dir(&self, dir: &str, kinds: &[NodeKind]) -> Result<Vec<Node>> {
@@ -8780,7 +8784,7 @@ Source: [src/db/queries/metadata.rs:53](../src/db/queries/metadata.rs#L53).
 
 ### `get_internal_edges` — src/db/queries/metadata.rs:97
 
-Source: [src/db/queries/metadata.rs:97](../src/db/queries/metadata.rs#L97).
+Source: [src/db/queries/metadata.rs:97](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/metadata.rs#L97).
 
 ```rust
     pub async fn get_internal_edges(&self, node_ids: &[String]) -> Result<Vec<Edge>> {
@@ -8842,7 +8846,7 @@ Source: [src/db/queries/metadata.rs:97](../src/db/queries/metadata.rs#L97).
 
 ### `collect_test_marker_ids` — src/db/queries/metadata.rs:165
 
-Source: [src/db/queries/metadata.rs:165](../src/db/queries/metadata.rs#L165).
+Source: [src/db/queries/metadata.rs:165](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/metadata.rs#L165).
 
 ```rust
     pub async fn collect_test_marker_ids(&self) -> Result<Vec<String>> {
@@ -8880,7 +8884,7 @@ Source: [src/db/queries/metadata.rs:165](../src/db/queries/metadata.rs#L165).
 
 ### `insert_node` — src/db/queries/nodes.rs:138
 
-Source: [src/db/queries/nodes.rs:138](../src/db/queries/nodes.rs#L138).
+Source: [src/db/queries/nodes.rs:138](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L138).
 
 ```rust
     pub async fn insert_node(&self, node: &Node) -> Result<()> {
@@ -8936,7 +8940,7 @@ Source: [src/db/queries/nodes.rs:138](../src/db/queries/nodes.rs#L138).
 
 ### `insert_all` — src/db/queries/nodes.rs:195
 
-Source: [src/db/queries/nodes.rs:195](../src/db/queries/nodes.rs#L195).
+Source: [src/db/queries/nodes.rs:195](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L195).
 
 ```rust
     pub async fn insert_all(
@@ -9138,7 +9142,7 @@ Source: [src/db/queries/nodes.rs:195](../src/db/queries/nodes.rs#L195).
 
 ### `insert_nodes` — src/db/queries/nodes.rs:393
 
-Source: [src/db/queries/nodes.rs:393](../src/db/queries/nodes.rs#L393).
+Source: [src/db/queries/nodes.rs:393](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L393).
 
 ```rust
     pub async fn insert_nodes(&self, nodes: &[Node]) -> Result<()> {
@@ -9223,7 +9227,7 @@ Source: [src/db/queries/nodes.rs:393](../src/db/queries/nodes.rs#L393).
 
 ### `get_node_by_id` — src/db/queries/nodes.rs:473
 
-Source: [src/db/queries/nodes.rs:473](../src/db/queries/nodes.rs#L473).
+Source: [src/db/queries/nodes.rs:473](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L473).
 
 ```rust
     pub async fn get_node_by_id(&self, id: &str) -> Result<Option<Node>> {
@@ -9260,7 +9264,7 @@ Source: [src/db/queries/nodes.rs:473](../src/db/queries/nodes.rs#L473).
 
 ### `get_nodes_by_ids` — src/db/queries/nodes.rs:506
 
-Source: [src/db/queries/nodes.rs:506](../src/db/queries/nodes.rs#L506).
+Source: [src/db/queries/nodes.rs:506](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L506).
 
 ```rust
     pub async fn get_nodes_by_ids(&self, ids: &[String]) -> Result<Vec<Node>> {
@@ -9298,7 +9302,7 @@ Source: [src/db/queries/nodes.rs:506](../src/db/queries/nodes.rs#L506).
 
 ### `get_nodes_by_file` — src/db/queries/nodes.rs:539
 
-Source: [src/db/queries/nodes.rs:539](../src/db/queries/nodes.rs#L539).
+Source: [src/db/queries/nodes.rs:539](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L539).
 
 ```rust
     pub async fn get_nodes_by_file(&self, file_path: &str) -> Result<Vec<Node>> {
@@ -9323,7 +9327,7 @@ Source: [src/db/queries/nodes.rs:539](../src/db/queries/nodes.rs#L539).
 
 ### `get_children_of` — src/db/queries/nodes.rs:561
 
-Source: [src/db/queries/nodes.rs:561](../src/db/queries/nodes.rs#L561).
+Source: [src/db/queries/nodes.rs:561](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L561).
 
 ```rust
     pub async fn get_children_of(&self, parent_id: &str) -> Result<Vec<Node>> {
@@ -9348,7 +9352,7 @@ Source: [src/db/queries/nodes.rs:561](../src/db/queries/nodes.rs#L561).
 
 ### `get_children_of_many` — src/db/queries/nodes.rs:581
 
-Source: [src/db/queries/nodes.rs:581](../src/db/queries/nodes.rs#L581).
+Source: [src/db/queries/nodes.rs:581](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L581).
 
 ```rust
     pub async fn get_children_of_many(&self, parent_ids: &[String]) -> Result<Vec<Node>> {
@@ -9381,7 +9385,7 @@ Source: [src/db/queries/nodes.rs:581](../src/db/queries/nodes.rs#L581).
 
 ### `get_trait_methods_for_impl_method` — src/db/queries/nodes.rs:610
 
-Source: [src/db/queries/nodes.rs:610](../src/db/queries/nodes.rs#L610).
+Source: [src/db/queries/nodes.rs:610](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L610).
 
 ```rust
     pub async fn get_trait_methods_for_impl_method(
@@ -9421,7 +9425,7 @@ Source: [src/db/queries/nodes.rs:610](../src/db/queries/nodes.rs#L610).
 
 ### `get_nodes_by_kind` — src/db/queries/nodes.rs:645
 
-Source: [src/db/queries/nodes.rs:645](../src/db/queries/nodes.rs#L645).
+Source: [src/db/queries/nodes.rs:645](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L645).
 
 ```rust
     pub async fn get_nodes_by_kind(&self, kind: NodeKind) -> Result<Vec<Node>> {
@@ -9446,7 +9450,7 @@ Source: [src/db/queries/nodes.rs:645](../src/db/queries/nodes.rs#L645).
 
 ### `get_all_nodes` — src/db/queries/nodes.rs:665
 
-Source: [src/db/queries/nodes.rs:665](../src/db/queries/nodes.rs#L665).
+Source: [src/db/queries/nodes.rs:665](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L665).
 
 ```rust
     pub async fn get_all_nodes(&self) -> Result<Vec<Node>> {
@@ -9471,7 +9475,7 @@ Source: [src/db/queries/nodes.rs:665](../src/db/queries/nodes.rs#L665).
 
 ### `replace_ambiguous_calls` — src/db/queries/nodes.rs:691
 
-Source: [src/db/queries/nodes.rs:691](../src/db/queries/nodes.rs#L691).
+Source: [src/db/queries/nodes.rs:691](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L691).
 
 ```rust
     pub async fn replace_ambiguous_calls(
@@ -9497,7 +9501,7 @@ Source: [src/db/queries/nodes.rs:691](../src/db/queries/nodes.rs#L691).
 
 ### `replace_ambiguous_calls_for_refs` — src/db/queries/nodes.rs:724
 
-Source: [src/db/queries/nodes.rs:724](../src/db/queries/nodes.rs#L724).
+Source: [src/db/queries/nodes.rs:724](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L724).
 
 ```rust
     pub async fn replace_ambiguous_calls_for_refs(
@@ -9552,7 +9556,7 @@ Source: [src/db/queries/nodes.rs:724](../src/db/queries/nodes.rs#L724).
 
 ### `insert_ambiguous_calls` — src/db/queries/nodes.rs:773
 
-Source: [src/db/queries/nodes.rs:773](../src/db/queries/nodes.rs#L773).
+Source: [src/db/queries/nodes.rs:773](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L773).
 
 ```rust
     async fn insert_ambiguous_calls(&self, calls: &[AmbiguousCall]) -> Result<()> {
@@ -9588,7 +9592,7 @@ Source: [src/db/queries/nodes.rs:773](../src/db/queries/nodes.rs#L773).
 
 ### `get_ambiguous_calls` — src/db/queries/nodes.rs:808
 
-Source: [src/db/queries/nodes.rs:808](../src/db/queries/nodes.rs#L808).
+Source: [src/db/queries/nodes.rs:808](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L808).
 
 ```rust
     pub async fn get_ambiguous_calls(
@@ -9649,7 +9653,7 @@ Source: [src/db/queries/nodes.rs:808](../src/db/queries/nodes.rs#L808).
 
 ### `ambiguous_candidate_ids` — src/db/queries/nodes.rs:869
 
-Source: [src/db/queries/nodes.rs:869](../src/db/queries/nodes.rs#L869).
+Source: [src/db/queries/nodes.rs:869](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L869).
 
 ```rust
     pub async fn ambiguous_candidate_ids(&self) -> Result<HashSet<String>> {
@@ -9676,7 +9680,7 @@ Source: [src/db/queries/nodes.rs:869](../src/db/queries/nodes.rs#L869).
 
 ### `get_ambiguous_calls_naming` — src/db/queries/nodes.rs:894
 
-Source: [src/db/queries/nodes.rs:894](../src/db/queries/nodes.rs#L894).
+Source: [src/db/queries/nodes.rs:894](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L894).
 
 ```rust
     pub async fn get_ambiguous_calls_naming(&self, node_id: &str) -> Result<Vec<AmbiguousCall>> {
@@ -9727,7 +9731,7 @@ Source: [src/db/queries/nodes.rs:894](../src/db/queries/nodes.rs#L894).
 
 ### `get_node_paths` — src/db/queries/nodes.rs:951
 
-Source: [src/db/queries/nodes.rs:951](../src/db/queries/nodes.rs#L951).
+Source: [src/db/queries/nodes.rs:951](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L951).
 
 ```rust
     pub async fn get_node_paths(&self) -> Result<HashMap<String, String>> {
@@ -9761,7 +9765,7 @@ Source: [src/db/queries/nodes.rs:951](../src/db/queries/nodes.rs#L951).
 
 ### `get_nodes_filtered` — src/db/queries/nodes.rs:992
 
-Source: [src/db/queries/nodes.rs:992](../src/db/queries/nodes.rs#L992).
+Source: [src/db/queries/nodes.rs:992](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L992).
 
 ```rust
     pub async fn get_nodes_filtered(&self, filter: &NodeFilter) -> Result<Vec<Node>> {
@@ -9787,7 +9791,7 @@ Source: [src/db/queries/nodes.rs:992](../src/db/queries/nodes.rs#L992).
 
 ### `get_all_nodes_for_resolution` — src/db/queries/nodes.rs:1045
 
-Source: [src/db/queries/nodes.rs:1045](../src/db/queries/nodes.rs#L1045).
+Source: [src/db/queries/nodes.rs:1045](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L1045).
 
 ```rust
     pub async fn get_all_nodes_for_resolution(&self) -> Result<Vec<Node>> {
@@ -9824,7 +9828,7 @@ Source: [src/db/queries/nodes.rs:1045](../src/db/queries/nodes.rs#L1045).
 
 ### `touched_nodes_by_file` — src/db/queries/nodes.rs:1076
 
-Source: [src/db/queries/nodes.rs:1076](../src/db/queries/nodes.rs#L1076).
+Source: [src/db/queries/nodes.rs:1076](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L1076).
 
 ```rust
     pub async fn touched_nodes_by_file(&self, file_path: &str) -> Result<Vec<TouchedNode>> {
@@ -9859,7 +9863,7 @@ Source: [src/db/queries/nodes.rs:1076](../src/db/queries/nodes.rs#L1076).
 
 ### `delete_nodes_by_file` — src/db/queries/nodes.rs:1103
 
-Source: [src/db/queries/nodes.rs:1106](../src/db/queries/nodes.rs#L1106).
+Source: [src/db/queries/nodes.rs:1106](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L1106).
 
 ```rust
     pub async fn delete_nodes_by_file(&self, file_path: &str) -> Result<()> {
@@ -9976,7 +9980,7 @@ Source: [src/db/queries/nodes.rs:1106](../src/db/queries/nodes.rs#L1106).
 
 ### `rebuild_rails_routes_inner` — src/db/queries/routes.rs:255
 
-Source: [src/db/queries/routes.rs:255](../src/db/queries/routes.rs#L255).
+Source: [src/db/queries/routes.rs:255](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/routes.rs#L255).
 
 ```rust
     async fn rebuild_rails_routes_inner(&self, start: std::time::Instant) -> Result<()> {
@@ -10100,7 +10104,7 @@ Source: [src/db/queries/routes.rs:255](../src/db/queries/routes.rs#L255).
 
 ### `ruby_owners` — src/db/queries/routes.rs:605
 
-Source: [src/db/queries/routes.rs:605](../src/db/queries/routes.rs#L605).
+Source: [src/db/queries/routes.rs:605](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/routes.rs#L605).
 
 ```rust
     async fn ruby_owners(
@@ -10154,7 +10158,7 @@ Source: [src/db/queries/routes.rs:605](../src/db/queries/routes.rs#L605).
 
 ### `owner_methods` — src/db/queries/routes.rs:654
 
-Source: [src/db/queries/routes.rs:654](../src/db/queries/routes.rs#L654).
+Source: [src/db/queries/routes.rs:654](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/routes.rs#L654).
 
 ```rust
     async fn owner_methods(
@@ -10195,7 +10199,7 @@ Source: [src/db/queries/routes.rs:654](../src/db/queries/routes.rs#L654).
 
 ### `owner_visibility_evidence` — src/db/queries/routes.rs:690
 
-Source: [src/db/queries/routes.rs:690](../src/db/queries/routes.rs#L690).
+Source: [src/db/queries/routes.rs:690](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/routes.rs#L690).
 
 ```rust
     async fn owner_visibility_evidence(
@@ -10233,7 +10237,7 @@ Source: [src/db/queries/routes.rs:690](../src/db/queries/routes.rs#L690).
 
 ### `route_invalidation_waits_for_concurrent_transaction` — src/db/queries/routes.rs:730
 
-Source: [src/db/queries/routes.rs:730](../src/db/queries/routes.rs#L730).
+Source: [src/db/queries/routes.rs:730](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/routes.rs#L730).
 
 ```rust
     async fn route_invalidation_waits_for_concurrent_transaction() {
@@ -10269,7 +10273,7 @@ Source: [src/db/queries/routes.rs:730](../src/db/queries/routes.rs#L730).
 
 ### `route_rebuild_checks_pending_after_waiting_for_write_transaction` — src/db/queries/routes.rs:761
 
-Source: [src/db/queries/routes.rs:761](../src/db/queries/routes.rs#L761).
+Source: [src/db/queries/routes.rs:761](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/routes.rs#L761).
 
 ```rust
     async fn route_rebuild_checks_pending_after_waiting_for_write_transaction() {
@@ -10309,7 +10313,7 @@ Source: [src/db/queries/routes.rs:761](../src/db/queries/routes.rs#L761).
 
 ### `insert_executable_body_documents` — src/db/queries/search.rs:51
 
-Source: [src/db/queries/search.rs:51](../src/db/queries/search.rs#L51).
+Source: [src/db/queries/search.rs:51](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/search.rs#L51).
 
 ```rust
     pub async fn insert_executable_body_documents(
@@ -10362,7 +10366,7 @@ Source: [src/db/queries/search.rs:51](../src/db/queries/search.rs#L51).
 
 ### `search_executable_bodies` — src/db/queries/search.rs:102
 
-Source: [src/db/queries/search.rs:102](../src/db/queries/search.rs#L102).
+Source: [src/db/queries/search.rs:102](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/search.rs#L102).
 
 ```rust
     pub async fn search_executable_bodies(
@@ -10462,7 +10466,7 @@ Source: [src/db/queries/search.rs:102](../src/db/queries/search.rs#L102).
 
 ### `search_nodes` — src/db/queries/search.rs:220
 
-Source: [src/db/queries/search.rs:220](../src/db/queries/search.rs#L220).
+Source: [src/db/queries/search.rs:220](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/search.rs#L220).
 
 ```rust
     pub async fn search_nodes(&self, query: &str, limit: usize) -> Result<Vec<SearchResult>> {
@@ -10549,7 +10553,7 @@ Source: [src/db/queries/search.rs:220](../src/db/queries/search.rs#L220).
 
 ### `search_nodes_bounded_fts` — src/db/queries/search.rs:343
 
-Source: [src/db/queries/search.rs:343](../src/db/queries/search.rs#L343).
+Source: [src/db/queries/search.rs:343](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/search.rs#L343).
 
 ```rust
     async fn search_nodes_bounded_fts(
@@ -10599,7 +10603,7 @@ Source: [src/db/queries/search.rs:343](../src/db/queries/search.rs#L343).
 
 ### `search_nodes_fts` — src/db/queries/search.rs:388
 
-Source: [src/db/queries/search.rs:388](../src/db/queries/search.rs#L388).
+Source: [src/db/queries/search.rs:388](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/search.rs#L388).
 
 ```rust
     pub(crate) async fn search_nodes_fts(
@@ -10648,7 +10652,7 @@ Source: [src/db/queries/search.rs:388](../src/db/queries/search.rs#L388).
 
 ### `batch_incoming_call_counts` — src/db/queries/search.rs:433
 
-Source: [src/db/queries/search.rs:433](../src/db/queries/search.rs#L433).
+Source: [src/db/queries/search.rs:433](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/search.rs#L433).
 
 ```rust
     pub async fn batch_incoming_call_counts(
@@ -10689,7 +10693,7 @@ Source: [src/db/queries/search.rs:433](../src/db/queries/search.rs#L433).
 
 ### `search_nodes_by_exact_name` — src/db/queries/search.rs:471
 
-Source: [src/db/queries/search.rs:471](../src/db/queries/search.rs#L471).
+Source: [src/db/queries/search.rs:471](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/search.rs#L471).
 
 ```rust
     pub async fn search_nodes_by_exact_name(
@@ -10732,7 +10736,7 @@ Source: [src/db/queries/search.rs:471](../src/db/queries/search.rs#L471).
 
 ### `get_stats_with_languages` — src/db/queries/stats.rs:15
 
-Source: [src/db/queries/stats.rs:15](../src/db/queries/stats.rs#L15).
+Source: [src/db/queries/stats.rs:15](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/stats.rs#L15).
 
 ```rust
     pub(crate) async fn get_stats_with_languages(
@@ -10862,7 +10866,7 @@ Source: [src/db/queries/stats.rs:15](../src/db/queries/stats.rs#L15).
 
 ### `get_gdscript_typed_refs` — src/db/queries/unresolved.rs:13
 
-Source: [src/db/queries/unresolved.rs:13](../src/db/queries/unresolved.rs#L13).
+Source: [src/db/queries/unresolved.rs:13](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/unresolved.rs#L13).
 
 ```rust
     pub async fn get_gdscript_typed_refs(&self) -> Result<Vec<UnresolvedRef>> {
@@ -10898,7 +10902,7 @@ Source: [src/db/queries/unresolved.rs:13](../src/db/queries/unresolved.rs#L13).
 
 ### `insert_unresolved_ref` — src/db/queries/unresolved.rs:46
 
-Source: [src/db/queries/unresolved.rs:46](../src/db/queries/unresolved.rs#L46).
+Source: [src/db/queries/unresolved.rs:46](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/unresolved.rs#L46).
 
 ```rust
     pub async fn insert_unresolved_ref(&self, uref: &UnresolvedRef) -> Result<()> {
@@ -10928,7 +10932,7 @@ Source: [src/db/queries/unresolved.rs:46](../src/db/queries/unresolved.rs#L46).
 
 ### `insert_unresolved_refs` — src/db/queries/unresolved.rs:68
 
-Source: [src/db/queries/unresolved.rs:81](../src/db/queries/unresolved.rs#L81).
+Source: [src/db/queries/unresolved.rs:81](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/unresolved.rs#L81).
 
 ```rust
     async fn insert_unresolved_refs_unprofiled(&self, refs: &[UnresolvedRef]) -> Result<()> {
@@ -10983,7 +10987,7 @@ Source: [src/db/queries/unresolved.rs:81](../src/db/queries/unresolved.rs#L81).
 
 ### `get_unresolved_refs` — src/db/queries/unresolved.rs:117
 
-Source: [src/db/queries/unresolved.rs:117](../src/db/queries/unresolved.rs#L117).
+Source: [src/db/queries/unresolved.rs:117](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/unresolved.rs#L117).
 
 ```rust
     pub async fn get_unresolved_refs(&self) -> Result<Vec<UnresolvedRef>> {
@@ -11006,7 +11010,7 @@ Source: [src/db/queries/unresolved.rs:117](../src/db/queries/unresolved.rs#L117)
 
 ### `count_unresolved_refs` — src/db/queries/unresolved.rs:138
 
-Source: [src/db/queries/unresolved.rs:138](../src/db/queries/unresolved.rs#L138).
+Source: [src/db/queries/unresolved.rs:138](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/unresolved.rs#L138).
 
 ```rust
     pub async fn count_unresolved_refs(&self) -> Result<usize> {
@@ -11031,7 +11035,7 @@ Source: [src/db/queries/unresolved.rs:138](../src/db/queries/unresolved.rs#L138)
 
 ### `get_unresolved_refs_after` — src/db/queries/unresolved.rs:171
 
-Source: [src/db/queries/unresolved.rs:171](../src/db/queries/unresolved.rs#L171).
+Source: [src/db/queries/unresolved.rs:171](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/unresolved.rs#L171).
 
 ```rust
     pub async fn get_unresolved_refs_after(
@@ -11082,7 +11086,7 @@ Source: [src/db/queries/unresolved.rs:171](../src/db/queries/unresolved.rs#L171)
 
 ### `get_unresolved_refs_for_sources` — src/db/queries/unresolved.rs:220
 
-Source: [src/db/queries/unresolved.rs:223](../src/db/queries/unresolved.rs#L223).
+Source: [src/db/queries/unresolved.rs:223](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/unresolved.rs#L223).
 
 ```rust
     pub async fn get_unresolved_refs_for_sources(
@@ -11124,7 +11128,7 @@ Source: [src/db/queries/unresolved.rs:223](../src/db/queries/unresolved.rs#L223)
 
 ### `clear_unresolved_refs` — src/db/queries/unresolved.rs:257
 
-Source: [src/db/queries/unresolved.rs:260](../src/db/queries/unresolved.rs#L260).
+Source: [src/db/queries/unresolved.rs:260](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/unresolved.rs#L260).
 
 ```rust
     pub async fn clear_unresolved_refs(&self) -> Result<()> {
@@ -11183,7 +11187,7 @@ async fn check_database(dc: &mut DoctorCounters, project_path: &Path) {
 
 ### `audit` — src/edge_audit.rs:106
 
-Source: [src/edge_audit.rs:106](../src/edge_audit.rs#L106).
+Source: [src/edge_audit.rs:106](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/edge_audit.rs#L106).
 
 ```rust
 pub async fn audit(db: &Database, limit: usize) -> Result<EdgeAudit> {
@@ -11418,7 +11422,7 @@ Source: [src/global_db.rs:1140](../src/global_db.rs#L1140).
 
 ### `build_module_import_graph` — src/graph/imports.rs:183
 
-Source: [src/graph/imports.rs:183](../src/graph/imports.rs#L183).
+Source: [src/graph/imports.rs:183](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/graph/imports.rs#L183).
 
 ```rust
     pub async fn build_module_import_graph(&self, depth: usize) -> Result<ModuleImportGraph> {
@@ -11486,7 +11490,7 @@ Source: [src/graph/imports.rs:183](../src/graph/imports.rs#L183).
 
 ### `find_dead_code` — src/graph/queries.rs:170
 
-Source: [src/graph/queries.rs:170](../src/graph/queries.rs#L170).
+Source: [src/graph/queries.rs:170](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/graph/queries.rs#L170).
 
 ```rust
     pub async fn find_dead_code(
@@ -11696,7 +11700,7 @@ Source: [src/graph/queries.rs:170](../src/graph/queries.rs#L170).
 
 ### `gdscript_live_overrides` — src/graph/queries.rs:384
 
-Source: [src/graph/queries.rs:384](../src/graph/queries.rs#L384).
+Source: [src/graph/queries.rs:384](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/graph/queries.rs#L384).
 
 ```rust
     async fn gdscript_live_overrides(&self) -> Result<HashSet<String>> {
@@ -11741,7 +11745,7 @@ Source: [src/graph/queries.rs:384](../src/graph/queries.rs#L384).
 
 ### `get_file_dependencies` — src/graph/queries.rs:457
 
-Source: [src/graph/queries.rs:457](../src/graph/queries.rs#L457).
+Source: [src/graph/queries.rs:457](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/graph/queries.rs#L457).
 
 ```rust
     pub async fn get_file_dependencies(&self, file_path: &str) -> Result<Vec<String>> {
@@ -11804,7 +11808,7 @@ Source: [src/graph/queries.rs:457](../src/graph/queries.rs#L457).
 
 ### `get_file_dependents` — src/graph/queries.rs:519
 
-Source: [src/graph/queries.rs:519](../src/graph/queries.rs#L519).
+Source: [src/graph/queries.rs:519](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/graph/queries.rs#L519).
 
 ```rust
     pub async fn get_file_dependents(&self, file_path: &str) -> Result<Vec<String>> {
@@ -11867,7 +11871,7 @@ Source: [src/graph/queries.rs:519](../src/graph/queries.rs#L519).
 
 ### `build_file_adjacency` — src/graph/queries.rs:619
 
-Source: [src/graph/queries.rs:619](../src/graph/queries.rs#L619).
+Source: [src/graph/queries.rs:619](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/graph/queries.rs#L619).
 
 ```rust
     pub async fn build_file_adjacency(
@@ -12200,7 +12204,7 @@ pub(super) async fn handle_run_affected_tests(cg: &TokenSave, args: Value) -> Re
 
 ### `compare` — src/quality_diff.rs:517
 
-Source: [src/quality_diff.rs:517](../src/quality_diff.rs#L517).
+Source: [src/quality_diff.rs:517](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/quality_diff.rs#L517).
 
 ```rust
 pub async fn compare(
@@ -12345,7 +12349,7 @@ pub async fn compare(
 
 ### `read_journal_mode` — src/runtime_telemetry.rs:238
 
-Source: [src/runtime_telemetry.rs:238](../src/runtime_telemetry.rs#L238).
+Source: [src/runtime_telemetry.rs:238](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/runtime_telemetry.rs#L238).
 
 ```rust
 async fn read_journal_mode(cg: &crate::tokensave::TokenSave) -> Result<String> {
@@ -12378,7 +12382,7 @@ async fn read_journal_mode(cg: &crate::tokensave::TokenSave) -> Result<String> {
 
 ### `read_source_total_bytes` — src/runtime_telemetry.rs:265
 
-Source: [src/runtime_telemetry.rs:265](../src/runtime_telemetry.rs#L265).
+Source: [src/runtime_telemetry.rs:265](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/runtime_telemetry.rs#L265).
 
 ```rust
 async fn read_source_total_bytes(cg: &crate::tokensave::TokenSave) -> Result<u64> {
@@ -12412,7 +12416,7 @@ async fn read_source_total_bytes(cg: &crate::tokensave::TokenSave) -> Result<u64
 
 ### `record_decision` — src/tokensave/memory.rs:79
 
-Source: [src/tokensave/memory.rs:79](../src/tokensave/memory.rs#L79).
+Source: [src/tokensave/memory.rs:79](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/tokensave/memory.rs#L79).
 
 ```rust
     pub async fn record_decision(
@@ -12451,7 +12455,7 @@ Source: [src/tokensave/memory.rs:79](../src/tokensave/memory.rs#L79).
 
 ### `session_recall` — src/tokensave/memory.rs:116
 
-Source: [src/tokensave/memory.rs:116](../src/tokensave/memory.rs#L116).
+Source: [src/tokensave/memory.rs:116](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/tokensave/memory.rs#L116).
 
 ```rust
     pub async fn session_recall(
@@ -12562,7 +12566,7 @@ Source: [src/tokensave/memory.rs:116](../src/tokensave/memory.rs#L116).
 
 ### `record_code_area` — src/tokensave/memory.rs:265
 
-Source: [src/tokensave/memory.rs:265](../src/tokensave/memory.rs#L265).
+Source: [src/tokensave/memory.rs:265](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/tokensave/memory.rs#L265).
 
 ```rust
     pub async fn record_code_area(
@@ -12593,7 +12597,7 @@ Source: [src/tokensave/memory.rs:265](../src/tokensave/memory.rs#L265).
 
 ### `list_code_areas` — src/tokensave/memory.rs:291
 
-Source: [src/tokensave/memory.rs:291](../src/tokensave/memory.rs#L291).
+Source: [src/tokensave/memory.rs:291](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/tokensave/memory.rs#L291).
 
 ```rust
     pub async fn list_code_areas(
@@ -12634,7 +12638,7 @@ Source: [src/tokensave/memory.rs:291](../src/tokensave/memory.rs#L291).
 
 ### `project` — src/tokensave/runtime.rs:97
 
-Source: [src/tokensave/runtime.rs:97](../src/tokensave/runtime.rs#L97).
+Source: [src/tokensave/runtime.rs:97](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/tokensave/runtime.rs#L97).
 
 ```rust
     async fn project(root: &Path) -> TokenSave {
@@ -12654,7 +12658,7 @@ Source: [src/tokensave/runtime.rs:97](../src/tokensave/runtime.rs#L97).
 
 ### `round_trip_tracks_and_syncs_without_polluting_parent` — src/tokensave/runtime.rs:112
 
-Source: [src/tokensave/runtime.rs:112](../src/tokensave/runtime.rs#L112).
+Source: [src/tokensave/runtime.rs:112](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/tokensave/runtime.rs#L112).
 
 ```rust
     async fn round_trip_tracks_and_syncs_without_polluting_parent() {
@@ -12736,7 +12740,7 @@ fn locate_verified_asset(tag: &str, expected_asset: &str) -> Result<VerifiedAsse
 
 ### `inspect` — src/verify.rs:178
 
-Source: [src/verify.rs:178](../src/verify.rs#L178).
+Source: [src/verify.rs:178](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/verify.rs#L178).
 
 ```rust
 async fn inspect(root: &Path, deep: bool, report: &mut Report) -> Result<bool> {
@@ -12921,7 +12925,7 @@ async fn inspect(root: &Path, deep: bool, report: &mut Report) -> Result<bool> {
 
 ### `flags_mismatch_when_started_from_linked_worktree` — src/worktree.rs:206
 
-Source: [src/worktree.rs:206](../src/worktree.rs#L206).
+Source: [src/worktree.rs:206](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/worktree.rs#L206).
 
 ```rust
     fn flags_mismatch_when_started_from_linked_worktree() {
@@ -12965,7 +12969,7 @@ Source: [src/worktree.rs:206](../src/worktree.rs#L206).
 
 ### `main_with_sibling_worktree` — src/worktree.rs:260
 
-Source: [src/worktree.rs:260](../src/worktree.rs#L260).
+Source: [src/worktree.rs:260](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/worktree.rs#L260).
 
 ```rust
     fn main_with_sibling_worktree(tmp: &Path) -> (PathBuf, PathBuf) {
@@ -12998,7 +13002,7 @@ Source: [src/worktree.rs:260](../src/worktree.rs#L260).
 
 ### `build_qmark_placeholders` — src/db/queries/mod.rs:31
 
-Source: [src/db/queries/mod.rs:31](../src/db/queries/mod.rs#L31).
+Source: [src/db/queries/mod.rs:31](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/mod.rs#L31).
 
 ```rust
 pub(crate) fn build_qmark_placeholders(n: usize) -> String {
@@ -13017,7 +13021,7 @@ pub(crate) fn build_qmark_placeholders(n: usize) -> String {
 
 ### `push_quoted` — src/db/queries/mod.rs:218
 
-Source: [src/db/queries/mod.rs:218](../src/db/queries/mod.rs#L218).
+Source: [src/db/queries/mod.rs:218](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/mod.rs#L218).
 
 ```rust
 pub(crate) fn push_quoted(buf: &mut String, s: &str) {
@@ -13035,7 +13039,7 @@ pub(crate) fn push_quoted(buf: &mut String, s: &str) {
 
 ### `push_path_prefix_filter` — src/db/queries/mod.rs:250
 
-Source: [src/db/queries/mod.rs:250](../src/db/queries/mod.rs#L250).
+Source: [src/db/queries/mod.rs:250](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/mod.rs#L250).
 
 ```rust
 pub(crate) fn push_path_prefix_filter(buf: &mut String, alias: &str, prefix: &str) {
@@ -13054,7 +13058,7 @@ pub(crate) fn push_path_prefix_filter(buf: &mut String, alias: &str, prefix: &st
 
 ### `where_clause` — src/db/queries/nodes.rs:78
 
-Source: [src/db/queries/nodes.rs:78](../src/db/queries/nodes.rs#L78).
+Source: [src/db/queries/nodes.rs:78](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/nodes.rs#L78).
 
 ```rust
     fn where_clause(&self) -> String {
@@ -13229,7 +13233,7 @@ Source: [src/global_db.rs:827](../src/global_db.rs#L827).
 
 ### `scalar` — src/db/compatibility.rs:27
 
-Source: [src/db/compatibility.rs:27](../src/db/compatibility.rs#L27).
+Source: [src/db/compatibility.rs:27](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/compatibility.rs#L27).
 
 ```rust
 async fn scalar(conn: &Connection, sql: &str) -> Result<i64> {
@@ -13244,7 +13248,7 @@ async fn scalar(conn: &Connection, sql: &str) -> Result<i64> {
 
 ### `check_channel` — src/db/compatibility.rs:43
 
-Source: [src/db/compatibility.rs:43](../src/db/compatibility.rs#L43).
+Source: [src/db/compatibility.rs:43](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/compatibility.rs#L43).
 
 ```rust
 async fn check_channel(conn: &Connection, latest: u32, beta: bool) -> Result<()> {
@@ -13273,7 +13277,7 @@ async fn check_channel(conn: &Connection, latest: u32, beta: bool) -> Result<()>
 
 ### `mark_empty` — src/db/compatibility.rs:117
 
-Source: [src/db/compatibility.rs:117](../src/db/compatibility.rs#L117).
+Source: [src/db/compatibility.rs:117](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/compatibility.rs#L117).
 
 ```rust
 pub async fn mark_empty(conn: &Connection) -> Result<()> {
@@ -13294,7 +13298,7 @@ pub async fn mark_empty(conn: &Connection) -> Result<()> {
 
 ### `channel_policy_preserves_origin` — src/db/compatibility.rs:138
 
-Source: [src/db/compatibility.rs:138](../src/db/compatibility.rs#L138).
+Source: [src/db/compatibility.rs:138](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/compatibility.rs#L134).
 
 ```rust
     async fn channel_policy_preserves_origin() {
@@ -13328,7 +13332,7 @@ The tokensave graph tools were consulted first, but reported a stale index and a
 
 ## Graphify export additions (Refs #791)
 
-Source: [src/graphify.rs](../src/graphify.rs), `export_file`. This section adds
+Source: [src/graphify.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/graphify.rs), `export_file`. This section adds
 five occurrences and one construction/binding context to the existing inventory.
 No existing query was changed, moved or removed. Snapshot inspected 2026-10-28.
 The dedicated read-only connection uses master's libsql API. The transaction API owns BEGIN,
@@ -13380,7 +13384,7 @@ Construction context: max_nodes is validated in 1..=1000 and max_edges in 1..=50
 
 ## OKF export additions (Refs #858)
 
-Source: [src/okf/export.rs](../src/okf/export.rs), `export`, `read_files` and
+Source: [src/okf/export.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/okf/export.rs), `export`, `read_files` and
 `read_links`. This section adds five occurrences and one construction/binding
 context to the existing inventory. No existing query was changed, moved or
 removed. Snapshot inspected 2026-11-11. The export opens the branch database
@@ -13442,7 +13446,7 @@ migrations reach the database.
 
 ## `tokensave grep` additions (Refs #688)
 
-Source: [src/grep_annotate/index.rs](../src/grep_annotate/index.rs), `Index`.
+Source: [src/grep_annotate/index.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/grep_annotate/index.rs), `Index`.
 This section adds seven occurrences and one construction/binding context to
 the existing inventory. No existing query was changed, moved or removed.
 Snapshot inspected 2026-11-15. `Index::try_open` opens the database that
@@ -13774,7 +13778,7 @@ Source: [src/accounting/codex.rs:710](../src/accounting/codex.rs#L710).
 
 ## Periodic integrity additions (Refs #864)
 
-Source: [src/db_integrity.rs](../src/db_integrity.rs), `inspect`. Three new occurrences
+Source: [src/db_integrity.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db_integrity.rs), `inspect`. Three new occurrences
 and one construction context, inspected 2026-10-30. No existing SQL changed.
 
 #### Q0427 — `inspect`: Read-only checker connection limits
@@ -13808,7 +13812,7 @@ produce incomplete checks. The owning process enforces a five-second lifetime;
 all results/connections are released on completion or process termination.
 ## SCIP comparison additions (Refs #1100)
 
-Source: [src/scip/compare.rs](../src/scip/compare.rs), `compare`. This section
+Source: [src/scip/compare.rs](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/scip/compare.rs), `compare`. This section
 adds five occurrences and one construction/binding context to the existing
 inventory. No existing query was changed, moved or removed. Snapshot inspected
 2026-11-24. The comparison opens the branch database found by
@@ -13886,7 +13890,7 @@ SELECT path FROM files
              LIMIT ?6
 ```
 
-The [candidate-file query](../src/db/queries/files.rs#L140) selects paths from
+The [candidate-file query](https://github.com/tokensave-dev/tokensave-core/blob/97ae508cc47ce648079dce7f88c7f6ad3f6cb250/src/db/queries/files.rs#L140) selects paths from
 `files`. The nullable project-relative prefix is bound as ?1 and is matched
 exactly or at a directory boundary. ?2 is the C# extension, ?3 enables XML,
 and ?4 and ?5 are the RESX and CONFIG extensions. XML candidates sort before

@@ -66,27 +66,9 @@ fn generate_logo() {
     emit_rustc_env(rustc_env::LOGO_ANSI_PATH, Some(out_path));
 }
 
-fn compile_vendored_grammars() {
-    for grammar in constants::VENDORED_GRAMMARS {
-        if std::env::var_os(grammar.feature_env).is_none() {
-            continue;
-        }
-        let source_dir = Path::new(constants::VENDOR_DIR)
-            .join(grammar.directory)
-            .join(constants::GRAMMAR_SOURCE_DIR);
-        let mut build = cc::Build::new();
-        build.include(&source_dir).warnings(false);
-        for source in grammar.sources {
-            let path = source_dir.join(source);
-            println!("cargo::rerun-if-changed={}", path.display());
-            build.file(path);
-        }
-        build.compile(grammar.library);
-    }
-}
-
+// Vendored tree-sitter grammars are compiled by tokensave-core's build
+// script, which owns the extractors that link them.
 fn main() {
     build_metadata();
     generate_logo();
-    compile_vendored_grammars();
 }

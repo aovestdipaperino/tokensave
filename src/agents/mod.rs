@@ -492,12 +492,11 @@ mod resync_tests {
     /// A config that looks like a fresh external upgrade (`brew upgrade`):
     /// two tracked agents and a stale `last_installed_version`.
     fn upgraded_config() -> UserConfig {
-        UserConfig {
-            installed_agents: vec!["claude".to_string(), "copilot".to_string()],
-            last_installed_version: "7.3.0".to_string(),
-            previous_version: "7.4.0".to_string(),
-            ..Default::default()
-        }
+        let mut config = UserConfig::default();
+        config.installed_agents = vec!["claude".to_string(), "copilot".to_string()];
+        config.last_installed_version = "7.3.0".to_string();
+        config.previous_version = "7.4.0".to_string();
+        config
     }
 
     #[test]
@@ -601,15 +600,16 @@ mod resync_tests {
     /// warning about an agent the user never selected.
     #[test]
     fn resync_drops_absent_agents_instead_of_reinstalling_them() {
-        let mut config = UserConfig {
-            installed_agents: vec![
+        let mut config = {
+            let mut config = UserConfig::default();
+            config.installed_agents = vec![
                 "claude".to_string(),
                 "omp".to_string(),
                 "codex".to_string(),
                 "copilot".to_string(),
-            ],
-            last_installed_version: "7.17.2".to_string(),
-            ..Default::default()
+            ];
+            config.last_installed_version = "7.17.2".to_string();
+            config
         };
         let mut attempted = Vec::new();
         let outcome = resync_installed_agents(
@@ -637,11 +637,12 @@ mod resync_tests {
     /// run on the ordinary command where no resync is due.
     #[test]
     fn presence_is_not_checked_when_no_resync_is_due() {
-        let mut config = UserConfig {
-            installed_agents: vec!["omp".to_string()],
-            last_installed_version: "7.17.2".to_string(),
-            previous_version: "7.17.2".to_string(),
-            ..Default::default()
+        let mut config = {
+            let mut config = UserConfig::default();
+            config.installed_agents = vec!["omp".to_string()];
+            config.last_installed_version = "7.17.2".to_string();
+            config.previous_version = "7.17.2".to_string();
+            config
         };
         let mut checks = 0;
         let outcome = resync_installed_agents(
@@ -681,9 +682,10 @@ mod resync_tests {
 
     #[test]
     fn no_tracked_agents_is_a_no_op() {
-        let mut config = UserConfig {
-            previous_version: "7.4.2".to_string(),
-            ..Default::default()
+        let mut config = {
+            let mut config = UserConfig::default();
+            config.previous_version = "7.4.2".to_string();
+            config
         };
         let mut calls = 0;
         let outcome = resync_installed_agents(

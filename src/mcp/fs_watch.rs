@@ -55,11 +55,11 @@ pub const MIN_DEBOUNCE: Duration = Duration::from_millis(50);
 pub const MAX_DEBOUNCE: Duration = Duration::from_secs(60);
 /// Capacity of the channel between the notify callback and the batcher.
 pub const CHANNEL_CAPACITY: usize = 1024;
-/// Most distinct paths one batch collects before it becomes a
-/// reconciliation.
-pub const MAX_PENDING_PATHS: usize = 4096;
-/// Most directories a per-directory watcher registers.
-pub const MAX_WATCHED_DIRS: usize = 16_384;
+// Batch and directory limits are shared with the engine's watch planning in
+// tokensave-core, which owns their definitions.
+pub use tokensave_core::tokensave::{
+    WATCH_MAX_PENDING_PATHS as MAX_PENDING_PATHS, WATCH_MAX_WATCHED_DIRS as MAX_WATCHED_DIRS,
+};
 #[cfg(target_os = "freebsd")]
 const FREEBSD_FD_RESERVE: usize = 32;
 /// Shortest interval between two watcher-triggered reconciliation scans.

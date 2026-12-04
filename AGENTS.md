@@ -349,7 +349,7 @@ Project-specific exceptions:
 - **Errors instead of panics.** Library code reports broken invariants through
   `Result` or `Option`, using the guide's option to avoid panics entirely.
 - **`catch_unwind` as defense in depth.** `safe_extract` in
-  `src/tokensave/extract.rs` catches extractor panics so that one bad file is
+  `tokensave-core/src/tokensave/extract.rs` catches extractor panics so that one bad file is
   skipped. Subprocess isolation remains the primary defense. This falls under
   the guide's defense-in-depth exception. Add no other `catch_unwind` use
   unless it has the same justification and is approved in review.
@@ -468,23 +468,30 @@ portable string formats, and documented path-syntax test fixtures.
 
 ## Architecture
 
-Pipeline: source files → tree-sitter parse → language extractors → nodes/edges/unresolved refs → reference resolver → SQLite (libSQL) graph → graph queries → CLI + MCP server.
+The code intelligence engine lives in [tokensave-core](https://github.com/tokensave-dev/tokensave-core).
+The CLI uses an exact crates.io version and re-exports the engine at existing
+paths such as `tokensave::db`. Put new features, bug fixes, engine logic and
+their regression tests in core by default. Change core first and update the
+CLI dependency or integration as needed. This repository owns the CLI, MCP
+transport, agent integrations, hooks, accounting, upgrades, telemetry and
+packaging. Cross-repository changes need core tests and any corresponding CLI
+integration tests. See [the integration guide](docs/TOKENSAVE-CORE.md).
 
-- `src/main.rs` is the CLI + MCP entry point; `src/lib.rs` is the crate root (module declarations + lint config); `src/tokensave/mod.rs` is the `TokenSave` facade that orchestrates indexing/querying/syncing.
-- `src/extraction/` — one extractor per language, registered behind feature flags (`lite` always compiled; `medium`; `full` default; `lang-*` flags).
-- `src/db/` — SQLite persistence: connection, sequential migrations (`PRAGMA user_version`), query methods.
-- `src/resolution/` — cross-file reference resolution (resolver, touched-set tracking, variants).
-- `src/graph/` — higher-level algorithms: traversal, queries, SCC/cycles, imports, health.
-- `src/context/` — AI-ready context assembly (builder, formatter, ranking, read modes).
+- `src/main.rs` is the CLI + MCP entry point; `src/lib.rs` is the crate root (module declarations + lint config); `tokensave-core/src/tokensave/mod.rs` is the `TokenSave` facade that orchestrates indexing/querying/syncing.
+- `tokensave-core/src/extraction/` — one extractor per language, registered behind feature flags (`lite` always compiled; `medium`; `full` default; `lang-*` flags).
+- `tokensave-core/src/db/` — SQLite persistence: connection, sequential migrations (`PRAGMA user_version`), query methods.
+- `tokensave-core/src/resolution/` — cross-file reference resolution (resolver, touched-set tracking, variants).
+- `tokensave-core/src/graph/` — higher-level algorithms: traversal, queries, SCC/cycles, imports, health.
+- `tokensave-core/src/context/` — AI-ready context assembly (builder, formatter, ranking, read modes).
 - `src/mcp/` — stdio JSON-RPC server, tool definitions, handlers, transport. `src/mcp/roots.rs`: with no default project, a call without `graph_root` sends `roots/list` to the client during the call and answers from the project containing its roots (for MCP proxies; never cached, never sent outside a call).
 - `src/agents/` — agent integrations (Claude, Codex, Cursor, etc.) and git hooks.
-- `src/okf/` — Open Knowledge Format v0.3 (#858, #1060; earlier versions read with the §12.1 fallbacks): bounded bundle reader, conformance validator, shared consumer rules (`consumer.rs`: version read modes, bundle metadata, lifecycle, attestation; `trust.rs`: trust tiers, freshness), read-only index export, and import into project state (`okf/<name>/`, no schema change) searched by the `tokensave_knowledge` MCP tool (`tokensave okf validate|export|import|list|remove`); official sample bundles per OKF version in `tests/fixtures/okf/official/v0.2/` and `v0.3/`, a reconstructed Graphify bundle in `tests/fixtures/okf/graphify/`; see `docs/guide/OKF.md`.
+- `tokensave-core/src/okf/` — Open Knowledge Format v0.3 (#858, #1060; earlier versions read with the §12.1 fallbacks): bounded bundle reader, conformance validator, shared consumer rules (`consumer.rs`: version read modes, bundle metadata, lifecycle, attestation; `trust.rs`: trust tiers, freshness), read-only index export, and import into project state (`okf/<name>/`, no schema change) searched by the `tokensave_knowledge` MCP tool (`tokensave okf validate|export|import|list|remove`); official sample bundles per OKF version in `tests/fixtures/okf/official/v0.2/` and `v0.3/`, a reconstructed Graphify bundle in `tests/fixtures/okf/graphify/`; see `docs/guide/OKF.md`.
 - `src/purge/` — `tokensave purge` (#1055): plan-first, ownership-checked deletion of tokensave-owned global and project state (only entries named in `purge/constants.rs`; links never followed), and `provenance.rs`, which detects the installer of the running executable for the binary-removal reminder and `--version --verbose`. The CLI side is `src/purge_command.rs`; integration cleanup is shared with `uninstall` through `agents::uninstall_agents`.
 - `src/caveman.rs` — opt-in, read-only Caveman discovery and the extra MCP `initialize` paragraph (#797); see `docs/CAVEMAN-COMPATIBILITY.md`.
-- `src/grep_annotate/` — `tokensave grep` (#688): argument classification for `grep`, `rg` and `git grep`, hit parsing, and read-only index lookups that add `#ts` facts to each `path:line:` hit; the runner is `src/grep_command.rs`. It is dispatched before startup maintenance, runs the named search binary unchanged, and must not sync, migrate or write. Focused checks: `cargo test --test integration grep_annotate_test::` and `cargo test --lib grep_annotate`; see `docs/guide/CLI-REFERENCE.md`.
-- `src/sync.rs` — incremental sync (content hashing, stale/new/removed detection).
+- `tokensave-core/src/grep_annotate/` — `tokensave grep` (#688): argument classification for `grep`, `rg` and `git grep`, hit parsing, and read-only index lookups that add `#ts` facts to each `path:line:` hit; the runner is `src/grep_command.rs`. It is dispatched before startup maintenance, runs the named search binary unchanged, and must not sync, migrate or write. Focused checks: `cargo test --test integration grep_annotate_test::` and `cargo test --lib grep_annotate`; see `docs/guide/CLI-REFERENCE.md`.
+- `tokensave-core/src/sync.rs` — incremental sync (content hashing, stale/new/removed detection).
 - `src/bench.rs` — `tokensave bench` harness.
-- `build.rs` compiles vendored grammars (WGSL, ActionScript, GDScript) only when their feature is enabled, generates the ANSI logo and records build metadata. Its named values, including the `VENDORED_GRAMMARS` table, are in `build/constants.rs`.
+- `build.rs` generates the ANSI logo and records build metadata; its named values are in `build/constants.rs`. The vendored grammars (WGSL, ActionScript, GDScript) moved to `tokensave-core`, whose `build.rs` compiles them when their (forwarded) language feature is enabled.
 
 ## Database channel compatibility
 
@@ -494,7 +501,7 @@ Pipeline: source files → tree-sitter parse → language extractors → nodes/e
 - Validate origin and supported schema before write pragmas or migrations.
   Compatibility refusals must bypass crash recovery and forced rebuilds.
 - `compatibility::preflight` also refuses a `-wal` sidecar whose page size
-  differs from the database's (`src/db/wal_guard.rs`, CVE-2026-119375, #940)
+  differs from the database's (`tokensave-core/src/db/wal_guard.rs`, CVE-2026-119375, #940)
   before SQLite opens it. A new code path that opens a database with libSQL
   must call `preflight` or `check_wal_sidecar` first.
 - Stable state paths stay unchanged. Prerelease builds use `.tokensave/beta/`
@@ -517,17 +524,17 @@ Pipeline: source files → tree-sitter parse → language extractors → nodes/e
 - `TOKENSAVE_AUTO_INIT` — per-run override of the user-level `auto_init` setting in `~/.tokensave/config.toml` (same parsing as `TOKENSAVE_AUTO_TRACK`).
 - `TOKENSAVE_MANAGE_PERMISSIONS` — per-run override of the user-level `manage_permissions` setting (#1067; same parsing). When off, every agent integration leaves its tool approvals (Claude `permissions.allow`, Codex `approval_mode`, Gemini/Qwen `trust`, Kiro `allowedTools`) alone; check `crate::agents::permissions_management_enabled` before writing or removing one.
 - `TOKENSAVE_USER_CONFIG_DIR` — optional absolute override for machine configuration files and locks, used by isolated release smoke runs. Set the agent home separately for isolated integration configuration.
-- `TOKENSAVE_STATE_DIR` — base directory for project state (#919), overriding `state_dir` in `~/.tokensave/config.toml`; empty selects the in-repo `.tokensave/` default. Resolution lives in `src/state_dir.rs` behind `config::get_tokensave_dir`; home-directory (global) state must use `config::get_global_tokensave_dir`, which is never relocated. `.cargo/config.toml` sets it empty (`force = false`) so tests ignore a developer's `state_dir`.
+- `TOKENSAVE_STATE_DIR` — base directory for project state (#919), overriding `state_dir` in `~/.tokensave/config.toml`; empty selects the in-repo `.tokensave/` default. Resolution lives in `tokensave-core/src/state_dir.rs` behind `config::get_tokensave_dir`; home-directory (global) state must use `config::get_global_tokensave_dir`, which is never relocated. `.cargo/config.toml` sets it empty (`force = false`) so tests ignore a developer's `state_dir`.
 - Bench vars: `TOKENSAVE_BENCH_REPOS_DIR` (required), `TOKENSAVE_BENCH_REPOS`, `TOKENSAVE_BENCH_SKIP_CLONE`; probe: `TOKENSAVE_PROBE_REPOS`.
 
 ## Gotchas and workflow quirks
 
 - **Vendored libsql patch (#367, #704).** libsql before 0.10.0 closes every connection twice (intermittent `STATUS_ACCESS_VIOLATION` on Windows). `cargo package` strips `[patch.crates-io]` and excludes `vendor/libsql`, so only the `libsql` version requirement reaches published builds: keep it at 0.10.0 or later. `vendor/libsql` is a copy of libsql 0.10.0 that adds only the failed-open handle fix (#704). `tests/vendored_libsql_test.rs` fails if the requirement drops below 0.10.0 or the patch and vendored copy drift; its vendored checks pass trivially in a published crate. Delete the patch + vendor copy together once upstream ships the #704 fix.
-- **Versioning is not SemVer.** Patch/minor/major encode required maintenance: patch = no action, minor = silent reinstall of agent integrations, major = reinstall + forced full reindex. The DB schema has its own version (`LATEST_VERSION` in `src/db/migrations.rs`, stored in `PRAGMA user_version`); reindex detection is schema-driven, not release-version-driven. See `TOKENSAVE-VERSIONING.md`.
+- **Versioning is not SemVer.** Patch/minor/major encode required maintenance: patch = no action, minor = silent reinstall of agent integrations, major = reinstall + forced full reindex. The DB schema has its own version (`LATEST_VERSION` in `tokensave-core/src/db/migrations.rs`, stored in `PRAGMA user_version`); reindex detection is schema-driven, not release-version-driven. See `TOKENSAVE-VERSIONING.md`.
 - **CHANGELOG.md is huge (~500 KB).** The release workflow extracts the `## [<version>]` block; run `scripts/prepare-release.py` before a release to promote `[Unreleased]` content into it (idempotent).
 - **CI disk-space flake.** The Linux runner ships ~10 GB free; the ~713 MB cache restore plus the cargo target dir (34 tree-sitter parsers) can exceed it, so CI frees disk space first.
 - **CI jobs are gated per job by changed paths.** The `changes` job in `.github/workflows/ci.yml` runs `dorny/paths-filter`, and each job runs only when one of its inputs changed (for example, docs-only changes run no Rust job). When a change adds a file that a build or test reads outside the existing filters (a new `include_str!` source, a fixture directory), extend the matching filters in the same change. `CI OK` aggregates the results and is the check to require; `workflow_dispatch` runs every job.
-- **No daemon; file watcher is opt-in.** Since 6.1.1 the design is on-demand staleness: every MCP tool call checks for stale files (30 s cooldown), and the server runs a catch-up sync on connect. CLI-only workflows rely on git hooks (`scripts/post-commit`, `scripts/post-checkout`) to keep the index fresh. An opt-in `notify` watcher (#937; `src/mcp/fs_watch.rs`, scoping in `src/tokensave/watch.rs`) runs inside `serve` only when `filesystem_watch_enabled = true` or `serve --watch`; it is off by default, must stay bounded, and feeds the existing sync rather than replacing the on-demand check.
+- **No daemon; file watcher is opt-in.** Since 6.1.1 the design is on-demand staleness: every MCP tool call checks for stale files (30 s cooldown), and the server runs a catch-up sync on connect. CLI-only workflows rely on git hooks (`scripts/post-commit`, `scripts/post-checkout`) to keep the index fresh. An opt-in `notify` watcher (#937; `src/mcp/fs_watch.rs`, scoping in `tokensave-core/src/tokensave/watch.rs`) runs inside `serve` only when `filesystem_watch_enabled = true` or `serve --watch`; it is off by default, must stay bounded, and feeds the existing sync rather than replacing the on-demand check.
   FreeBSD uses the kqueue backend in `src/mcp/fs_watch/freebsd.rs` with a shared file and directory watch budget. The native recreation tests in `tests/fs_watch_test.rs` exercise both recreation sequences without an extra file event or MCP tool call.
 - **`init` vs `sync`.** `sync <path>` only updates already-initialized projects. A pathless `sync` (what the `post-commit`/`post-merge` hooks run) and `serve` initialize an uninitialized git repository top level when the user-level `auto_init` setting allows it (default on, #876); the gate and its guards (temp dir, `$HOME`, bare/subdirectory, `max_auto_sync_files`) live in `src/auto_init.rs`. Repositories under the system temp dir are always skipped, so tests that expect the old behavior keep it; tests of auto-init give the child its own `TMPDIR`.
 - **Multi-agent work assumes git worktrees.** tokensave detects nested worktrees and serves the correct branch graph; changes accumulate independently and reconcile via merge/rebase.

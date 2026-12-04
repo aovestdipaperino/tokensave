@@ -178,6 +178,12 @@ mod windows_upgrade;
 
 #[tokio::main]
 async fn main() {
+    // Register this binary with the engine before any engine call: the
+    // version it stamps into index state and its channel (stable/beta) are
+    // this crate's, and profile uploads go through the CLI's sharing module.
+    tokensave::host::set_version(env!("CARGO_PKG_VERSION"));
+    tokensave::profile::install_sharing_hook();
+
     #[cfg(windows)]
     if let Err(error) = windows_upgrade::watch() {
         eprintln!("TokenSave startup: {error}");
