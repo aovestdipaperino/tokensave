@@ -3,7 +3,7 @@ use super::*;
 use crate::profile::DbOp;
 
 /// Allowed container node kinds for `get_god_classes` and `tokensave_god_class` filtering.
-const DEFAULT_GOD_CLASS_KINDS: &[&str] = &["class", "struct", "inner_class", "object"];
+const DEFAULT_GOD_CLASS_KINDS: &[&str] = &["class", "struct", "inner_class", "object", "record"];
 
 /// Case-insensitive non-code file extensions excluded from `doc_coverage`
 /// public-symbol audits while leaving Markdown/doc nodes indexed in the graph.
@@ -1592,6 +1592,7 @@ impl Database {
              FROM nodes n
              JOIN nodes c ON c.parent_id = n.id
              WHERE n.kind IN ({kind_placeholders})
+               AND c.kind NOT IN ('annotation_usage', 'decorator', 'use')
                {path_filter}
              GROUP BY n.id
              {having_clause}

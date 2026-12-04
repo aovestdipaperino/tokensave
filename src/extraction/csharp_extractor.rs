@@ -1051,6 +1051,11 @@ impl CSharpExtractor {
             });
         }
 
+        // Extract base list (record class can extend a base record and implement interfaces;
+        // record struct can only implement interfaces).
+        let is_record_class = node.kind() != "record_struct_declaration";
+        Self::extract_base_list(state, node, &id, is_record_class);
+
         // Visit record body if present.
         state.node_stack.push((name, id));
         state.class_depth += 1;

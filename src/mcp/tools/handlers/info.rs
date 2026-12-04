@@ -1360,18 +1360,56 @@ const DEFAULT_TODO_KINDS: &[&str] = &[
     "UNIMPLEMENTED",
 ];
 
+/// Extract the comment portion of a source line, returning `None` for non-comment
+/// lines (and skipping Markdown files, whose prose is not code comments).
+fn comment_slice_for_todos<'a>(file_path: &str, line: &'a str) -> Option<&'a str> {
+    if file_path.ends_with(".md") || file_path.ends_with(".markdown") {
+        return None;
+    }
+    let trimmed = line.trim_start();
+    if let Some(rest) = trimmed.strip_prefix("//") {
+        return Some(rest);
+    }
+    if let Some(rest) = trimmed.strip_prefix("/*") {
+        return Some(rest);
+    }
+    if let Some(rest) = trimmed.strip_prefix('*') {
+        if rest.is_empty() || rest.starts_with(' ') || rest.starts_with('\t') {
+            return Some(rest);
+        }
+    }
+    if let Some(rest) = trimmed.strip_prefix('#') {
+        if !rest.starts_with('!') && !rest.starts_with(':') && !rest.starts_with('[') {
+            return Some(rest);
+        }
+    }
+    if let Some(rest) = trimmed.strip_prefix("--") {
+        return Some(rest);
+    }
+    // Trailing single-line `//` comment on a code line (avoid matching `http://`).
+    for (idx, _) in line.match_indices("//") {
+        let is_url = idx > 0 && line.as_bytes()[idx - 1] == b':';
+        if !is_url {
+            return Some(&line[idx + 2..]);
+        }
+    }
+    None
+}
+
 /// True if `text` contains `marker` as a standalone uppercase word
-/// (case-insensitive, surrounded by non-alphanumeric characters or string ends).
+/// (case-sensitive, surrounded by non-alphanumeric characters or string ends).
 fn contains_marker_word(text: &str, marker: &str) -> Option<usize> {
-    let lower = text.to_ascii_lowercase();
-    let marker_lower = marker.to_ascii_lowercase();
-    let bytes = lower.as_bytes();
-    let mlen = marker_lower.len();
+    let bytes = text.as_bytes();
+    let mbytes = marker.as_bytes();
+    let mlen = mbytes.len();
+    if mlen == 0 {
+        return None;
+    }
     let mut idx = 0;
     while idx + mlen <= bytes.len() {
-        if &bytes[idx..idx + mlen] == marker_lower.as_bytes() {
+        if &bytes[idx..idx + mlen] == mbytes {
             let before_ok =
-                idx == 0 || !bytes[idx - 1].is_ascii_alphanumeric() && bytes[idx - 1] != b'_';
+                idx == 0 || (!bytes[idx - 1].is_ascii_alphanumeric() && bytes[idx - 1] != b'_');
             let after_ok = idx + mlen == bytes.len()
                 || (!bytes[idx + mlen].is_ascii_alphanumeric() && bytes[idx + mlen] != b'_');
             if before_ok && after_ok {
@@ -1436,9 +1474,12 @@ pub(super) async fn handle_todos(
         let nodes = cg.get_nodes_by_file(&file.path).await.unwrap_or_default();
 
         for (idx, line) in source.lines().enumerate() {
+            let Some(comment_text) = comment_slice_for_todos(&file.path, line) else {
+                continue;
+            };
             let line_no = (idx as u32) + 1;
             for kind in &kinds {
-                if contains_marker_word(line, kind).is_some() {
+                if contains_marker_word(comment_text, kind).is_some() {
                     let enclosing = nodes
                         .iter()
                         .filter(|n| {

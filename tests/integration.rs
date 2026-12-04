@@ -60,6 +60,7 @@ mod cpu_tune_cli_test;
 mod cpu_usage_test;
 mod csharp_extraction_test;
 mod csharp_interfaces_643_test;
+mod csharp_net11_audit_fixes_test;
 mod csharp_receiver_types_test;
 mod cuda_extraction_test;
 mod dart_extraction_test;

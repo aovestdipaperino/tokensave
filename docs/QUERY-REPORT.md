@@ -2078,6 +2078,7 @@ SELECT n.id, n.kind, n.name, n.qualified_name, n.file_path,
              FROM nodes n
              JOIN nodes c ON c.parent_id = n.id
              WHERE n.kind IN ({kind_placeholders})
+               AND c.kind NOT IN ('annotation_usage', 'decorator', 'use')
                {path_filter}
              GROUP BY n.id
              {having_clause}
