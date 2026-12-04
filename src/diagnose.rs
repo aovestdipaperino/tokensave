@@ -48,16 +48,22 @@ pub struct Diagnostic {
     pub column: u32,
 }
 
-/// Parses raw cargo / rustc / clippy stderr text into structured diagnostics.
+/// Parses raw compiler stderr/stdout text (`cargo check`, `cargo clippy`,
+/// `dotnet build` / MSBuild / Roslyn) into structured diagnostics.
 ///
-/// Diagnostics without a `--> file:line:col` span are dropped — they cannot
-/// be mapped to a graph node and would only add noise. Filtering of which
-/// severities to keep is the caller's responsibility.
+/// Diagnostics without a source location are dropped — they cannot be mapped
+/// to a graph node and would only add noise. Filtering of which severities to
+/// keep is the caller's responsibility.
 pub fn parse_cargo_output(text: &str) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let lines: Vec<&str> = text.lines().collect();
     let mut i = 0;
     while i < lines.len() {
+        if let Some(diag) = parse_msbuild_line(lines[i]) {
+            out.push(diag);
+            i += 1;
+            continue;
+        }
         if let Some((severity, code, message)) = parse_header(lines[i]) {
             // Look for the next `--> file:line:col` within the diagnostic
             // block. Bound the search to ~12 lines so we don't accidentally
@@ -87,6 +93,60 @@ pub fn parse_cargo_output(text: &str) -> Vec<Diagnostic> {
         i += 1;
     }
     out
+}
+
+/// Parses a single-line MSBuild / Roslyn (`dotnet build` / `csc`) diagnostic:
+///   `src/OrderService.cs(42,10): warning CA1822: Member 'Foo' ... [/path/App.csproj]`
+///   `src/OrderService.cs(42,10,42,20): error CS0103: The name 'x' does not exist`
+///   `OrderService.cs(42): warning CS0168: Unused variable`
+fn parse_msbuild_line(line: &str) -> Option<Diagnostic> {
+    let trimmed = line.trim_start_matches("\u{1b}[0m").trim();
+    // Locate `): ` separating the `file(line[,col,...])` prefix from `severity CODE: message`.
+    let close_paren = trimmed.find("): ")?;
+    let prefix = &trimmed[..close_paren];
+    let after_prefix = &trimmed[close_paren + 3..];
+
+    let open_paren = prefix.rfind('(')?;
+    let file_raw = prefix[..open_paren].trim();
+    if file_raw.is_empty() {
+        return None;
+    }
+    let coords = &prefix[open_paren + 1..];
+    let mut parts = coords.split(',');
+    let line_num: u32 = parts.next()?.trim().parse().ok()?;
+    let col_num: u32 = parts
+        .next()
+        .and_then(|c| c.trim().parse().ok())
+        .unwrap_or(1);
+
+    let (sev_and_code, msg_raw) = after_prefix.split_once(": ")?;
+    let mut sev_parts = sev_and_code.split_whitespace();
+    let sev_token = sev_parts.next()?;
+    let severity = Severity::parse(&sev_token.to_ascii_lowercase())?;
+    let code = sev_parts.next().map(String::from);
+
+    // Strip optional trailing MSBuild project marker ` [/path/to/App.csproj]`.
+    let message = strip_msbuild_project_suffix(msg_raw.trim()).to_string();
+    let file = file_raw.replace('\\', "/");
+
+    Some(Diagnostic {
+        severity,
+        code,
+        message,
+        file,
+        line: line_num,
+        column: col_num,
+    })
+}
+
+fn strip_msbuild_project_suffix(msg: &str) -> &str {
+    const PROJECT_SUFFIXES: &[&str] = &[".csproj]", ".fsproj]", ".vbproj]", ".sln]", ".slnx]"];
+    if PROJECT_SUFFIXES.iter().any(|s| msg.ends_with(s)) {
+        if let Some(idx) = msg.rfind(" [") {
+            return msg[..idx].trim_end();
+        }
+    }
+    msg
 }
 
 /// Parses a diagnostic header line:
@@ -206,5 +266,42 @@ note: For more information about this error, try `rustc --explain E0308`.
 ";
         let diags = parse_cargo_output(input);
         assert!(diags.is_empty());
+    }
+
+    #[test]
+    fn parses_msbuild_roslyn_diagnostics() {
+        let input = "\
+  src/OrderService.cs(14,17): warning CA1822: Member 'ValidatePayment' does not access instance data [/repo/App.csproj]
+src\\OrderService.cs(22,9,22,25): error CS0103: The name 'missing' does not exist in the current context [/repo/App.csproj]
+OrderService.cs(30): warning CS0168: The variable 'unused' is declared but never used
+";
+        let diags = parse_cargo_output(input);
+        assert_eq!(diags.len(), 3);
+
+        assert_eq!(diags[0].severity, Severity::Warning);
+        assert_eq!(diags[0].code.as_deref(), Some("CA1822"));
+        assert_eq!(diags[0].file, "src/OrderService.cs");
+        assert_eq!(diags[0].line, 14);
+        assert_eq!(diags[0].column, 17);
+        assert_eq!(
+            diags[0].message,
+            "Member 'ValidatePayment' does not access instance data"
+        );
+
+        assert_eq!(diags[1].severity, Severity::Error);
+        assert_eq!(diags[1].code.as_deref(), Some("CS0103"));
+        assert_eq!(diags[1].file, "src/OrderService.cs");
+        assert_eq!(diags[1].line, 22);
+        assert_eq!(diags[1].column, 9);
+        assert_eq!(
+            diags[1].message,
+            "The name 'missing' does not exist in the current context"
+        );
+
+        assert_eq!(diags[2].severity, Severity::Warning);
+        assert_eq!(diags[2].code.as_deref(), Some("CS0168"));
+        assert_eq!(diags[2].file, "OrderService.cs");
+        assert_eq!(diags[2].line, 30);
+        assert_eq!(diags[2].column, 1);
     }
 }

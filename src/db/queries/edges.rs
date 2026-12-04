@@ -1448,17 +1448,68 @@ impl Database {
     /// Excludes `namespace` and `package` because they are aggregators that
     /// almost never carry their own doc — reporting them would drown
     /// actionable items in noise. Checks for `NULL` or empty docstring.
+    const DOC_COVERAGE_KINDS: &'static str =
+        "'function', 'method', 'singleton_method', 'class', 'interface', 'trait', \
+            'struct', 'enum', 'module', 'field', 'enum_variant', 'const', 'static', 'type_alias', \
+            'property', 'csharp_property', 'record', 'data_class', 'sealed_class', 'object', \
+            'case_class', 'kotlin_object', 'inner_class', 'abstract_method', 'constructor', \
+            'struct_method', 'val', 'var', 'mixin', 'extension', 'union', 'typedef'";
+
+    /// Total number of undocumented public symbols matching an optional path prefix.
+    pub async fn count_undocumented_public_symbols(
+        &self,
+        path_prefix: Option<&str>,
+    ) -> Result<u64> {
+        let kinds = Self::DOC_COVERAGE_KINDS;
+        let non_code_filter = non_code_extension_exclusion_sql();
+        let path_filter = path_prefix.map(|prefix| {
+            let mut filter = String::new();
+            push_path_prefix_filter(&mut filter, "", prefix);
+            filter
+        });
+        let sql = match &path_filter {
+            Some(path_filter) => format!(
+                "SELECT COUNT(*)
+                 FROM nodes
+                 WHERE visibility = 'public'
+                   AND (docstring IS NULL OR docstring = '')
+                   AND kind IN ({kinds})
+                   {non_code_filter}
+                   AND {path_filter}"
+            ),
+            None => format!(
+                "SELECT COUNT(*)
+                 FROM nodes
+                 WHERE visibility = 'public'
+                   AND (docstring IS NULL OR docstring = '')
+                   AND kind IN ({kinds})
+                   {non_code_filter}"
+            ),
+        };
+        let op = "count_undocumented_public_symbols";
+        let mut rows = self
+            .conn()
+            .query(&sql, ())
+            .await
+            .map_err(|e| TokenSaveError::Database {
+                message: format!("failed to count undocumented symbols: {e}"),
+                operation: op.to_string(),
+            })?;
+        match rows.next().await.map_err(|e| TokenSaveError::Database {
+            message: format!("failed to read undocumented symbol count: {e}"),
+            operation: op.to_string(),
+        })? {
+            Some(row) => Ok(row.get::<i64>(0).unwrap_or(0).max(0) as u64),
+            None => Ok(0),
+        }
+    }
+
     pub async fn get_undocumented_public_symbols(
         &self,
         path_prefix: Option<&str>,
         limit: usize,
     ) -> Result<Vec<Node>> {
-        const DOC_COVERAGE_KINDS: &str =
-            "'function', 'method', 'singleton_method', 'class', 'interface', 'trait', \
-            'struct', 'enum', 'module', 'field', 'enum_variant', 'const', 'static', 'type_alias', \
-            'property', 'csharp_property', 'record', 'data_class', 'sealed_class', 'object', \
-            'case_class', 'kotlin_object', 'inner_class', 'abstract_method', 'constructor', \
-            'struct_method', 'val', 'var', 'mixin', 'extension', 'union', 'typedef'";
+        let kinds = Self::DOC_COVERAGE_KINDS;
 
         let non_code_filter = non_code_extension_exclusion_sql();
         let path_filter = path_prefix.map(|prefix| {
@@ -1475,7 +1526,7 @@ impl Database {
                      FROM nodes
                      WHERE visibility = 'public'
                        AND (docstring IS NULL OR docstring = '')
-                       AND kind IN ({DOC_COVERAGE_KINDS})
+                       AND kind IN ({kinds})
                        {non_code_filter}
                        AND {path_filter}
                      ORDER BY file_path, start_line
@@ -1491,7 +1542,7 @@ impl Database {
                      FROM nodes
                      WHERE visibility = 'public'
                        AND (docstring IS NULL OR docstring = '')
-                       AND kind IN ({DOC_COVERAGE_KINDS})
+                       AND kind IN ({kinds})
                        {non_code_filter}
                      ORDER BY file_path, start_line
                      LIMIT ?1"

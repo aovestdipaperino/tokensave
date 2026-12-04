@@ -807,6 +807,47 @@ impl Database {
         Ok(())
     }
 
+    fn push_ambiguous_path_filter(sql: &mut String, path_prefix: Option<&str>) {
+        if let Some(prefix) = path_prefix {
+            let exact = prefix.trim_end_matches('/');
+            sql.push_str(" WHERE (file_path = ");
+            push_quoted(sql, exact);
+            sql.push_str(" OR file_path LIKE ");
+            push_quoted(
+                sql,
+                &format!(
+                    "{}/%",
+                    exact
+                        .replace('\\', "\\\\")
+                        .replace('%', "\\%")
+                        .replace('_', "\\_")
+                ),
+            );
+            sql.push_str(" ESCAPE '\\')");
+        }
+    }
+
+    /// Total number of recorded ambiguous calls matching an optional path prefix.
+    pub async fn count_ambiguous_calls(&self, path_prefix: Option<&str>) -> Result<u64> {
+        let mut sql = String::from("SELECT COUNT(*) FROM ambiguous_calls");
+        Self::push_ambiguous_path_filter(&mut sql, path_prefix);
+        let mut rows = self
+            .conn()
+            .query(&sql, ())
+            .await
+            .map_err(|e| TokenSaveError::Database {
+                message: format!("failed to count ambiguous calls: {e}"),
+                operation: "count_ambiguous_calls".to_string(),
+            })?;
+        match rows.next().await.map_err(|e| TokenSaveError::Database {
+            message: format!("failed to read ambiguous call count: {e}"),
+            operation: "count_ambiguous_calls".to_string(),
+        })? {
+            Some(row) => Ok(row.get::<i64>(0).unwrap_or(0).max(0) as u64),
+            None => Ok(0),
+        }
+    }
+
     /// Recorded ambiguous calls, optionally scoped to a path prefix.
     ///
     /// `limit` is a hard cap rather than a page: a large codebase can carry
@@ -821,23 +862,7 @@ impl Database {
             "SELECT from_node_id, reference_name, file_path, line, candidate_node_ids
              FROM ambiguous_calls",
         );
-        if let Some(prefix) = path_prefix {
-            let exact = prefix.trim_end_matches('/');
-            sql.push_str(" WHERE (file_path = ");
-            push_quoted(&mut sql, exact);
-            sql.push_str(" OR file_path LIKE ");
-            push_quoted(
-                &mut sql,
-                &format!(
-                    "{}/%",
-                    exact
-                        .replace('\\', "\\\\")
-                        .replace('%', "\\%")
-                        .replace('_', "\\_")
-                ),
-            );
-            sql.push_str(" ESCAPE '\\')");
-        }
+        Self::push_ambiguous_path_filter(&mut sql, path_prefix);
         let _ = write!(sql, " ORDER BY file_path, line LIMIT {limit}");
 
         let mut rows = self

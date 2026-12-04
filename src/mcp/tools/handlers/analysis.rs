@@ -436,6 +436,7 @@ pub(super) async fn handle_ambiguous_calls(
         .and_then(serde_json::Value::as_u64)
         .map_or(25, |v| v.min(200) as usize);
 
+    let total_ambiguous = cg.db().count_ambiguous_calls(path_prefix).await?;
     let ambiguous = cg.db().get_ambiguous_calls(path_prefix, limit).await?;
 
     // One batched lookup for every candidate across every site, rather than a
@@ -485,7 +486,9 @@ pub(super) async fn handle_ambiguous_calls(
     touched_files.dedup();
 
     let output = json!({
-        "ambiguous_call_count": items.len(),
+        "ambiguous_call_count": total_ambiguous,
+        "returned_count": items.len(),
+        "truncated": (items.len() as u64) < total_ambiguous,
         "note": "These call sites produce no `calls` edge, so they are absent from \
                  callers/callees/impact, and their candidates are excluded from \
                  dead_code. Pick the intended target from the receiver's type.",
@@ -1666,6 +1669,7 @@ pub(super) async fn handle_doc_coverage(
         .and_then(serde_json::Value::as_u64)
         .map_or(50, |v| v.min(500) as usize);
 
+    let total_undocumented = cg.count_undocumented_public_symbols(path_prefix).await?;
     let results = cg
         .get_undocumented_public_symbols(path_prefix, limit)
         .await?;
@@ -1701,7 +1705,9 @@ pub(super) async fn handle_doc_coverage(
 
     let output = json!({
         "path_filter": path_prefix,
-        "total_undocumented": results.len(),
+        "total_undocumented": total_undocumented,
+        "returned_count": results.len(),
+        "truncated": (results.len() as u64) < total_undocumented,
         "file_count": file_items.len(),
         "files": file_items,
     });

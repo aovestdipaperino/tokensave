@@ -2029,9 +2029,36 @@ SELECT n.id, n.kind, n.name, n.qualified_name, n.file_path,
              LIMIT ?{param_idx}
 ```
 
+#### Q0433 — `count_undocumented_public_symbols`
+
+Source: [src/db/queries/edges.rs:1468](../src/db/queries/edges.rs#L1468).
+
+```sql
+SELECT COUNT(*)
+                 FROM nodes
+                 WHERE visibility = 'public'
+                   AND (docstring IS NULL OR docstring = '')
+                   AND kind IN ({kinds})
+                   {non_code_filter}
+                   AND {path_filter}
+```
+
+#### Q0434 — `count_undocumented_public_symbols`
+
+Source: [src/db/queries/edges.rs:1478](../src/db/queries/edges.rs#L1478).
+
+```sql
+SELECT COUNT(*)
+                 FROM nodes
+                 WHERE visibility = 'public'
+                   AND (docstring IS NULL OR docstring = '')
+                   AND kind IN ({kinds})
+                   {non_code_filter}
+```
+
 #### Q0128 — `get_undocumented_public_symbols`
 
-Source: [src/db/queries/edges.rs:1471](../src/db/queries/edges.rs#L1471).
+Source: [src/db/queries/edges.rs:1525](../src/db/queries/edges.rs#L1525).
 
 ```sql
 SELECT id, kind, name, qualified_name, file_path,
@@ -2040,7 +2067,7 @@ SELECT id, kind, name, qualified_name, file_path,
                      FROM nodes
                      WHERE visibility = 'public'
                        AND (docstring IS NULL OR docstring = '')
-                       AND kind IN ({DOC_COVERAGE_KINDS})
+                       AND kind IN ({kinds})
                        {non_code_filter}
                        AND {path_filter}
                      ORDER BY file_path, start_line
@@ -2049,7 +2076,7 @@ SELECT id, kind, name, qualified_name, file_path,
 
 #### Q0129 — `get_undocumented_public_symbols`
 
-Source: [src/db/queries/edges.rs:1487](../src/db/queries/edges.rs#L1487).
+Source: [src/db/queries/edges.rs:1541](../src/db/queries/edges.rs#L1541).
 
 ```sql
 SELECT id, kind, name, qualified_name, file_path,
@@ -2058,7 +2085,7 @@ SELECT id, kind, name, qualified_name, file_path,
                      FROM nodes
                      WHERE visibility = 'public'
                        AND (docstring IS NULL OR docstring = '')
-                       AND kind IN ({DOC_COVERAGE_KINDS})
+                       AND kind IN ({kinds})
                        {non_code_filter}
                      ORDER BY file_path, start_line
                      LIMIT ?1
@@ -2582,9 +2609,17 @@ INSERT OR REPLACE INTO ambiguous_calls
                      VALUES (?1, ?2, ?3, ?4, ?5)
 ```
 
+#### Q0435 — `count_ambiguous_calls`
+
+Source: [src/db/queries/nodes.rs:832](../src/db/queries/nodes.rs#L832).
+
+```sql
+SELECT COUNT(*) FROM ambiguous_calls
+```
+
 #### Q0191 — `get_ambiguous_calls`
 
-Source: [src/db/queries/nodes.rs:814](../src/db/queries/nodes.rs#L814).
+Source: [src/db/queries/nodes.rs:860](../src/db/queries/nodes.rs#L860).
 
 ```sql
 SELECT from_node_id, reference_name, file_path, line, candidate_node_ids

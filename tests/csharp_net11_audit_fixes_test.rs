@@ -562,3 +562,165 @@ static string FormatLength(long len)
         "file-based app #:package NLog@6.2.2 must be discovered: {dep_text}"
     );
 }
+
+#[tokio::test]
+async fn csharp_sprint4_p2_totals_transitive_test_risk_and_msbuild_diagnose() {
+    let service_src = r#"namespace Repro.Orders;
+
+public class OrderService
+{
+    public decimal ProcessOrder(decimal amount)
+    {
+        return ValidatePayment(amount);
+    }
+
+    private decimal ValidatePayment(decimal amount)
+    {
+        return amount > 0 ? amount : 0;
+    }
+
+    public decimal UntestedMethod(decimal amount)
+    {
+        return amount * 2;
+    }
+}
+"#;
+    let tests_src = r#"namespace Repro.Orders;
+
+public class OrderServiceTests
+{
+    public void ProcessOrder_ValidAmount_ReturnsAmount()
+    {
+        var svc = new OrderService();
+        svc.ProcessOrder(10m);
+    }
+}
+"#;
+    let ambig_src = r#"namespace Repro.Ambig;
+
+public class Alpha { public void Execute() { } }
+public class Beta { public void Execute() { } }
+
+public class Runner
+{
+    public void RunAll(object a, object b)
+    {
+        a.Execute();
+        b.Execute();
+    }
+}
+"#;
+    let (dir, ts) = init_temp_repo(&[
+        ("src/OrderService.cs", service_src),
+        ("OrderServiceTests.cs", tests_src),
+        ("src/Ambig.cs", ambig_src),
+    ])
+    .await;
+
+    // 1. doc_coverage returns true total_undocumented > limit with truncated=true
+    let doc_res = handle_tool_call(
+        &ts,
+        "tokensave_doc_coverage",
+        json!({"limit": 1}),
+        None,
+        None,
+    )
+    .await
+    .expect("tokensave_doc_coverage");
+    let doc_json = parse_tool_json(doc_res.value);
+    assert!(
+        doc_json["total_undocumented"].as_u64().unwrap_or(0) > 1,
+        "total_undocumented must report true COUNT(*) > limit: {doc_json}"
+    );
+    assert_eq!(doc_json["returned_count"].as_u64(), Some(1));
+    assert_eq!(doc_json["truncated"].as_bool(), Some(true));
+
+    // 2. ambiguous_calls returns true ambiguous_call_count > limit with truncated=true
+    let amb_res = handle_tool_call(
+        &ts,
+        "tokensave_ambiguous_calls",
+        json!({"limit": 1}),
+        None,
+        None,
+    )
+    .await
+    .expect("tokensave_ambiguous_calls");
+    let amb_json = parse_tool_json(amb_res.value);
+    assert!(
+        amb_json["ambiguous_call_count"].as_u64().unwrap_or(0) >= 2,
+        "ambiguous_call_count must report true COUNT(*) >= 2: {amb_json}"
+    );
+    assert_eq!(amb_json["returned_count"].as_u64(), Some(1));
+    assert_eq!(amb_json["truncated"].as_bool(), Some(true));
+
+    // 3. test_risk recognizes C# *Tests.cs and marks transitively called helper as tested
+    let risk_res = handle_tool_call(
+        &ts,
+        "tokensave_test_risk",
+        json!({"path": "src/OrderService.cs", "include_tested": true}),
+        None,
+        None,
+    )
+    .await
+    .expect("tokensave_test_risk");
+    let risk_json = parse_tool_json(risk_res.value);
+    let risks = risk_json["risks"].as_array().expect("risks array");
+    let has_test_of = |name: &str| {
+        risks
+            .iter()
+            .find(|r| r["name"].as_str() == Some(name))
+            .and_then(|r| r["has_test"].as_bool())
+    };
+    assert_eq!(
+        has_test_of("ProcessOrder"),
+        Some(true),
+        "ProcessOrder directly called by OrderServiceTests.cs must be tested: {risk_json}"
+    );
+    assert_eq!(
+        has_test_of("ValidatePayment"),
+        Some(true),
+        "ValidatePayment transitively called via ProcessOrder must be tested: {risk_json}"
+    );
+    assert_eq!(
+        has_test_of("UntestedMethod"),
+        Some(false),
+        "UntestedMethod must remain untested: {risk_json}"
+    );
+
+    // 4. tokensave_diagnose parses MSBuild/Roslyn lines and maps absolute paths to C# nodes
+    let abs_service = dir.path().join("src").join("OrderService.cs");
+    let msbuild_output = format!(
+        "{}(12,9): warning CA1822: Member 'ValidatePayment' does not access instance data [{}/App.csproj]\n\
+         src/OrderService.cs(17,16): error CS0103: Demo error",
+        abs_service.display(),
+        dir.path().display()
+    );
+    let diag_res = handle_tool_call(
+        &ts,
+        "tokensave_diagnose",
+        json!({"cargo_output": msbuild_output}),
+        None,
+        None,
+    )
+    .await
+    .expect("tokensave_diagnose");
+    let diag_json = parse_tool_json(diag_res.value);
+    assert_eq!(
+        diag_json["diagnostics_parsed"].as_u64(),
+        Some(2),
+        "both MSBuild diagnostics must parse: {diag_json}"
+    );
+    assert_eq!(
+        diag_json["mapped_to_node"].as_u64(),
+        Some(2),
+        "both MSBuild diagnostics must map to C# method nodes: {diag_json}"
+    );
+    assert_eq!(
+        diag_json["diagnostics"][0]["node"]["name"].as_str(),
+        Some("ValidatePayment")
+    );
+    assert_eq!(
+        diag_json["diagnostics"][1]["node"]["name"].as_str(),
+        Some("UntestedMethod")
+    );
+}
