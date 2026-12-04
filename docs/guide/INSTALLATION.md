@@ -91,9 +91,7 @@ Standalone upgrades stay on their current channel. To change channels for a mana
 
 ### Homebrew tap recovery
 
-If the Homebrew tap still points to an older version after a stable release, maintainers can run the Release workflow from the default branch with the published tag and `homebrew_only=true`. Leave the other recovery modes disabled. The tag must match the version in its `Cargo.toml`, and the GitHub release must already have the `arm64_sequoia` and `x86_64_linux` bottles. The workflow hashes those bottles and updates the tap formula.
-
-The Release drift workflow reports the tap version and flags stale formula metadata after the release grace period.
+The Release workflow updates the Homebrew tap when a stable GitHub release is published. If the tap still points to an older version, the Release drift workflow reports the formula version and flags stale metadata after the release grace period. Maintainers can use the Release run logs to find the failed step.
 
 ### Cargo upgrades on Windows
 
