@@ -129,7 +129,7 @@ and not a fallback to a parent branch's index).
 | `tokensave_similar` | Find symbols with similar names |
 | `tokensave_annotations` | Attribute/annotation/decorator introspection -- histogram of all annotations or per-site listings with target filters |
 | `tokensave_doc` | Companion Markdown documentation for a source file -- doc content, the files it covers, and a staleness signal |
-| `tokensave_dependencies` | Package-manifest introspection across 17 ecosystems -- workspace summary, per-package lookup, license surface, version drift |
+| `tokensave_dependencies` | Package-manifest introspection across 17 ecosystems -- workspace summary, per-package lookup, license surface, version drift (for .NET: `.sln`/`.slnx`, nested `*.csproj`/`*.fsproj`/`*.vbproj`, and `.NET 10/11` file-based app `#:package`/`#:project` directives) |
 | `tokensave_vuln_reachability` | Report cached OSV advisories and indexed call evidence. Set `TOKENSAVE_OSV_ONLINE=1` in the server environment to allow refreshes. |
 | `tokensave_status` | Index status, statistics, tokens saved |
 
@@ -165,15 +165,15 @@ Symbol-based callers and impact lookups can show fewer rows per match when the r
 |------|---------|
 | `tokensave_complexity` | Rank functions by cyclomatic & cognitive complexity, nesting depth, Halstead metrics, maintainability index, CRAP, and safety metrics |
 | `tokensave_dead_code` | Find unreachable symbols (no incoming edges; symbols named as an ambiguity candidate are excluded) |
-| `tokensave_ambiguous_calls` | Call sites the resolver could not pin to one target, with every tied candidate |
-| `tokensave_god_class` | Find classes/structs with too many members (methods + fields; supports optional `kinds` and `exclude_data_structs`) |
+| `tokensave_ambiguous_calls` | Call sites the resolver could not pin to one target, with every tied candidate; `ambiguous_call_count` reports the true total alongside `returned_count` and `truncated` |
+| `tokensave_god_class` | Find classes, structs, and C# records with too many members (methods + fields; excludes annotation/decorator/import children; supports optional `kinds` and `exclude_data_structs`) |
 | `tokensave_coupling` | Rank files by fan-in/fan-out |
 | `tokensave_inheritance_depth` | Find the deepest inheritance hierarchies |
 | `tokensave_circular` | Detect circular file dependencies |
 | `tokensave_imports` | Module-level import dependencies, cycles, and cut simulation |
 | `tokensave_recursion` | Detect recursive/mutually-recursive call cycles |
 | `tokensave_unused_imports` | Import statements never referenced |
-| `tokensave_doc_coverage` | Public code symbols missing documentation (excludes non-code docs/config extensions such as `.md`, `.txt`, `.json`, `.yaml`, `.toml`, `.canvas`) |
+| `tokensave_doc_coverage` | Public code symbols missing documentation (excludes non-code docs/config extensions such as `.md`, `.txt`, `.json`, `.yaml`, `.toml`, `.canvas`); `total_undocumented` reports the true total alongside `returned_count` and `truncated` |
 | `tokensave_simplify_scan` | Quality analysis of changed files (duplications, dead code, complexity) |
 
 ### Code-Health Analytics
@@ -186,7 +186,7 @@ Five tools surface structural quality signals from the existing graph. The compo
 | `tokensave_gini` | Gini inequality coefficient for any metric (complexity, lines, fan-in/out, members) -- finds god files and uneven distribution |
 | `tokensave_dependency_depth` | Longest file-level dependency chains (Lakos levelization) with full chain reconstruction after Tarjan SCC cycle-breaking |
 | `tokensave_dsm` | Design Structure Matrix in `stats`, `clusters`, or `matrix` form -- reveals layering violations and hidden coupling |
-| `tokensave_test_risk` | Risk-weighted test-gap analysis combining complexity, fan-in, coverage, and 90-day git churn into a single score |
+| `tokensave_test_risk` | Risk-weighted test-gap analysis combining complexity, fan-in, transitive test coverage (up to 5 hops, recognizing C# `*Tests.cs`/`*Test.cs` files), and 90-day git churn into a single score |
 
 The acyclicity score is one minus the fraction of dependency edges whose endpoints
 belong to the same strongly connected component of two or more files. One-way
@@ -247,6 +247,7 @@ The result reports the project-relative `file`, `resolved_path`, `bytes`, `overw
 | `tokensave_changelog` | Semantic diff between two git refs |
 | `tokensave_test_map` | Source-to-test mapping at the symbol level, with uncovered symbol detection |
 | `tokensave_test_coverage` | Per-file/symbol/test-fn coverage rollup with transitive call-edge expansion |
+| `tokensave_diagnose` | Parse compiler diagnostics (`cargo check`, `cargo clippy`, and `dotnet build` / MSBuild / Roslyn `file(line,col): warning\|error CODE: message`) and map each site to its enclosing graph node and callers |
 
 ### Type System
 
