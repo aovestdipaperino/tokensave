@@ -2060,7 +2060,7 @@ impl McpServer {
     /// Best-effort: any failure is logged, never panics, and still advances the
     /// session gate so the work is not retried in a tight loop.
     async fn run_version_reindex(&self) {
-        let running = env!("CARGO_PKG_VERSION");
+        let running = crate::host::version();
         let Some(cg) = self.cg.as_ref() else {
             return;
         };
