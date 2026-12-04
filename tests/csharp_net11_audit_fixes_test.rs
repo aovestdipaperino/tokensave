@@ -258,9 +258,27 @@ async fn csharp_using_directives_and_bcl_calls_do_not_create_phantom_edges() {
         .as_str()
         .expect("callees text");
     assert!(
-        !callees_text.contains("CustomStore"),
+        !callees_text.contains("\"Add\"") && !callees_text.contains("\"ToString\""),
         "BCL items.Add / ToString must not bind to CustomStore: {callees_text}"
     );
+
+    // `using Repro.Pipeline` and `using System.Threading.Tasks` must not bind
+    // to non-namespace targets (`WebEndpoints.Pipeline` method or `FakeHarness.Tasks` field).
+    let uses_edges = ts
+        .db()
+        .get_edges_by_kind(tokensave::types::EdgeKind::Uses)
+        .await
+        .expect("get Uses edges");
+    for edge in &uses_edges {
+        if let Some(target) = ts.get_node(&edge.target).await.expect("get target node") {
+            assert!(
+                !matches!(target.name.as_str(), "Pipeline" | "Tasks"),
+                "C# using directive must not bind to non-namespace symbol `{}` ({:?})",
+                target.name,
+                target.kind
+            );
+        }
+    }
 
     let circular_res = handle_tool_call(&ts, "tokensave_circular", json!({}), None, None)
         .await
