@@ -60,10 +60,18 @@ pub(super) async fn handle_diagnose(cg: &TokenSave, args: Value) -> Result<ToolR
     let mut items: Vec<Value> = Vec::with_capacity(diagnostics.len());
     let mut touched: HashSet<String> = HashSet::new();
 
-    for d in &diagnostics {
-        touched.insert(d.file.clone());
+    let project_root_norm = cg.project_root().to_string_lossy().replace('\\', "/");
+    let project_root_prefix = if project_root_norm.ends_with('/') {
+        project_root_norm
+    } else {
+        format!("{project_root_norm}/")
+    };
 
-        let node = cg.node_at_location(&d.file, d.line).await?;
+    for d in &diagnostics {
+        let rel_file = d.file.strip_prefix(&project_root_prefix).unwrap_or(&d.file);
+        touched.insert(rel_file.to_string());
+
+        let node = cg.node_at_location(rel_file, d.line).await?;
         let callers_json = if include_callers {
             match &node {
                 Some(n) => {
@@ -94,7 +102,7 @@ pub(super) async fn handle_diagnose(cg: &TokenSave, args: Value) -> Result<ToolR
             "severity": severity_string(d.severity),
             "code": d.code,
             "message": d.message,
-            "file": d.file,
+            "file": rel_file,
             "line": d.line,
             "column": d.column,
             "node": node.as_ref().map(|n| json!({

@@ -651,6 +651,59 @@ fn csharp_bases(signature: &str) -> Vec<&str> {
     out
 }
 
+/// Ubiquitous .NET BCL / Object / Collection / DI method names that must not
+/// fuzzy-bind by bare name when the C# receiver's static type is unresolved.
+const CSHARP_BCL_COMMON_METHODS: &[&str] = &[
+    "Add",
+    "Append",
+    "Clear",
+    "Close",
+    "Contains",
+    "Count",
+    "Dispose",
+    "DisposeAsync",
+    "Equals",
+    "FirstOrDefault",
+    "Format",
+    "GetHashCode",
+    "GetRequiredService",
+    "GetService",
+    "GetType",
+    "Open",
+    "Parse",
+    "Read",
+    "Remove",
+    "Select",
+    "ToArray",
+    "ToList",
+    "ToString",
+    "TryParse",
+    "Where",
+    "Write",
+];
+
+/// External C# / .NET BCL and common ecosystem namespace prefixes that must not
+/// resolve to unrelated in-project symbols via trailing-segment fallback.
+const CSHARP_EXTERNAL_NAMESPACE_PREFIXES: &[&str] = &[
+    "System",
+    "Microsoft",
+    "Xunit",
+    "NUnit",
+    "NLog",
+    "Newtonsoft",
+    "FluentValidation",
+    "ClosedXML",
+];
+
+fn is_external_csharp_namespace(name: &str) -> bool {
+    CSHARP_EXTERNAL_NAMESPACE_PREFIXES.iter().any(|prefix| {
+        name == *prefix
+            || name
+                .strip_prefix(prefix)
+                .is_some_and(|rest| rest.starts_with('.'))
+    })
+}
+
 /// Infer a coarse language tag from a file path extension.
 fn lang_from_path(path: &str) -> &'static str {
     match path.rsplit('.').next().unwrap_or("") {
@@ -678,6 +731,7 @@ fn lang_from_path(path: &str) -> &'static str {
         "proto" => "proto",
         "vhd" | "vhdl" => "vhdl",
         "v" | "vh" | "sv" | "svh" => "systemverilog",
+        "md" | "markdown" => "markdown",
         _ => "unknown",
     }
 }
@@ -944,6 +998,9 @@ impl<'a> ReferenceResolver<'a> {
         // external import.
         if uref.reference_kind == EdgeKind::Uses {
             let name = &uref.reference_name;
+            if lang_from_path(&uref.file_path) == "csharp" && is_external_csharp_namespace(name) {
+                return None;
+            }
             if name.starts_with("std::")
                 || name.starts_with("core::")
                 || name.starts_with("alloc::")
@@ -986,6 +1043,17 @@ impl<'a> ReferenceResolver<'a> {
                 confidence: 0.95,
                 resolved_by: ResolvedBy::RelativeImport.as_str().to_string(),
             });
+        }
+
+        // C# `new Type(...)` constructor/instantiation calls:
+        // the extractor emits `"new {type}"` with `EdgeKind::Calls`. Strip the
+        // `"new "` prefix and any generic `<...>` arguments, then resolve to an
+        // explicit `Constructor` on that type or directly to the `Class`/`Record`/`Struct`
+        // node when no explicit constructor exists (e.g. positional records).
+        if uref.reference_kind == EdgeKind::Calls && lang_from_path(&uref.file_path) == "csharp" {
+            if let Some(raw_type) = uref.reference_name.strip_prefix("new ") {
+                return self.resolve_csharp_new_expression(uref, raw_type);
+            }
         }
 
         // GDScript typed-receiver calls (#597) carry the receiver's static
@@ -1309,6 +1377,7 @@ impl<'a> ReferenceResolver<'a> {
                 self.is_known_name(&uref.reference_name)
                     || self.is_known_name(simple_ref_name(&uref.reference_name))
                     || self.is_relative_import(uref)
+                    || self.is_csharp_new_candidate(uref)
             });
 
         let results: Vec<_> = candidates
@@ -1869,6 +1938,69 @@ impl<'a> ReferenceResolver<'a> {
     /// `Coordinator.PollAndRefreshAsync` to `Coordinator.RefreshAsync` (#642,
     /// the C# form of #503). Members of the caller's own type are dropped
     /// from the candidates before the usual scoring.
+    fn is_csharp_new_candidate(&self, uref: &UnresolvedRef) -> bool {
+        if uref.reference_kind != EdgeKind::Calls || lang_from_path(&uref.file_path) != "csharp" {
+            return false;
+        }
+        let Some(raw_type) = uref.reference_name.strip_prefix("new ") else {
+            return false;
+        };
+        let stripped = raw_type.split('<').next().unwrap_or(raw_type).trim();
+        let type_name = stripped.rsplit('.').next().unwrap_or(stripped).trim();
+        !type_name.is_empty() && self.is_known_name(type_name)
+    }
+
+    /// Resolve a C# `new Type(...)` reference emitted as `"new {type}"`.
+    ///
+    /// Strips generic arguments and any leading qualifier, then prefers an
+    /// explicit `Constructor` on that type in C# files, falling back to the
+    /// `Class` / `Record` / `Struct` declaration itself (e.g. positional records
+    /// without an explicit constructor node).
+    fn resolve_csharp_new_expression(
+        &self,
+        uref: &UnresolvedRef,
+        raw_type: &str,
+    ) -> Option<ResolvedRef> {
+        let stripped = raw_type.split('<').next().unwrap_or(raw_type).trim();
+        let type_name = stripped.rsplit('.').next().unwrap_or(stripped).trim();
+        if type_name.is_empty() {
+            return None;
+        }
+        let candidates = self.name_cache.get(type_name)?;
+        let csharp_ctors: Vec<&Node> = candidates
+            .iter()
+            .copied()
+            .filter(|n| n.kind == NodeKind::Constructor && lang_from_path(&n.file_path) == "csharp")
+            .collect();
+        if csharp_ctors.len() == 1 {
+            return Some(ResolvedRef {
+                original: uref.clone(),
+                target_node_id: csharp_ctors[0].id.clone(),
+                confidence: 0.9,
+                resolved_by: ResolvedBy::ExactMatch.as_str().to_string(),
+            });
+        }
+        let csharp_types: Vec<&Node> = candidates
+            .iter()
+            .copied()
+            .filter(|n| {
+                matches!(
+                    n.kind,
+                    NodeKind::Class | NodeKind::InnerClass | NodeKind::Record | NodeKind::Struct
+                ) && lang_from_path(&n.file_path) == "csharp"
+            })
+            .collect();
+        if csharp_types.len() == 1 {
+            return Some(ResolvedRef {
+                original: uref.clone(),
+                target_node_id: csharp_types[0].id.clone(),
+                confidence: 0.9,
+                resolved_by: ResolvedBy::ExactMatch.as_str().to_string(),
+            });
+        }
+        None
+    }
+
     fn try_csharp_receiver_fallback(
         &self,
         uref: &UnresolvedRef,
@@ -1878,12 +2010,22 @@ impl<'a> ReferenceResolver<'a> {
             .reference_name
             .rsplit_once('.')
             .map_or("", |(recv, _)| recv);
+        // Ubiquitous BCL/Object/Collection/DI methods called on an unresolved
+        // receiver must not fuzzy-bind to an unrelated project method by bare
+        // name (e.g. `list.Add` -> `EmailService.Add`, `x.ToString` -> `Id.ToString`).
+        if !matches!(receiver, "this" | "base") && CSHARP_BCL_COMMON_METHODS.contains(&simple_name)
+        {
+            return None;
+        }
         let own_scope = self
             .node_id_cache
             .get(uref.from_node_id.as_str())
             .and_then(|caller| caller.qualified_name.rsplit_once("::"))
             .map(|(scope, _)| scope);
-        let Some(own_scope) = own_scope.filter(|_| !matches!(receiver, "this" | "base")) else {
+        // `base.Method(...)` invokes the superclass implementation, never the
+        // current subclass override, so drop `own_scope` just like any other
+        // non-`this` receiver to prevent false self-recursion.
+        let Some(own_scope) = own_scope.filter(|_| receiver != "this") else {
             return self.try_exact_name_match_simple(
                 uref,
                 simple_name,
@@ -3402,6 +3544,14 @@ fn kind_compatible(uref: &UnresolvedRef, target_kind: &NodeKind) -> bool {
         EdgeKind::Uses if lang_from_path(&uref.file_path) == "vhdl" => {
             matches!(target_kind, NodeKind::Package)
         }
+        // A C# `using Namespace;` directive (emitted from a `use:` node) names
+        // a namespace — never a method, field, property, or Markdown heading.
+        EdgeKind::Uses
+            if lang_from_path(&uref.file_path) == "csharp"
+                && uref.from_node_id.starts_with("use:") =>
+        {
+            matches!(target_kind, NodeKind::Namespace)
+        }
         EdgeKind::Implements | EdgeKind::Extends | EdgeKind::DerivesMacro => {
             matches!(
                 target_kind,
@@ -3410,6 +3560,8 @@ fn kind_compatible(uref: &UnresolvedRef, target_kind: &NodeKind) -> bool {
                     | NodeKind::InterfaceType
                     | NodeKind::Class
                     | NodeKind::InnerClass
+                    | NodeKind::Record
+                    | NodeKind::Struct
                     | NodeKind::AbstractMethod
                     | NodeKind::SealedClass
                     | NodeKind::Annotation

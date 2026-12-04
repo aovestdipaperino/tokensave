@@ -375,3 +375,25 @@ Use `--source <path>` with a project-relative path to report whether one
 source file is `active`, `inactive`, or `unknown` in the selected
 configuration. This checks metadata only and does not initialize or index
 the project.
+
+### C# extraction, file-based apps, and metrics
+
+The C# indexer extracts `record` base lists (`implements`/`extends`),
+positional `record` parameters as public `csharp_property` nodes, declaration
+and parameter attributes (`[Required]`, `[Range]`, `[Fact]`, etc.) across
+types and members, and defaults unannotated interface members to `public`
+visibility. `new T(...)` constructor invocations resolve to matching classes,
+records, and structs; C# `using` directives resolve only to namespace targets
+and skip common BCL/framework namespace prefixes; and receiver fallback avoids
+binding common BCL methods (such as `Add` or `ToString`) to unrelated project
+symbols or flagging `base.Method(...)` as self-recursion.
+
+For `.NET 10` and `.NET 11` file-based apps, `#:property`, `#:package`,
+`#:project`, `#:include`, and `#:sdk` directives are preprocessed without
+shifting line/byte offsets so immediately following `using` statements stay
+intact, top-level statements are grouped under a synthetic `<Program>`
+function node, and top-level `local_function_statement` declarations are
+indexed as functions. Complexity and quality metrics count `foreach` loops,
+`switch` expression arms, `when` clauses, `fixed` statements, Allman-style
+`unsafe` blocks, Halstead operators/operands, and xUnit/NUnit/FluentAssertions
+assertions; C# `override` methods are exempted from `tokensave_dead_code`.

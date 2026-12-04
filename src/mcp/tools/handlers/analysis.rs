@@ -436,6 +436,7 @@ pub(super) async fn handle_ambiguous_calls(
         .and_then(serde_json::Value::as_u64)
         .map_or(25, |v| v.min(200) as usize);
 
+    let total_ambiguous = cg.db().count_ambiguous_calls(path_prefix).await?;
     let ambiguous = cg.db().get_ambiguous_calls(path_prefix, limit).await?;
 
     // One batched lookup for every candidate across every site, rather than a
@@ -485,7 +486,9 @@ pub(super) async fn handle_ambiguous_calls(
     touched_files.dedup();
 
     let output = json!({
-        "ambiguous_call_count": items.len(),
+        "ambiguous_call_count": total_ambiguous,
+        "returned_count": items.len(),
+        "truncated": (items.len() as u64) < total_ambiguous,
         "note": "These call sites produce no `calls` edge, so they are absent from \
                  callers/callees/impact, and their candidates are excluded from \
                  dead_code. Pick the intended target from the receiver's type.",
@@ -1666,6 +1669,7 @@ pub(super) async fn handle_doc_coverage(
         .and_then(serde_json::Value::as_u64)
         .map_or(50, |v| v.min(500) as usize);
 
+    let total_undocumented = cg.count_undocumented_public_symbols(path_prefix).await?;
     let results = cg
         .get_undocumented_public_symbols(path_prefix, limit)
         .await?;
@@ -1701,7 +1705,9 @@ pub(super) async fn handle_doc_coverage(
 
     let output = json!({
         "path_filter": path_prefix,
-        "total_undocumented": results.len(),
+        "total_undocumented": total_undocumented,
+        "returned_count": results.len(),
+        "truncated": (results.len() as u64) < total_undocumented,
         "file_count": file_items.len(),
         "files": file_items,
     });
@@ -1853,18 +1859,35 @@ fn contains_unsafe_block_start(line: &str) -> bool {
             abs == 0 || !matches!(bytes[abs - 1], b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'_');
         let after = abs + "unsafe".len();
         let next = bytes.get(after).copied();
-        let next_ok = matches!(next, Some(b' ' | b'\t' | b'{'));
+        let next_ok = matches!(next, None | Some(b' ' | b'\t' | b'{' | b'\r'));
         if prev_ok && next_ok {
             let rest = line[after..].trim_start();
-            if rest.starts_with('{')
+            // Rust inline `unsafe {` / `unsafe fn/impl/trait`, plus C# Allman-style
+            // `unsafe` (brace on next line) and `unsafe class/struct/void/static/...`.
+            if rest.is_empty()
+                || rest.starts_with('{')
                 || rest.starts_with("fn ")
                 || rest.starts_with("impl ")
                 || rest.starts_with("trait ")
+                || rest.starts_with("class ")
+                || rest.starts_with("struct ")
+                || rest.starts_with("void ")
+                || rest.starts_with("static ")
+                || rest.starts_with("readonly ")
+                || rest.starts_with("sealed ")
+                || rest.starts_with("partial ")
             {
                 return true;
             }
         }
         start = abs + "unsafe".len();
+    }
+    // C# pointer pinning (`fixed (byte* ...)` — valid outside `unsafe` in C# 15).
+    let trimmed = line.trim_start();
+    if let Some(after_fixed) = trimmed.strip_prefix("fixed") {
+        if after_fixed.trim_start().starts_with('(') {
+            return true;
+        }
     }
     false
 }
@@ -1881,6 +1904,10 @@ fn path_looks_like_test(path: &str) -> bool {
         || path.ends_with(".test.js")
         || path.ends_with("_test.py")
         || path.ends_with("Test.java")
+        || path.ends_with("Tests.cs")
+        || path.ends_with("Test.cs")
+        || path.contains(".Tests/")
+        || path.contains(".Tests.")
 }
 
 pub(super) async fn handle_unsafe_patterns(

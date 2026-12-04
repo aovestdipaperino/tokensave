@@ -839,8 +839,10 @@ pub(super) async fn handle_test_risk(
         }
     }
 
-    // Determine which nodes are tested: called by nodes in test files or
-    // by #[test]-annotated functions (inline test modules).
+    // Determine which nodes are tested: called directly or transitively (up to
+    // MAX_TEST_RISK_DEPTH hops, matching `tokensave_test_coverage`) by nodes
+    // in test files or by #[test]-annotated functions (inline test modules).
+    const MAX_TEST_RISK_DEPTH: usize = 5;
     let call_source_ids: Vec<String> = all_edges
         .iter()
         .filter(|e| e.kind == EdgeKind::Calls)
@@ -850,15 +852,33 @@ pub(super) async fn handle_test_risk(
         .get_test_annotated_node_ids(&call_source_ids)
         .await
         .unwrap_or_default();
+    let mut callees_by_source: HashMap<&str, Vec<&str>> = HashMap::new();
     let mut tested: HashSet<String> = HashSet::new();
+    let mut queue: std::collections::VecDeque<(&str, usize)> = std::collections::VecDeque::new();
     for e in &all_edges {
         if e.kind == EdgeKind::Calls {
+            callees_by_source
+                .entry(e.source.as_str())
+                .or_default()
+                .push(e.target.as_str());
             let is_test = node_to_file
                 .get(&e.source)
                 .is_some_and(|f| cg.is_test_file(f))
                 || test_annotated_callers.contains(&e.source);
-            if is_test {
-                tested.insert(e.target.clone());
+            if is_test && tested.insert(e.target.clone()) {
+                queue.push_back((e.target.as_str(), 1));
+            }
+        }
+    }
+    while let Some((current, depth)) = queue.pop_front() {
+        if depth >= MAX_TEST_RISK_DEPTH {
+            continue;
+        }
+        if let Some(callees) = callees_by_source.get(current) {
+            for &callee in callees {
+                if tested.insert(callee.to_string()) {
+                    queue.push_back((callee, depth + 1));
+                }
             }
         }
     }

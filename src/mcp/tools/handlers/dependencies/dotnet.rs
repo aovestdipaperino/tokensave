@@ -14,42 +14,100 @@ use super::xml_util::{attr_value, find_element_tags, find_elements};
 const ECOSYSTEM: &str = "dotnet";
 
 const PROJECT_EXTS: &[&str] = &["csproj", "fsproj", "vbproj"];
+const SOLUTION_EXTS: &[&str] = &["sln", "slnx"];
+const SKIP_DIRS: &[&str] = &[
+    ".git",
+    ".tokensave",
+    "bin",
+    "obj",
+    "node_modules",
+    "target",
+    ".vs",
+];
+const MAX_SCAN_DEPTH: usize = 4;
 
-pub fn detect(root: &Path) -> bool {
-    if let Ok(entries) = std::fs::read_dir(root) {
-        for e in entries.filter_map(std::result::Result::ok) {
-            let name = e.file_name();
-            let s = name.to_string_lossy();
-            if let Some((_, ext)) = s.rsplit_once('.') {
-                if PROJECT_EXTS.contains(&ext) {
-                    return true;
+fn is_ext(name: &str, exts: &[&str]) -> bool {
+    name.rsplit_once('.')
+        .is_some_and(|(_, ext)| exts.contains(&ext))
+}
+
+fn collect_dotnet_manifests(
+    root: &Path,
+    dir: &Path,
+    depth: usize,
+    project_files: &mut Vec<String>,
+    file_based_apps: &mut Vec<String>,
+) {
+    if depth > MAX_SCAN_DEPTH {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.filter_map(std::result::Result::ok) {
+        let path = entry.path();
+        let name = entry.file_name();
+        let name_str = name.to_string_lossy();
+        if path.is_dir() {
+            if !SKIP_DIRS.contains(&name_str.as_ref()) {
+                collect_dotnet_manifests(root, &path, depth + 1, project_files, file_based_apps);
+            }
+            continue;
+        }
+        let Ok(rel) = path.strip_prefix(root) else {
+            continue;
+        };
+        let rel_str = rel.to_string_lossy().replace('\\', "/");
+        if is_ext(&name_str, PROJECT_EXTS) {
+            project_files.push(rel_str);
+        } else if name_str.ends_with(".cs") {
+            if let Ok(head) = std::fs::read_to_string(&path) {
+                let has_file_pkg = head.lines().take(20).any(|l| {
+                    let t = l.trim_start();
+                    t.starts_with("#:package ") || t.starts_with("#:project ")
+                });
+                if has_file_pkg {
+                    file_based_apps.push(rel_str);
                 }
             }
         }
     }
-    root.join("Directory.Packages.props").exists()
+}
+
+pub fn detect(root: &Path) -> bool {
+    if root.join("Directory.Packages.props").exists() {
+        return true;
+    }
+    if let Ok(entries) = std::fs::read_dir(root) {
+        for e in entries.filter_map(std::result::Result::ok) {
+            let s = e.file_name().to_string_lossy().into_owned();
+            if is_ext(&s, PROJECT_EXTS) || is_ext(&s, SOLUTION_EXTS) {
+                return true;
+            }
+        }
+    }
+    let mut projects = Vec::new();
+    let mut file_apps = Vec::new();
+    collect_dotnet_manifests(root, root, 0, &mut projects, &mut file_apps);
+    !projects.is_empty() || !file_apps.is_empty()
 }
 
 pub fn parse(root: &Path) -> Result<Workspace> {
     let mut members: Vec<Member> = Vec::new();
+    let mut project_files = Vec::new();
+    let mut file_based_apps = Vec::new();
+    collect_dotnet_manifests(root, root, 0, &mut project_files, &mut file_based_apps);
+    project_files.sort();
+    file_based_apps.sort();
 
-    // One member per *.csproj at the root.
-    if let Ok(entries) = std::fs::read_dir(root) {
-        let mut files: Vec<String> = entries
-            .filter_map(std::result::Result::ok)
-            .filter_map(|e| {
-                let s = e.file_name().to_string_lossy().into_owned();
-                let ok = PROJECT_EXTS
-                    .iter()
-                    .any(|ext| s.ends_with(&format!(".{ext}")));
-                ok.then_some(s)
-            })
-            .collect();
-        files.sort();
-        for f in &files {
-            if let Some(m) = parse_project_file(root, f) {
-                members.push(m);
-            }
+    for f in &project_files {
+        if let Some(m) = parse_project_file(root, f) {
+            members.push(m);
+        }
+    }
+    for f in &file_based_apps {
+        if let Some(m) = parse_file_based_app(root, f) {
+            members.push(m);
         }
     }
 
@@ -58,7 +116,7 @@ pub fn parse(root: &Path) -> Result<Workspace> {
     if members.is_empty() && patches.is_empty() {
         return Err(TokenSaveError::Config {
             message: format!(
-                "no .NET project found at {} (looked for *.csproj / *.fsproj / *.vbproj / Directory.Packages.props)",
+                "no .NET project found at {} (looked for *.sln / *.slnx / *.csproj / *.fsproj / *.vbproj / Directory.Packages.props / #:package)",
                 root.display()
             ),
         });
@@ -69,6 +127,61 @@ pub fn parse(root: &Path) -> Result<Workspace> {
         root: root.to_path_buf(),
         members,
         patches,
+    })
+}
+
+fn parse_file_based_app(root: &Path, rel_path: &str) -> Option<Member> {
+    let raw = std::fs::read_to_string(root.join(rel_path)).ok()?;
+    let mut deps = Vec::new();
+    for line in raw.lines().take(40) {
+        let t = line.trim_start();
+        if let Some(pkg) = t.strip_prefix("#:package ") {
+            let pkg = pkg.trim();
+            if pkg.is_empty() {
+                continue;
+            }
+            let (name, version) = match pkg.split_once('@') {
+                Some((n, v)) => (n.trim(), Some(v.trim().to_string())),
+                None => (pkg, None),
+            };
+            deps.push(Dep {
+                name: name.to_string(),
+                resolved: None,
+                version,
+                features: Vec::new(),
+                optional: false,
+                local_path: None,
+                kind: DepKind::Normal,
+            });
+        } else if let Some(proj) = t.strip_prefix("#:project ") {
+            let proj = proj.trim();
+            if !proj.is_empty() {
+                deps.push(Dep {
+                    name: proj.to_string(),
+                    resolved: None,
+                    version: None,
+                    features: Vec::new(),
+                    optional: false,
+                    local_path: Some(proj.to_string()),
+                    kind: DepKind::Other("project-ref"),
+                });
+            }
+        }
+    }
+    if deps.is_empty() {
+        return None;
+    }
+    let stem = rel_path
+        .rsplit('/')
+        .next()
+        .unwrap_or(rel_path)
+        .strip_suffix(".cs")
+        .unwrap_or(rel_path);
+    Some(Member {
+        path: rel_path.to_string(),
+        name: stem.to_string(),
+        license: None,
+        deps,
     })
 }
 

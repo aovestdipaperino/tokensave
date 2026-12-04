@@ -462,6 +462,14 @@ impl TokenSave {
             .await
     }
 
+    /// Returns the true total count of public symbols missing docstrings.
+    pub async fn count_undocumented_public_symbols(
+        &self,
+        path_prefix: Option<&str>,
+    ) -> Result<u64> {
+        self.db.count_undocumented_public_symbols(path_prefix).await
+    }
+
     /// Returns classes ranked by member count (methods + fields).
     pub async fn get_god_classes(
         &self,

@@ -22,9 +22,10 @@ impl CSharpExtractor {
     /// `source` is the C# source code to parse.
     pub fn extract_csharp(file_path: &str, source: &str) -> ExtractionResult {
         let start = Instant::now();
+        let (parse_input, file_directives) = Self::preprocess_file_based_directives(source);
         let mut state = ExtractionState::new(file_path, source);
 
-        let tree = match Self::parse_source(source) {
+        let tree = match Self::parse_source(&parse_input) {
             Ok(tree) => tree,
             Err(msg) => {
                 state.errors.push(msg);
@@ -67,13 +68,279 @@ impl CSharpExtractor {
         state.nodes.push(file_node);
         state.node_stack.push((file_path.to_string(), file_node_id));
 
+        // Record .NET 10/11 file-based app directives (`#:include`, `#:project`, `#:package`).
+        Self::emit_file_based_directives(&mut state, &file_directives);
+
         // Walk the AST.
         let root = tree.root_node();
         Self::visit_children(&mut state, root);
+        Self::extract_top_level_program(&mut state, root);
 
         state.node_stack.pop();
 
         state.build_result(start)
+    }
+
+    /// Blank `.NET 10/11` file-based app directives (`#:property`, `#:package`,
+    /// `#:project`, `#:include`, `#:sdk`) to same-byte-length ASCII spaces so
+    /// `tree-sitter-c-sharp` parses following `using` directives and statements
+    /// cleanly while preserving all byte and line offsets.
+    fn preprocess_file_based_directives(
+        source: &str,
+    ) -> (std::borrow::Cow<'_, str>, Vec<(u32, String, String)>) {
+        const DIRECTIVE_KINDS: &[&str] = &["property", "package", "project", "include", "sdk"];
+        let mut directives: Vec<(u32, String, String)> = Vec::new();
+        let mut has_any = false;
+
+        for (line_idx, line) in source.split_inclusive('\n').enumerate() {
+            let trimmed = line.trim_start();
+            if let Some(rest) = trimmed.strip_prefix("#:") {
+                let mut parts = rest.splitn(2, char::is_whitespace);
+                let kind = parts.next().unwrap_or("").trim();
+                let value = parts.next().unwrap_or("").trim();
+                if DIRECTIVE_KINDS.contains(&kind) {
+                    has_any = true;
+                    directives.push((line_idx as u32, kind.to_string(), value.to_string()));
+                }
+            }
+        }
+
+        if !has_any {
+            return (std::borrow::Cow::Borrowed(source), directives);
+        }
+
+        let mut cleaned = String::with_capacity(source.len());
+        for line in source.split_inclusive('\n') {
+            let trimmed = line.trim_start();
+            let is_directive = trimmed
+                .strip_prefix("#:")
+                .and_then(|rest| rest.split_whitespace().next())
+                .is_some_and(|kind| DIRECTIVE_KINDS.contains(&kind));
+            if is_directive {
+                let content_len = line.trim_end_matches(['\r', '\n']).len();
+                let newline_part = &line[content_len..];
+                for _ in 0..content_len {
+                    cleaned.push(' ');
+                }
+                cleaned.push_str(newline_part);
+            } else {
+                cleaned.push_str(line);
+            }
+        }
+
+        (std::borrow::Cow::Owned(cleaned), directives)
+    }
+
+    /// Emit `Use` nodes for `.NET 10/11` file-based app `#:include` / `#:project` / `#:package` directives.
+    fn emit_file_based_directives(
+        state: &mut ExtractionState,
+        directives: &[(u32, String, String)],
+    ) {
+        for (line, kind, value) in directives {
+            if !matches!(kind.as_str(), "include" | "project" | "package") || value.is_empty() {
+                continue;
+            }
+            let name = format!("#:{kind} {value}");
+            let qualified_name = format!("{}::{}", state.qualified_prefix(), name);
+            let id = generate_node_id(&state.file_path, &NodeKind::Use, &name, *line);
+            state.nodes.push(Node {
+                id: id.clone(),
+                kind: NodeKind::Use,
+                name,
+                qualified_name,
+                file_path: state.file_path.clone(),
+                start_line: *line,
+                attrs_start_line: *line,
+                end_line: *line,
+                start_column: 0,
+                end_column: 0,
+                signature: Some(format!("#:{kind} {value}")),
+                docstring: None,
+                visibility: Visibility::Private,
+                is_async: false,
+                branches: 0,
+                loops: 0,
+                returns: 0,
+                max_nesting: 0,
+                unsafe_blocks: 0,
+                unchecked_calls: 0,
+                assertions: 0,
+                cognitive_complexity: 0,
+                distinct_operators: 0,
+                distinct_operands: 0,
+                total_operators: 0,
+                total_operands: 0,
+                updated_at: state.timestamp,
+                parent_id: None,
+            });
+            if let Some(parent_id) = state.parent_node_id() {
+                state.edges.push(Edge {
+                    source: parent_id.to_string(),
+                    target: id,
+                    kind: EdgeKind::Contains,
+                    line: Some(*line),
+                    resolved_by: None,
+                });
+            }
+        }
+    }
+
+    /// Synthesize a `<Program>` entry `Function` node for C# files containing
+    /// top-level `global_statement`s (such as `Program.cs` and `.NET 10/11`
+    /// file-based apps), and extract top-level `local_function_statement`s.
+    fn extract_top_level_program(state: &mut ExtractionState, root: TsNode<'_>) {
+        let mut globals: Vec<TsNode<'_>> = Vec::new();
+        let mut cursor = root.walk();
+        if cursor.goto_first_child() {
+            loop {
+                let child = cursor.node();
+                if child.kind() == "global_statement" {
+                    globals.push(child);
+                }
+                if !cursor.goto_next_sibling() {
+                    break;
+                }
+            }
+        }
+        if globals.is_empty() {
+            return;
+        }
+
+        let start_line = globals[0].start_position().row as u32;
+        let end_line = globals
+            .last()
+            .map_or(start_line, |n| n.end_position().row as u32);
+        let program_name = "<Program>".to_string();
+        let qualified_name = format!("{}::{}", state.qualified_prefix(), program_name);
+        let program_id = generate_node_id(
+            &state.file_path,
+            &NodeKind::Function,
+            &program_name,
+            start_line,
+        );
+
+        state.nodes.push(Node {
+            id: program_id.clone(),
+            kind: NodeKind::Function,
+            name: program_name.clone(),
+            qualified_name,
+            file_path: state.file_path.clone(),
+            start_line,
+            attrs_start_line: start_line,
+            end_line,
+            start_column: 0,
+            end_column: 0,
+            signature: Some("top-level <Program>".to_string()),
+            docstring: None,
+            visibility: Visibility::Pub,
+            is_async: false,
+            branches: 0,
+            loops: 0,
+            returns: 0,
+            max_nesting: 0,
+            unsafe_blocks: 0,
+            unchecked_calls: 0,
+            assertions: 0,
+            cognitive_complexity: 0,
+            distinct_operators: 0,
+            distinct_operands: 0,
+            total_operators: 0,
+            total_operands: 0,
+            updated_at: state.timestamp,
+            parent_id: None,
+        });
+        if let Some(parent_id) = state.parent_node_id() {
+            state.edges.push(Edge {
+                source: parent_id.to_string(),
+                target: program_id.clone(),
+                kind: EdgeKind::Contains,
+                line: Some(start_line),
+                resolved_by: None,
+            });
+        }
+
+        state.node_stack.push((program_name, program_id.clone()));
+        for stmt in &globals {
+            let mut local_fn: Option<TsNode<'_>> = None;
+            let mut sc = stmt.walk();
+            if sc.goto_first_child() {
+                loop {
+                    let c = sc.node();
+                    if c.kind() == "local_function_statement" {
+                        local_fn = Some(c);
+                        break;
+                    }
+                    if !sc.goto_next_sibling() {
+                        break;
+                    }
+                }
+            }
+            if let Some(fn_node) = local_fn {
+                Self::visit_local_function(state, fn_node);
+            } else {
+                Self::extract_call_sites(state, *stmt, &program_id);
+            }
+        }
+        state.node_stack.pop();
+    }
+
+    /// Extract a C# `local_function_statement` as a `Function` node.
+    fn visit_local_function(state: &mut ExtractionState, node: TsNode<'_>) {
+        let Some(name) = Self::extract_name(state, node) else {
+            return;
+        };
+        let is_async = Self::has_modifier(node, state, "async");
+        let signature = Some(Self::extract_declaration_signature(state, node));
+        let start_line = node.start_position().row as u32;
+        let end_line = node.end_position().row as u32;
+        let start_column = node.start_position().column as u32;
+        let end_column = node.end_position().column as u32;
+        let qualified_name = format!("{}::{}", state.qualified_prefix(), name);
+        let id = generate_node_id(&state.file_path, &NodeKind::Function, &name, start_line);
+        let metrics = count_complexity(node, &CSHARP_COMPLEXITY, &state.source);
+
+        state.nodes.push(Node {
+            id: id.clone(),
+            kind: NodeKind::Function,
+            name,
+            qualified_name,
+            file_path: state.file_path.clone(),
+            start_line,
+            attrs_start_line: start_line,
+            end_line,
+            start_column,
+            end_column,
+            signature,
+            docstring: None,
+            visibility: Visibility::Private,
+            is_async,
+            branches: metrics.branches,
+            loops: metrics.loops,
+            returns: metrics.returns,
+            max_nesting: metrics.max_nesting,
+            unsafe_blocks: metrics.unsafe_blocks,
+            unchecked_calls: metrics.unchecked_calls,
+            assertions: metrics.assertions,
+            cognitive_complexity: metrics.cognitive_complexity,
+            distinct_operators: metrics.distinct_operators,
+            distinct_operands: metrics.distinct_operands,
+            total_operators: metrics.total_operators,
+            total_operands: metrics.total_operands,
+            updated_at: state.timestamp,
+            parent_id: None,
+        });
+        if let Some(parent_id) = state.parent_node_id() {
+            state.edges.push(Edge {
+                source: parent_id.to_string(),
+                target: id.clone(),
+                kind: EdgeKind::Contains,
+                line: Some(start_line),
+                resolved_by: None,
+            });
+        }
+        if let Some(body) = node.child_by_field_name("body") {
+            Self::extract_call_sites(state, body, &id);
+        }
     }
 
     /// Parse source code into a tree-sitter AST.
@@ -409,6 +676,9 @@ impl CSharpExtractor {
             });
         }
 
+        // Extract attributes on this struct.
+        Self::extract_attributes_from_declaration(state, node, &id);
+
         // Extract base list (struct can implement interfaces).
         Self::extract_base_list(state, node, &id, false);
 
@@ -478,6 +748,9 @@ impl CSharpExtractor {
             });
         }
 
+        // Extract attributes on this property/indexer.
+        Self::extract_attributes_from_declaration(state, node, &id);
+
         // Extract base list (interfaces can extend other interfaces).
         Self::extract_base_list(state, node, &id, false);
 
@@ -546,6 +819,9 @@ impl CSharpExtractor {
                 resolved_by: None,
             });
         }
+
+        // Extract attributes on this property/indexer.
+        Self::extract_attributes_from_declaration(state, node, &id);
 
         // Extract enum members from the body.
         state.node_stack.push((name, id));
@@ -707,8 +983,9 @@ impl CSharpExtractor {
             });
         }
 
-        // Extract attributes on this method.
+        // Extract attributes on this method and its parameters.
         Self::extract_attributes_from_declaration(state, node, &id);
+        Self::extract_parameter_attributes(state, node, &id);
 
         // Extract call sites from the method body.
         if let Some(body) = node.child_by_field_name("body") {
@@ -775,8 +1052,9 @@ impl CSharpExtractor {
             });
         }
 
-        // Extract attributes on this constructor.
+        // Extract attributes on this constructor and its parameters.
         Self::extract_attributes_from_declaration(state, node, &id);
+        Self::extract_parameter_attributes(state, node, &id);
 
         // Extract call sites from the constructor body.
         if let Some(body) = node.child_by_field_name("body") {
@@ -876,6 +1154,9 @@ impl CSharpExtractor {
                 resolved_by: None,
             });
         }
+
+        // Extract attributes on this property/indexer.
+        Self::extract_attributes_from_declaration(state, node, &id);
 
         Self::extract_member_call_sites(state, node, &id);
     }
@@ -1051,9 +1332,19 @@ impl CSharpExtractor {
             });
         }
 
-        // Visit record body if present.
+        // Extract attributes on this record.
+        Self::extract_attributes_from_declaration(state, node, &id);
+
+        // Extract base list (record class can extend a base record and implement interfaces;
+        // record struct can only implement interfaces).
+        let is_record_class = node.kind() != "record_struct_declaration";
+        Self::extract_base_list(state, node, &id, is_record_class);
+
+        // Visit positional primary-constructor parameters (synthesized public init properties)
+        // and explicit record body if present.
         state.node_stack.push((name, id));
         state.class_depth += 1;
+        Self::extract_record_positional_properties(state, node);
         if let Some(body) = node.child_by_field_name("body") {
             Self::visit_children(state, body);
         }
@@ -1184,6 +1475,9 @@ impl CSharpExtractor {
                 resolved_by: None,
             });
         }
+
+        // Extract attributes on this property/indexer.
+        Self::extract_attributes_from_declaration(state, node, &id);
 
         // Calls in `add`/`remove` accessor bodies (#637). An
         // `event_field_declaration` has no accessors, so this is a no-op there.
@@ -1369,6 +1663,14 @@ impl CSharpExtractor {
                 }
             }
         }
+        // Interface members without an explicit access modifier are implicitly public in C#.
+        if node
+            .parent()
+            .and_then(|p| p.parent())
+            .is_some_and(|gp| gp.kind() == "interface_declaration")
+        {
+            return Visibility::Pub;
+        }
         // No modifier -> Private for class members
         Visibility::Private
     }
@@ -1525,6 +1827,129 @@ impl CSharpExtractor {
                         column: child.start_position().column as u32,
                         file_path: state.file_path.clone(),
                     });
+                }
+                if !cursor.goto_next_sibling() {
+                    break;
+                }
+            }
+        }
+    }
+
+    /// Find the direct `parameter_list` child of a method, constructor, or record declaration.
+    fn find_parameter_list<'a>(node: TsNode<'a>) -> Option<TsNode<'a>> {
+        if let Some(params) = node.child_by_field_name("parameters") {
+            return Some(params);
+        }
+        let mut cursor = node.walk();
+        if cursor.goto_first_child() {
+            loop {
+                let child = cursor.node();
+                if child.kind() == "parameter_list" {
+                    return Some(child);
+                }
+                if !cursor.goto_next_sibling() {
+                    break;
+                }
+            }
+        }
+        None
+    }
+
+    /// Extract attributes attached to parameters of a method/constructor declaration.
+    fn extract_parameter_attributes(
+        state: &mut ExtractionState,
+        node: TsNode<'_>,
+        target_id: &str,
+    ) {
+        let Some(params) = Self::find_parameter_list(node) else {
+            return;
+        };
+        let mut cursor = params.walk();
+        if cursor.goto_first_child() {
+            loop {
+                let param = cursor.node();
+                if param.kind() == "parameter" {
+                    Self::extract_attributes_from_declaration(state, param, target_id);
+                }
+                if !cursor.goto_next_sibling() {
+                    break;
+                }
+            }
+        }
+    }
+
+    /// Extract synthesized public properties from a C# positional record's `parameter_list`.
+    fn extract_record_positional_properties(state: &mut ExtractionState, node: TsNode<'_>) {
+        let Some(params) = Self::find_parameter_list(node) else {
+            return;
+        };
+        let mut cursor = params.walk();
+        if cursor.goto_first_child() {
+            loop {
+                let param = cursor.node();
+                if param.kind() == "parameter" {
+                    if let Some(prop_name) = Self::extract_name(state, param) {
+                        let type_str = param
+                            .child_by_field_name("type")
+                            .map(|t| state.node_text(t))
+                            .unwrap_or_default();
+                        let sig = if type_str.is_empty() {
+                            prop_name.clone()
+                        } else {
+                            format!("{type_str} {prop_name}")
+                        };
+                        let start_line = param.start_position().row as u32;
+                        let end_line = param.end_position().row as u32;
+                        let start_column = param.start_position().column as u32;
+                        let end_column = param.end_position().column as u32;
+                        let qualified_name = format!("{}::{}", state.qualified_prefix(), prop_name);
+                        let prop_id = generate_node_id(
+                            &state.file_path,
+                            &NodeKind::CSharpProperty,
+                            &prop_name,
+                            start_line,
+                        );
+                        state.nodes.push(Node {
+                            id: prop_id.clone(),
+                            kind: NodeKind::CSharpProperty,
+                            name: prop_name,
+                            qualified_name,
+                            file_path: state.file_path.clone(),
+                            start_line,
+                            attrs_start_line: start_line,
+                            end_line,
+                            start_column,
+                            end_column,
+                            signature: Some(sig),
+                            docstring: None,
+                            visibility: Visibility::Pub,
+                            is_async: false,
+                            branches: 0,
+                            loops: 0,
+                            returns: 0,
+                            max_nesting: 0,
+                            unsafe_blocks: 0,
+                            unchecked_calls: 0,
+                            assertions: 0,
+                            cognitive_complexity: 0,
+                            distinct_operators: 0,
+                            distinct_operands: 0,
+                            total_operators: 0,
+                            total_operands: 0,
+                            updated_at: state.timestamp,
+                            parent_id: None,
+                        });
+                        if let Some(parent_id) = state.parent_node_id() {
+                            state.edges.push(Edge {
+                                source: parent_id.to_string(),
+                                target: prop_id.clone(),
+                                kind: EdgeKind::Contains,
+                                line: Some(start_line),
+                                resolved_by: None,
+                            });
+                        }
+                        Self::extract_attributes_from_declaration(state, param, &prop_id);
+                    }
                 }
                 if !cursor.goto_next_sibling() {
                     break;
