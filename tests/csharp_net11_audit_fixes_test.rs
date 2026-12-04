@@ -480,3 +480,85 @@ public sealed class DerivedProcessor : BaseProcessor
         "base.Visit must resolve to BaseProcessor.Visit, not self-recursion: {rec_json}"
     );
 }
+
+#[tokio::test]
+async fn csharp_file_based_apps_top_level_local_functions_and_dotnet_dependencies() {
+    let script_src = r#"#!/usr/bin/env dotnet
+#:property PublishAot=false
+#:package NLog@6.2.2
+#:project ../src/App/App.csproj
+#:include shared/Helper.cs
+
+using System.Buffers;
+using System;
+
+var seq = new ReadOnlySequence<byte>([1, 2, 3]);
+Console.WriteLine(FormatLength(seq.Length));
+
+static string FormatLength(long len)
+{
+    return $"len={len}";
+}
+"#;
+    let csproj_src = r#"<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Serilog" Version="4.0.0" />
+  </ItemGroup>
+</Project>
+"#;
+    let slnx_src = r#"<Solution><Project Path="src/App/App.csproj" /></Solution>"#;
+
+    let extractor = CSharpExtractor;
+    let res = extractor.extract("tools/runner.cs", script_src);
+
+    // FIX-18: `using System.Buffers;` is NOT swallowed by `#:` directives
+    assert!(
+        res.nodes
+            .iter()
+            .any(|n| n.kind == NodeKind::Use && n.name == "System.Buffers"),
+        "using System.Buffers must survive #: directives"
+    );
+    assert!(
+        res.nodes
+            .iter()
+            .any(|n| n.kind == NodeKind::Use && n.name == "#:package NLog@6.2.2"),
+        "#:package directive must be recorded as a Use node"
+    );
+
+    // FIX-19: `<Program>` top-level node & `FormatLength` local function are extracted
+    assert!(
+        res.nodes
+            .iter()
+            .any(|n| n.kind == NodeKind::Function && n.name == "<Program>"),
+        "top-level <Program> function node must be synthesized"
+    );
+    assert!(
+        res.nodes
+            .iter()
+            .any(|n| n.kind == NodeKind::Function && n.name == "FormatLength"),
+        "top-level local function FormatLength must be extracted"
+    );
+
+    // FIX-21: tokensave_dependencies discovers nested *.csproj under .slnx and #:package directives
+    let (_dir, ts) = init_temp_repo(&[
+        ("app.slnx", slnx_src),
+        ("src/App/App.csproj", csproj_src),
+        ("tools/runner.cs", script_src),
+    ])
+    .await;
+
+    let dep_res = handle_tool_call(&ts, "tokensave_dependencies", json!({}), None, None)
+        .await
+        .expect("tokensave_dependencies");
+    let dep_text = dep_res.value["content"][0]["text"]
+        .as_str()
+        .expect("dependencies text");
+    assert!(
+        dep_text.contains("Serilog"),
+        "nested src/App/App.csproj PackageReference Serilog must be discovered: {dep_text}"
+    );
+    assert!(
+        dep_text.contains("NLog"),
+        "file-based app #:package NLog@6.2.2 must be discovered: {dep_text}"
+    );
+}
