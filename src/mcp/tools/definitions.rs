@@ -6,6 +6,7 @@
 
 use serde_json::{json, Value};
 
+use super::read_parameters::{END, END_LINE, START, START_LINE};
 use super::ToolDefinition;
 
 /// MCP annotations derived from the approval capability registry.
@@ -3338,6 +3339,10 @@ fn def_entities() -> ToolDefinition {
 }
 
 fn def_read() -> ToolDefinition {
+    let line_number_types = json!([
+        {"type": "integer", "minimum": 1},
+        {"type": "string"}
+    ]);
     def(
         "tokensave_read",
         "Read File (mode-aware)",
@@ -3346,7 +3351,8 @@ fn def_read() -> ToolDefinition {
          'map' (flat list of every top-level symbol from the graph — no source \
          bytes touched), 'signatures' (functions and types with their cached \
          signature). For `mode='lines'`, provide `lines` (e.g. `120-180`) or \
-         `start` (optionally with `end`). 'full' and 'lines' number every line like the Read tool: \
+         `start` (optionally with `end`). Aliases: `start_line` and `end_line`. \
+         'full' and 'lines' number every line like the Read tool: \
          right-aligned real file line number, a tab, then the line (a 'lines' \
          slice from 120 starts at 120). The body is always returned, with a \
          'digest' of it. To skip re-sending content you still hold, pass that \
@@ -3363,25 +3369,27 @@ fn def_read() -> ToolDefinition {
                 "mode": {
                     "type": "string",
                     "enum": ["full", "lines", "map", "signatures"],
-                    "description": "Read mode. Default: 'full'. When set to 'lines', provide 'lines' or 'start' (optionally 'end')."
+                    "description": "Defaults to 'lines' with a range and 'full' otherwise. In 'lines' mode, provide 'lines', 'start', or 'start_line'."
                 },
                 "lines": {
                     "type": "string",
                     "description": "Use with mode='lines'. Format 'A-B' or single 'A' (1-based, inclusive), e.g. '120-180' or '42'. Alternatively provide 'start' and optional 'end'."
                 },
-                "start": {
-                    "anyOf": [
-                        {"type": "integer", "minimum": 1},
-                        {"type": "string"}
-                    ],
-                    "description": "Required with mode='lines' unless 'lines' is supplied. 1-based start line; numeric strings are accepted."
+                (START): {
+                    "anyOf": line_number_types,
+                    "description": "1-based start line when 'lines' is omitted. Numeric strings are accepted. Alias: 'start_line'."
                 },
-                "end": {
-                    "anyOf": [
-                        {"type": "integer", "minimum": 1},
-                        {"type": "string"}
-                    ],
-                    "description": "Optional with mode='lines' and 'start'. 1-based inclusive end line; defaults to the end of the file. Numeric strings are accepted."
+                (END): {
+                    "anyOf": line_number_types,
+                    "description": "1-based inclusive end line; defaults to EOF. Numeric strings are accepted. Alias: 'end_line'."
+                },
+                (START_LINE): {
+                    "anyOf": line_number_types,
+                    "description": "Alias for 'start'. If both are given, their line numbers must match."
+                },
+                (END_LINE): {
+                    "anyOf": line_number_types,
+                    "description": "Alias for 'end'. If both are given, their line numbers must match."
                 },
                 "if_digest": {
                     "type": "string",
@@ -3405,7 +3413,8 @@ fn def_read() -> ToolDefinition {
                 "then": {
                     "anyOf": [
                         {"required": ["lines"]},
-                        {"required": ["start"]}
+                        {"required": [START]},
+                        {"required": [START_LINE]}
                     ]
                 }
             }]
@@ -4212,20 +4221,23 @@ mod tests {
         assert!(schema["properties"]["mode"]["description"]
             .as_str()
             .unwrap()
-            .contains("provide 'lines' or 'start'"));
-        assert!(schema["properties"].get("start").is_some());
-        assert!(schema["properties"].get("end").is_some());
+            .contains("provide 'lines', 'start', or 'start_line'"));
+        for (canonical, alias) in [(START, START_LINE), (END, END_LINE)] {
+            let properties = &schema["properties"];
+            assert!(properties[alias]["anyOf"].is_array());
+            assert_eq!(properties[alias]["anyOf"], properties[canonical]["anyOf"]);
+        }
         assert_eq!(
             schema["allOf"][0]["if"]["properties"]["mode"]["const"],
             "lines"
         );
         assert_eq!(
-            schema["allOf"][0]["then"]["anyOf"][0]["required"][0],
-            "lines"
-        );
-        assert_eq!(
-            schema["allOf"][0]["then"]["anyOf"][1]["required"][0],
-            "start"
+            schema["allOf"][0]["then"]["anyOf"],
+            json!([
+                {"required": ["lines"]},
+                {"required": [START]},
+                {"required": [START_LINE]}
+            ])
         );
     }
 
