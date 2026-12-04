@@ -74,8 +74,10 @@ Keep its data source and any associated links tied to that repository; never
 replace its history with a fork's stars. Keep chart regeneration restricted to
 the upstream repository, and verify the configuration and generated assets
 when changing the chart or its workflow. Preserve the daily/manual schedule and
-avoid star-triggered runs unless a deliberate change is made (see #265). Keep
-this shared rule aligned between `master` and `beta`.
+avoid star-triggered runs unless a deliberate change is made (see #265).
+The workflow runs from `master` and publishes generated files to the
+`star-history-assets` branch. Both README versions load the charts from
+that branch. Keep this shared rule aligned between `master` and `beta`.
 
 ## README consistency and installation
 
