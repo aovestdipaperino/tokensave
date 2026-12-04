@@ -338,74 +338,30 @@ impl AgentIntegration for AntigravityIntegration {
     }
 
     fn healthcheck(&self, dc: &mut DoctorCounters, ctx: &HealthcheckContext) {
-        crate::agent_note!("\n\x1b[1mAntigravity integration (configuration checks)\x1b[0m");
-        let project_ok = self.healthcheck_project(dc, ctx);
+        print_doctor_heading();
+        let project_ok = inspect_project_registration(ctx)
+            .is_some_and(|(path, outcome)| report_project_registration(dc, ctx, &path, outcome));
         let global_mcp_present = doctor_check_global_settings(dc, &ctx.home, project_ok);
         if global_mcp_present || !project_ok {
             rules::check_managed_rules_file(dc, &global_rules_path(&ctx.home), constants::AGENT_ID);
             doctor_check_hooks(dc, &global_hooks_path(&ctx.home), false);
         }
         doctor_check_legacy_locations(dc, &ctx.home);
-        dc.info(
-            "Live MCP checks require an Antigravity session. Use /mcp in the CLI or Manage MCP Servers in the IDE, then verify a tool call in the session.",
-        );
+        print_live_mcp_note(dc);
     }
 
+    /// Checks a project-local registration on its own. `doctor` calls this
+    /// when no global integration is present, so it prints the same heading
+    /// and live-check note as [`Self::healthcheck`] whenever there is a
+    /// project registration to report, and stays silent otherwise.
     fn healthcheck_project(&self, dc: &mut DoctorCounters, ctx: &HealthcheckContext) -> bool {
-        if ctx.project_path == ctx.home {
+        let Some((mcp_path, outcome)) = inspect_project_registration(ctx) else {
             return false;
-        }
-        let mcp_path = project_mcp_config_path(&ctx.project_path);
-        match inspect_mcp_config(&mcp_path) {
-            ConfigReadOutcome::Missing => false,
-            ConfigReadOutcome::ReadError(err) => {
-                dc.fail(&format!("cannot read {}: {err}", mcp_path.display()));
-                false
-            }
-            ConfigReadOutcome::ParseError(err) => {
-                dc.fail(&format!(
-                    "cannot parse {} as JSON: {err}",
-                    mcp_path.display()
-                ));
-                false
-            }
-            ConfigReadOutcome::NotObject => {
-                dc.fail(&format!("expected a JSON object in {}", mcp_path.display()));
-                false
-            }
-            ConfigReadOutcome::Loaded(settings) => {
-                let Some(server) = tokensave_server_object(&settings) else {
-                    return false;
-                };
-                if !has_serve_arg(server) {
-                    dc.fail(&format!(
-                        "Antigravity project MCP server in {} is missing \"{}\" in args — \
-                         run `tokensave install --local --agent {}`",
-                        mcp_path.display(),
-                        constants::SERVE_ARG,
-                        constants::AGENT_ID
-                    ));
-                    return false;
-                }
-                if is_server_disabled(server) {
-                    dc.warn(&format!(
-                        "Antigravity project MCP server is disabled in {}",
-                        mcp_path.display()
-                    ));
-                }
-                dc.pass(&format!(
-                    "Antigravity project MCP server registered in {}",
-                    mcp_path.display()
-                ));
-                rules::check_managed_rules_file(
-                    dc,
-                    &project_rules_path(&ctx.project_path),
-                    constants::AGENT_ID,
-                );
-                doctor_check_hooks(dc, &project_hooks_path(&ctx.project_path), true);
-                true
-            }
-        }
+        };
+        print_doctor_heading();
+        let project_ok = report_project_registration(dc, ctx, &mcp_path, outcome);
+        print_live_mcp_note(dc);
+        project_ok
     }
 
     fn is_detected(&self, home: &Path) -> bool {
@@ -428,6 +384,96 @@ impl AgentIntegration for AntigravityIntegration {
         ]
         .iter()
         .any(|path| has_tokensave_entry(path))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Doctor helpers
+// ---------------------------------------------------------------------------
+
+fn print_doctor_heading() {
+    crate::agent_note!("\n\x1b[1mAntigravity integration (configuration checks)\x1b[0m");
+}
+
+fn print_live_mcp_note(dc: &DoctorCounters) {
+    dc.info(
+        "Live MCP checks require an Antigravity session. Use /mcp in the CLI or Manage MCP Servers in the IDE, then verify a tool call in the session.",
+    );
+}
+
+/// Reads the project-local config. Returns `None` when there is no
+/// tokensave registration to report: no project, no file, or a readable file
+/// without a tokensave server.
+fn inspect_project_registration(ctx: &HealthcheckContext) -> Option<(PathBuf, ConfigReadOutcome)> {
+    if ctx.project_path == ctx.home {
+        return None;
+    }
+    let mcp_path = project_mcp_config_path(&ctx.project_path);
+    let outcome = inspect_mcp_config(&mcp_path);
+    match &outcome {
+        ConfigReadOutcome::Missing => None,
+        ConfigReadOutcome::Loaded(settings) if tokensave_server_object(settings).is_none() => None,
+        _ => Some((mcp_path, outcome)),
+    }
+}
+
+/// Reports a registration found by [`inspect_project_registration`] and
+/// returns whether it is valid.
+fn report_project_registration(
+    dc: &mut DoctorCounters,
+    ctx: &HealthcheckContext,
+    mcp_path: &Path,
+    outcome: ConfigReadOutcome,
+) -> bool {
+    match outcome {
+        ConfigReadOutcome::Missing => false,
+        ConfigReadOutcome::ReadError(err) => {
+            dc.fail(&format!("cannot read {}: {err}", mcp_path.display()));
+            false
+        }
+        ConfigReadOutcome::ParseError(err) => {
+            dc.fail(&format!(
+                "cannot parse {} as JSON: {err}",
+                mcp_path.display()
+            ));
+            false
+        }
+        ConfigReadOutcome::NotObject => {
+            dc.fail(&format!("expected a JSON object in {}", mcp_path.display()));
+            false
+        }
+        ConfigReadOutcome::Loaded(settings) => {
+            let Some(server) = tokensave_server_object(&settings) else {
+                return false;
+            };
+            if !has_serve_arg(server) {
+                dc.fail(&format!(
+                    "Antigravity project MCP server in {} is missing \"{}\" in args — \
+                     run `tokensave install --local --agent {}`",
+                    mcp_path.display(),
+                    constants::SERVE_ARG,
+                    constants::AGENT_ID
+                ));
+                return false;
+            }
+            if is_server_disabled(server) {
+                dc.warn(&format!(
+                    "Antigravity project MCP server is disabled in {}",
+                    mcp_path.display()
+                ));
+            }
+            dc.pass(&format!(
+                "Antigravity project MCP server registered in {}",
+                mcp_path.display()
+            ));
+            rules::check_managed_rules_file(
+                dc,
+                &project_rules_path(&ctx.project_path),
+                constants::AGENT_ID,
+            );
+            doctor_check_hooks(dc, &project_hooks_path(&ctx.project_path), true);
+            true
+        }
     }
 }
 

@@ -510,7 +510,7 @@ fn antigravity_local_mcp_install_doctor_and_uninstall_preserve_other_servers() {
         "{stderr}"
     );
     assert!(
-        stderr.contains("project-local registration found"),
+        stderr.contains("Antigravity project MCP server registered in"),
         "{stderr}"
     );
     assert!(
