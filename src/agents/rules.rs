@@ -161,7 +161,7 @@ instead; never use the stable index for a beta session (tables: \
 `nodes`, `edges`, `files`).\n\n\
 ### Tool gaps\n\n\
 If a tokensave tool could answer a question natively but does not, suggest the \
-user file an issue at https://github.com/aovestdipaperino/tokensave with any \
+user file an issue at https://github.com/tokensave-dev/tokensave-cli with any \
 sensitive or proprietary code stripped from the description.\n";
 
 /// OpenCode's default MCP Code Mode requires tools to be called through their

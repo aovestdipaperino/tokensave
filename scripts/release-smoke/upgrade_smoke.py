@@ -28,7 +28,7 @@ from release_assets import (
 from smoke import isolated_env, run
 
 
-REPOSITORY = "aovestdipaperino/tokensave"
+REPOSITORY = "tokensave-dev/tokensave-cli"
 API_HOST = "api.github.com"
 DOWNLOAD_HOST = "github.com"
 CRATES_HOST = "crates.io"

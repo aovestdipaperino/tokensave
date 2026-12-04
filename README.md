@@ -95,7 +95,7 @@ Choose one installation method:
 | macOS (Homebrew) | `brew install aovestdipaperino/tap/tokensave` |
 | Windows (Scoop) | `scoop bucket add tokensave https://github.com/aovestdipaperino/scoop-bucket`<br>`scoop install tokensave` |
 
-You can also download a [prebuilt binary](https://github.com/aovestdipaperino/tokensave/releases/latest) and add it to your `PATH`.
+You can also download a [prebuilt binary](https://github.com/tokensave-dev/tokensave-cli/releases/latest) and add it to your `PATH`.
 
 To build unreleased code from the upstream `master` branch, see
 [Installing from upstream master](docs/guide/INSTALLATION.md#installing-from-upstream-master).

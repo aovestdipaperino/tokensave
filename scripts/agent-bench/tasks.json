@@ -4,7 +4,7 @@
   "repos": {
     "tokensave": {
       "source": "git",
-      "url": "https://github.com/aovestdipaperino/tokensave.git",
+      "url": "https://github.com/tokensave-dev/tokensave-cli.git",
       "ref": "251a0550af0fb89c4fdb3a873bbd002871333eea",
       "strip": [
         "AGENTS.md",

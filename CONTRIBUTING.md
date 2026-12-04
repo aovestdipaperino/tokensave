@@ -5,7 +5,7 @@ Thanks for your interest in contributing! This guide covers everything you need 
 ## Getting Started
 
 ```bash
-git clone https://github.com/aovestdipaperino/tokensave.git
+git clone https://github.com/tokensave-dev/tokensave-cli.git
 cd tokensave
 cargo build --locked
 cargo test --workspace --locked
@@ -176,7 +176,7 @@ and in its own PRs, separate from functional changes.
 ## Filesystem Path Construction
 
 Contributors and AI coding agents MUST follow the convention established in
-[PR #738](https://github.com/aovestdipaperino/tokensave/pull/738) when constructing
+[PR #738](https://github.com/tokensave-dev/tokensave-cli/pull/738) when constructing
 filesystem paths in production code and tests:
 
 - Use `Path`/`PathBuf` APIs and one component per `join` or `push` call for
@@ -343,7 +343,7 @@ The optional direct-parser ASan audit checks native instrumentation and exercise
 all linked grammars against fixtures and bounded malformed inputs. See
 [the runner guide](scripts/grammar-asan/README.md) for Linux prerequisites,
 commands, retained evidence and limits. It complements the extraction-path
-harness proposed in [PR #1005](https://github.com/aovestdipaperino/tokensave/pull/1005)
+harness proposed in [PR #1005](https://github.com/tokensave-dev/tokensave-cli/pull/1005)
 and adds no CI workflow.
 
 CI (`.github/workflows/ci.yml`) runs each job only when a file that job depends on changed. A change limited to documentation, `scripts/` or `assets/` starts no Rust build. Format runs for `.rs` changes, MSRV for library and Cargo changes, and the test matrix and feature tiers for anything a build or test reads, including `tests/fixtures/`. If your change makes a build or test read a file that the filters in the `changes` job do not cover, add it to the matching filters. The `CI OK` job reports the combined result. A manual run (`workflow_dispatch`) executes every job.
@@ -532,7 +532,7 @@ These rules apply to every contributor, human or AI agent:
 
 ## Reporting Issues
 
-Open an issue at https://github.com/aovestdipaperino/tokensave/issues with:
+Open an issue at https://github.com/tokensave-dev/tokensave-cli/issues with:
 
 - tokensave version (`tokensave --version`)
 - OS and architecture
