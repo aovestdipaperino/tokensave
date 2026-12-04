@@ -187,9 +187,7 @@ async fn map_mode_body_carries_digest_and_honours_if_digest() {
 }
 
 // ---------------------------------------------------------------------------
-// Argument aliases: `path` for `file`, `start`/`end` for `lines`. Most tools
-// take `path`, and `tokensave_replace_lines` takes `path`/`start`/`end` for
-// the same line-range concept, so agents send that shape here too.
+// File and line-range argument aliases.
 // ---------------------------------------------------------------------------
 
 async fn read_err(cg: &TokenSave, args: Value) -> String {
@@ -272,6 +270,92 @@ async fn range_argument_infers_lines_mode() {
 }
 
 #[tokio::test]
+async fn range_aliases_match_canonical_bounds() {
+    let (_dir, cg) = setup().await;
+    let expected = read_json(&cg, json!({ "file": "src/main.rs", "lines": "5-6" })).await;
+    for args in [
+        json!({ "path": "src/main.rs", "mode": "lines", "start_line": 5, "end_line": 6 }),
+        json!({ "file": "src/main.rs", "start_line": "5", "end_line": "6" }),
+        json!({ "file": "src/main.rs", "start_line": 5, "end": 6 }),
+        json!({ "file": "src/main.rs", "start": 5, "end_line": 6 }),
+        json!({ "file": "src/main.rs", "start": 5, "start_line": " 05 ", "end": "6", "end_line": 6 }),
+        json!({ "file": "src/main.rs", "lines": "5-6", "start_line": 1, "end_line": 2 }),
+    ] {
+        let actual = read_json(&cg, args).await;
+        assert_eq!(actual["mode"], "lines");
+        assert_eq!(actual["body"], expected["body"]);
+        assert_eq!(actual["digest"], expected["digest"]);
+    }
+
+    let open_ended = read_json(&cg, json!({ "file": "src/main.rs", "start_line": 6 })).await;
+    assert_eq!(open_ended["body"], "     6\t    42\n     7\t}");
+    let full = read_json(
+        &cg,
+        json!({ "file": "src/main.rs", "mode": "full", "start_line": 5, "end_line": 6 }),
+    )
+    .await;
+    assert_eq!(
+        full["body"],
+        read_json(&cg, json!({ "file": "src/main.rs" })).await["body"]
+    );
+}
+
+#[tokio::test]
+async fn conflicting_range_aliases_name_both_spellings() {
+    let (_dir, cg) = setup().await;
+    for (bounds, canonical, alias) in [
+        (
+            json!({ "start": 5, "start_line": 6 }),
+            "start",
+            "start_line",
+        ),
+        (json!({ "end": 6, "end_line": 7 }), "end", "end_line"),
+        (
+            json!({ "start": 5, "start_line": "five" }),
+            "start",
+            "start_line",
+        ),
+    ] {
+        let mut args = bounds;
+        // Even when 'lines' takes precedence, a conflicting duplicate is an error.
+        args["lines"] = json!("5-6");
+        let message = read_err(&cg, args).await;
+        assert!(
+            message.contains(&format!(
+                "conflicting tokensave_read parameters '{canonical}' and '{alias}'"
+            )),
+            "{message}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn range_aliases_keep_existing_validation() {
+    let (_dir, cg) = setup().await;
+    for args in [
+        json!({ "file": "src/main.rs", "start_line": 0 }),
+        json!({ "file": "src/main.rs", "start_line": 6, "end_line": 5 }),
+        json!({ "file": "src/main.rs", "start_line": "six" }),
+        json!({ "file": "src/main.rs", "start_line": 6, "end_line": null }),
+    ] {
+        let message = read_err(&cg, args).await;
+        assert!(
+            message.contains("invalid 'start'/'end' values"),
+            "{message}"
+        );
+    }
+    let message = read_err(
+        &cg,
+        json!({ "file": "src/main.rs", "mode": "lines", "end_line": 6 }),
+    )
+    .await;
+    assert!(
+        message.contains("requires") && message.contains("start_line"),
+        "{message}"
+    );
+}
+
+#[tokio::test]
 async fn invalid_start_end_is_reported_like_an_invalid_lines_value() {
     let (_dir, cg) = setup().await;
     let msg = read_err(
@@ -307,17 +391,19 @@ async fn missing_arguments_name_both_spellings() {
 async fn unknown_read_parameters_are_named_before_range_or_file_errors() {
     let (_dir, cg) = setup().await;
     for args in [
-        json!({ "path": "docs/README.md", "mode": "lines", "start_line": 40, "end_line": 75 }),
-        json!({ "path": "src/main.rs", "start_line": 5, "end_line": 6 }),
-        json!({ "path": "src/main.rs", "mode": "full", "start_line": 5, "end_line": 6 }),
+        json!({ "path": "missing.md", "mode": "lines", "offset": 40, "limit": 35 }),
+        json!({ "path": "src/main.rs", "start_line": 5, "end_line": 6, "offset": 5, "limit": 2 }),
+        json!({ "path": "src/main.rs", "mode": "full", "offset": 5, "limit": 2 }),
     ] {
         let message = read_err(&cg, args).await;
+        let (_, details) = message
+            .split_once("unknown tokensave_read parameter(s): ")
+            .expect("error should name unknown parameters");
+        let (unknown, _) = details
+            .split_once(';')
+            .expect("unknown parameters should precede accepted parameters");
         assert!(
-            message.contains("unknown tokensave_read parameter(s)"),
-            "{message}"
-        );
-        assert!(
-            message.contains("start_line") && message.contains("end_line"),
+            matches!(unknown, "offset, limit" | "limit, offset"),
             "{message}"
         );
         assert!(
