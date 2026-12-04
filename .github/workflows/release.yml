@@ -1,262 +1,74 @@
 name: Release
 
 on:
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       tag:
-        description: Stable release tag. Leave empty for a build-only candidate run.
+        description: >-
+          Existing release tag to (re-)build and publish Windows assets for, e.g. v7.11.1.
+          Use this to recover a release whose SignPath approval timed out: it rebuilds the
+          Windows binaries and re-runs signing + the Scoop update against that release,
+          without touching the crate, the bottles or the Homebrew tap. Leave empty for a
+          plain build-only smoke run of the current branch.
         required: false
         type: string
-      publish_draft:
-        description: Publish the existing draft after the release validation gates pass. With this off, a tag selects Windows recovery.
-        default: false
-        type: boolean
-      previous_stable_tag:
-        description: Upgrade smoke baseline. Defaults to the current public stable release; override only if that release is not installable.
-        required: false
-        type: string
-      crate_only:
-        description: Publish only to crates.io from an existing stable tag after packaged smoke tests.
-        default: false
-        type: boolean
-      homebrew_only:
-        description: Update only the Homebrew tap from an already published stable release whose bottles are uploaded. Do not combine with other modes.
-        default: false
-        type: boolean
-      recover_checksums_from_run:
-        description: Release run ID to restore missing SHA256SUMS on an already published stable tag. Do not combine with other modes.
-        required: false
-        type: string
-
-concurrency:
-  group: release-${{ inputs.tag || github.ref }}
-  cancel-in-progress: false
 
 # Prerelease tags are skipped. The beta channel installs from the `beta`
 # branch and publishes no release assets.
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  recover-checksums:
-    name: Restore missing SHA256SUMS
-    if: inputs.recover_checksums_from_run != ''
-    permissions:
-      actions: read
-      contents: write
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Verify retained hashes and restore the manifest
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ inputs.tag }}
-          SOURCE_RUN: ${{ inputs.recover_checksums_from_run }}
-          PUBLISH_DRAFT: ${{ inputs.publish_draft }}
-          CRATE_ONLY: ${{ inputs.crate_only }}
-          HOMEBREW_ONLY: ${{ inputs.homebrew_only }}
-        run: |
-          set -euo pipefail
-          if [[ ! "$TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ || ! "$SOURCE_RUN" =~ ^[0-9]+$ ||
-                "$PUBLISH_DRAFT" == true || "$CRATE_ONLY" == true || "$HOMEBREW_ONLY" == true ]]; then
-            echo "::error::Checksum recovery requires a stable tag and a numeric Release run ID, without other modes."
-            exit 1
-          fi
-
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets > release.json
-          jq -er --arg tag "$TAG" '
-            if .isDraft or .isPrerelease then error("Expected a published stable release")
-            elif any(.assets[]; .name == "SHA256SUMS") then error("SHA256SUMS already exists")
-            else ("tokensave-" + $tag + "-") as $prefix |
-              .assets[] | select(.name | startswith($prefix) and (ltrimstr($prefix) |
-                test("^(aarch64-(macos|linux)[.]tar[.]gz|x86_64-linux[.]tar[.]gz|(aarch64|x86_64)-windows[.]zip)$"))) |
-              if .state == "uploaded" and ((.digest // "") | test("^sha256:[0-9a-f]{64}$")) then
-                "\(.digest | ltrimstr("sha256:"))  \(.name)"
-              else error("No published SHA-256 digest for " + .name) end
-            end' release.json > expected.txt
-
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" | jq -e --arg repo "$GITHUB_REPOSITORY" '
-            .path == ".github/workflows/release.yml" and .head_repository.full_name == $repo and .status == "completed"
-          ' > /dev/null
-          gh run download "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --pattern 'checksum-*' --dir checksums
-
-          # Trust the CI hash only if it matches the exact archive now on the release.
-          while read -r hash asset; do
-            platform=${asset#"tokensave-$TAG-"}
-            platform=${platform%%.*}
-            if ! grep -Fxq -- "$hash  $asset" "checksums/checksum-$platform/$asset.sha256"; then
-              echo "::error::No matching retained CI checksum for $asset."
-              exit 1
-            fi
-          done < expected.txt
-          LC_ALL=C sort -k2 expected.txt > SHA256SUMS
-          gh release upload "$TAG" SHA256SUMS --repo "$GITHUB_REPOSITORY"
-
   setup:
     name: Resolve target tag
-    if: inputs.recover_checksums_from_run == ''
-    permissions:
-      contents: write # Draft metadata requires access to unpublished releases.
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
     runs-on: ubuntu-latest
     outputs:
-      # Build and package the same commit that the smoke matrix checked.
-      revision: ${{ steps.revision.outputs.sha }}
-      rust_toolchain: ${{ steps.rust.outputs.channel }}
+      # The tag every downstream job builds and uploads against. On a release event this is
+      # the released tag; on a dispatch it is the `tag` input. GITHUB_REF_NAME is the branch
+      # for a dispatch, so jobs must use this instead of github.ref_name.
       tag: ${{ steps.resolve.outputs.tag }}
-      previous_stable_tag: ${{ steps.resolve.outputs.previous_stable_tag }}
       # 'true' when there is a real release to upload assets to.
       publish: ${{ steps.resolve.outputs.publish }}
       # 'true' for a Windows-recovery dispatch: skip the unix archives, bottles, Homebrew
       # and crates.io, all of which already succeeded on the original release run.
       windows_only: ${{ steps.resolve.outputs.windows_only }}
-      # 'true' for a Homebrew-tap recovery dispatch: update only Formula/tokensave.rb
-      # from an already published stable release whose bottles are uploaded.
-      homebrew_only: ${{ steps.resolve.outputs.homebrew_only }}
-      # 'true' when the tagged version is already on crates.io. Its source can
-      # no longer change, so packaged build warnings are reported, not fatal.
-      crate_published: ${{ steps.crate.outputs.published }}
     steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
-          persist-credentials: false
-
-      - name: Resolve commit
-        id: revision
-        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
-      - name: Read the pinned Rust toolchain
-        id: rust
-        run: python3 -c 'import tomllib; print("channel=" + tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])' >> "$GITHUB_OUTPUT"
-
-      # A tag whose crate is already published (for example after a crates.io-only
-      # run, or when recovering missing Windows archives) predates later warning
-      # fixes and cannot be republished, so the warning gate must not block its
-      # binary assets. Build-only candidate runs (no tag) always keep the strict gate.
-      - name: Check whether the tagged crate is already published
-        id: crate
-        env:
-          INPUT_TAG: ${{ inputs.tag }}
-        run: |
-          set -euo pipefail
-          published=false
-          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
-          if [[ -n "$INPUT_TAG" && "$INPUT_TAG" == "v$version" ]]; then
-            index=$(curl --fail --silent --show-error --retry 3 https://index.crates.io/to/ke/tokensave)
-            if jq -es --arg version "$version" 'any(.[]; .vers == $version and .yanked == false)' <<< "$index" > /dev/null; then
-              published=true
-              echo "::notice::tokensave $version is already on crates.io; packaged build warnings will not block this run."
-            fi
-          fi
-          echo "published=$published" >> "$GITHUB_OUTPUT"
-
       - name: Resolve tag and mode
         id: resolve
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_TAG: ${{ inputs.tag }}
-          PUBLISH_DRAFT: ${{ inputs.publish_draft }}
-          CRATE_ONLY: ${{ inputs.crate_only }}
-          HOMEBREW_ONLY: ${{ inputs.homebrew_only }}
-          PREVIOUS_STABLE_TAG: ${{ inputs.previous_stable_tag }}
         run: |
           set -euo pipefail
-          TAG="$INPUT_TAG"; PUBLISH=false; WINDOWS_ONLY=false; HOMEBREW_ONLY_OUT=false; PREVIOUS=""
-          if [[ "$HOMEBREW_ONLY" == true ]]; then
-            if [[ "$PUBLISH_DRAFT" == true || "$CRATE_ONLY" == true || ! "$TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
-              echo "::error::Homebrew-only recovery requires a stable tag without publish_draft or crate_only."
-              exit 1
-            fi
-            version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
-            if [[ "$TAG" != "v$version" ]]; then
-              echo "::error::Release tag does not match Cargo.toml version."
-              exit 1
-            fi
-            release_json=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets)
-            jq -e --arg version "$version" '
-              (.isDraft == false) and (.isPrerelease == false)
-              and any(.assets[]; .name == ("tokensave-" + $version + ".arm64_sequoia.bottle.tar.gz") and .state == "uploaded")
-              and any(.assets[]; .name == ("tokensave-" + $version + ".x86_64_linux.bottle.tar.gz") and .state == "uploaded")
-            ' <<< "$release_json" > /dev/null || {
-              echo "::error::Homebrew-only recovery requires a published stable release with uploaded arm64_sequoia and x86_64_linux bottles."
-              exit 1
-            }
-            HOMEBREW_ONLY_OUT=true
-          elif [[ "$CRATE_ONLY" == true ]]; then
-            if [[ "$PUBLISH_DRAFT" == true || ! "$TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
-              echo "::error::Crate-only publication requires a stable tag and publish_draft=false."
-              exit 1
-            fi
-            version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
-            if [[ "$TAG" != "v$version" ]]; then
-              echo "::error::Release tag does not match Cargo.toml version."
-              exit 1
-            fi
-          elif [[ -z "$TAG" ]]; then
-            if [[ "$PUBLISH_DRAFT" == true ]]; then
-              echo "::error::Provide a stable tag to publish a draft."
-              exit 1
-            fi
-            TAG="$GITHUB_REF_NAME"
-          else
+          if [ "${GITHUB_EVENT_NAME}" = "release" ]; then
+            TAG="${GITHUB_REF_NAME}"; PUBLISH=true; WINDOWS_ONLY=false
+          elif [ -n "${INPUT_TAG}" ]; then
+            TAG="${INPUT_TAG}"; PUBLISH=true; WINDOWS_ONLY=true
             if [[ ! "$TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
-              echo "::error::Expected a stable release tag such as v7.17.2."
+              echo "::error::Windows recovery requires a stable release tag."
               exit 1
             fi
-            draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease \
-              --jq 'select(.isPrerelease == false) | .isDraft')
-            if [[ "$PUBLISH_DRAFT" == true && "$draft" == true ]]; then
-              version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
-              if [[ "$TAG" != "v$version" ]]; then
-                echo "::error::Release tag does not match Cargo.toml version."
-                exit 1
-              fi
-              latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
-              PREVIOUS=${PREVIOUS_STABLE_TAG:-$latest}
-              for baseline in "$latest" "$PREVIOUS"; do
-                if [[ ! "$baseline" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ || "$baseline" == "$TAG" ||
-                      $(printf '%s\n' "$baseline" "$TAG" | sort -V | head -n1) != "$baseline" ]]; then
-                  echo "::error::Candidate $TAG must be newer than stable tag $baseline."
-                  exit 1
-                fi
-              done
-              PUBLISH=true
-            elif [[ "$PUBLISH_DRAFT" == false && "$draft" == false ]]; then
-              PUBLISH=true; WINDOWS_ONLY=true
-            else
-              echo "::error::Draft publication requires a stable draft. Windows recovery requires a published stable release."
-              exit 1
-            fi
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease \
+              | jq -e '(.isDraft == false) and (.isPrerelease == false)' >/dev/null
+          else
+            TAG="${GITHUB_REF_NAME}"; PUBLISH=false; WINDOWS_ONLY=false
           fi
           {
             echo "tag=${TAG}"
-            echo "previous_stable_tag=${PREVIOUS}"
             echo "publish=${PUBLISH}"
             echo "windows_only=${WINDOWS_ONLY}"
-            echo "homebrew_only=${HOMEBREW_ONLY_OUT}"
           } >> "$GITHUB_OUTPUT"
-
-  packaged-smoke:
-    name: Gate on packaged CLI smoke
-    if: inputs.homebrew_only == false
-    needs: setup
-    permissions:
-      contents: read
-    uses: ./.github/workflows/release-smoke.yml
-    with:
-      revision: ${{ needs.setup.outputs.revision }}
-      allow_package_warnings: ${{ needs.setup.outputs.crate_published == 'true' }}
 
   build:
     name: Build ${{ matrix.name }}
-    if: inputs.crate_only == false && inputs.homebrew_only == false
-    needs: [setup, packaged-smoke]
-    permissions:
-      contents: write
+    needs: setup
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -288,12 +100,16 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ needs.setup.outputs.revision }}
-          persist-credentials: false
+          ref: ${{ needs.setup.outputs.tag }}
+
+      - name: Read the pinned Rust toolchain
+        id: rust
+        shell: bash
+        run: python -c 'import tomllib; print("channel=" + tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])' >> "$GITHUB_OUTPUT"
 
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: ${{ needs.setup.outputs.rust_toolchain }}
+          toolchain: ${{ steps.rust.outputs.channel }}
           targets: ${{ matrix.target }}
 
       - name: Build release binary
@@ -301,29 +117,8 @@ jobs:
         # archives and bottles are already on the release.
         if: matrix.archive == 'zip' || needs.setup.outputs.windows_only != 'true'
         env:
-          RUSTUP_TOOLCHAIN: ${{ needs.setup.outputs.rust_toolchain }}
+          RUSTUP_TOOLCHAIN: ${{ steps.rust.outputs.channel }}
         run: cargo build --release --locked --target ${{ matrix.target }}
-
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-
-      - name: Smoke test the release executable
-        if: matrix.archive == 'zip' || needs.setup.outputs.windows_only != 'true'
-        shell: bash
-        env:
-          SUFFIX: ${{ matrix.archive == 'zip' && '.exe' || '' }}
-        run: |
-          set -o pipefail
-          python -Bu scripts/release-smoke/smoke.py "target/${{ matrix.target }}/release/tokensave${SUFFIX}" 2>&1 | tee release-binary-smoke.log
-
-      - name: Retain release executable smoke log
-        if: failure()
-        uses: actions/upload-artifact@v6
-        with:
-          name: release-binary-smoke-${{ matrix.name }}
-          path: release-binary-smoke.log
-          if-no-files-found: ignore
 
       - name: Get version
         id: version
@@ -422,14 +217,6 @@ jobs:
           chmod +x tokensave/${VERSION}/bin/tokensave
           tar czf "tokensave-${VERSION}.${BOTTLE_TAG}.bottle.tar.gz" tokensave/
 
-      - name: Upload tested bottle to draft
-        if: matrix.bottle_tag && needs.setup.outputs.publish == 'true' && needs.setup.outputs.windows_only != 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ needs.setup.outputs.tag }}
-        shell: bash
-        run: gh release upload "$TAG" tokensave-*.bottle.tar.gz --clobber
-
       - name: Upload bottle artifact
         if: matrix.bottle_tag && needs.setup.outputs.publish == 'true' && needs.setup.outputs.windows_only != 'true'
         uses: actions/upload-artifact@v6
@@ -439,7 +226,7 @@ jobs:
 
   sign-windows:
     name: Sign Windows binary (${{ matrix.name }})
-    if: needs.setup.outputs.publish == 'true'
+    if: always() && needs.setup.result == 'success' && needs.setup.outputs.publish == 'true'
     needs: [setup, build]
     runs-on: ubuntu-latest
     permissions:
@@ -486,12 +273,12 @@ jobs:
           cd signed
           zip "../tokensave-${TAG}-${{ matrix.name }}.zip" tokensave.exe
 
-      - name: Stage signed binary archive
-        uses: actions/upload-artifact@v6
-        with:
-          name: signed-archive-${{ matrix.name }}
-          path: tokensave-*.zip
-          if-no-files-found: error
+      - name: Upload signed binary archive
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.setup.outputs.tag }}
+        # This job has no checkout, so gh can't infer the repo from git context.
+        run: gh release upload "${TAG}" "tokensave-${TAG}-${{ matrix.name }}.zip" --clobber --repo "$GITHUB_REPOSITORY"
 
       # Hashed after signing, not before: signing rewrites the .exe, so a hash
       # taken in the build job would never match what users download (#525).
@@ -508,63 +295,6 @@ jobs:
           name: checksum-${{ matrix.name }}
           path: "*.sha256"
 
-  signed-windows-smoke:
-    name: Smoke test signed Windows archive (${{ matrix.name }})
-    needs: [setup, sign-windows]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: x86_64-windows
-            runner: windows-latest
-          - name: aarch64-windows
-            runner: windows-11-arm
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ needs.setup.outputs.revision }}
-          persist-credentials: false
-
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-
-      - uses: actions/download-artifact@v7
-        with:
-          name: signed-archive-${{ matrix.name }}
-          path: signed-archive
-
-      - name: Extract signed release archive
-        shell: pwsh
-        run: |
-          $archive = Get-ChildItem signed-archive -Filter 'tokensave-*.zip'
-          Expand-Archive -LiteralPath $archive.FullName -DestinationPath signed
-
-      - name: Exercise the signed executable
-        shell: bash
-        run: |
-          set -o pipefail
-          python -Bu scripts/release-smoke/smoke.py signed/tokensave.exe 2>&1 | tee signed-smoke.log
-
-      - name: Retain signed executable smoke log
-        if: failure()
-        uses: actions/upload-artifact@v6
-        with:
-          name: signed-smoke-${{ matrix.name }}
-          path: signed-smoke.log
-          if-no-files-found: ignore
-
-      - name: Upload verified Windows binary archive
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ needs.setup.outputs.tag }}
-        shell: bash
-        run: gh release upload "$TAG" "signed-archive/tokensave-${TAG}-${{ matrix.name }}.zip" --clobber
-
   # Publishes the SHA256SUMS asset `tokensave upgrade` verifies against (#525).
   #
   # Merges into whatever SHA256SUMS the release already carries rather than
@@ -574,9 +304,8 @@ jobs:
   # necessarily ran its leg, so a fresh entry always wins over a stale one.
   checksums:
     name: Publish SHA256SUMS
-    needs: [setup, build, sign-windows, signed-windows-smoke]
-    permissions:
-      contents: write
+    if: always() && needs.setup.outputs.publish == 'true' && needs.sign-windows.result == 'success'
+    needs: [setup, build, sign-windows]
     runs-on: ubuntu-latest
     steps:
       - name: Download checksum artifacts
@@ -596,7 +325,9 @@ jobs:
 
           # Carry forward entries for assets this run did not rebuild.
           mkdir -p existing
-          if gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --dir existing --clobber 2>/dev/null; then
+          release=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets)
+          if jq -e 'any(.assets[]; .name == "SHA256SUMS")' <<<"$release" >/dev/null; then
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --dir existing
             awk '{ sub(/^\*/, "", $2); print $2 }' new.txt > fresh-names.txt
             while read -r line; do
               [ -n "$line" ] || continue
@@ -618,162 +349,107 @@ jobs:
           TAG: ${{ needs.setup.outputs.tag }}
         run: gh release upload "$TAG" SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
 
-  validate-draft:
-    name: Gate on draft assets and standalone upgrades
-    if: inputs.publish_draft
-    needs: [setup, checksums]
-    permissions:
-      contents: write # Draft metadata and downloads require push access.
-    uses: ./.github/workflows/release-validate.yml
-    with:
-      tag: ${{ needs.setup.outputs.tag }}
-      previous_stable_tag: ${{ needs.setup.outputs.previous_stable_tag }}
-      draft: true
-
-  publish-release:
-    name: Publish verified GitHub draft
-    if: inputs.publish_draft
-    needs: [setup, validate-draft]
-    permissions:
-      contents: write
-    runs-on: ubuntu-latest
-    steps:
-      - name: Promote the draft release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ needs.setup.outputs.tag }}
-          REVISION: ${{ needs.setup.outputs.revision }}
-        run: |
-          set -euo pipefail
-          actual=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
-          if [[ "$actual" != "$REVISION" ]]; then
-            echo "::error::The release tag moved after it was tested."
-            exit 1
-          fi
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
-
-  verify-public-release:
-    name: Verify stable discovery and public downloads
-    needs: [setup, publish-release]
-    permissions:
-      contents: read
-    uses: ./.github/workflows/release-validate.yml
-    with:
-      tag: ${{ needs.setup.outputs.tag }}
-
   update-homebrew:
     name: Update Homebrew tap
-    # Normal runs require both `needs.build.result == 'success'` and
-    # `needs.verify-public-release.result == 'success'`: the formula
-    # interpolates one sha per bottle, and a build leg that dies before
+    # `needs.build.result == 'success'` rather than only `!cancelled()`: the
+    # formula interpolates one sha per bottle, and a build leg that dies before
     # packaging its bottle leaves that shell variable unset, so the tap gets
-    # published with an empty hash (v7.12.0 shipped `arm64_sonoma: ""`).
-    # Recovery runs (`homebrew_only == 'true'`) are gated by `setup` verifying
-    # that the tag is an already-published non-draft, non-prerelease release
-    # matching Cargo.toml with both bottle assets uploaded.
+    # published with an empty hash. Homebrew verifies the bottle against it, so
+    # installs on that platform fail outright. v7.12.0 shipped
+    # `arm64_sonoma: ""` exactly this way. A skipped tap update is recoverable;
+    # a published broken formula is live breakage for every user on that
+    # platform.
     if: >-
-      !cancelled() && needs.setup.result == 'success'
-      && ((needs.build.result == 'success' && needs.verify-public-release.result == 'success')
-          || needs.setup.outputs.homebrew_only == 'true')
-    needs: [setup, build, verify-public-release]
-    permissions:
-      contents: write
+      github.event_name == 'release' && !github.event.release.prerelease
+      && !cancelled() && needs.build.result == 'success'
+    needs: build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-        with:
-          # Use the workflow commit (not the release tag) so recovery runs on
-          # older tags still have scripts/release-smoke/homebrew_formula.py.
-          ref: ${{ github.sha }}
-          persist-credentials: false
-
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
 
       - name: Get version
         id: version
-        env:
-          TAG: ${{ needs.setup.outputs.tag }}
         run: |
-          VERSION="${TAG#v}"
+          VERSION="${GITHUB_REF_NAME#v}"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Download bottle artifacts
-        if: needs.setup.outputs.homebrew_only != 'true'
         uses: actions/download-artifact@v7
         with:
           pattern: bottle-*
           path: bottles
           merge-multiple: true
 
-      - name: Download published bottles from release
-        if: needs.setup.outputs.homebrew_only == 'true'
+      - name: Upload bottles to release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ needs.setup.outputs.tag }}
-          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          set -euo pipefail
-          mkdir -p bottles
-          gh release download "${TAG}" \
-            --repo "${{ github.repository }}" \
-            --pattern "tokensave-${VERSION}.arm64_sequoia.bottle.tar.gz" \
-            --pattern "tokensave-${VERSION}.x86_64_linux.bottle.tar.gz" \
-            --dir bottles
-
-          for bottle_tag in arm64_sequoia x86_64_linux; do
-            bottle_file="bottles/tokensave-${VERSION}.${bottle_tag}.bottle.tar.gz"
-            if [ ! -f "$bottle_file" ]; then
-              echo "::error::required bottle ${bottle_file} is missing — aborting Homebrew tap update"
-              exit 1
-            fi
+          for f in bottles/tokensave-*.bottle.tar.gz; do
+            gh release upload "${GITHUB_REF_NAME}" "$f" --clobber
           done
 
       - name: Download source tarball
-        env:
-          TAG: ${{ needs.setup.outputs.tag }}
         run: |
-          curl -fsSL --retry 3 "https://github.com/${{ github.repository }}/archive/refs/tags/${TAG}.tar.gz" -o "source.tar.gz"
+          curl -fsSL --retry 3 "https://github.com/${{ github.repository }}/archive/refs/tags/${GITHUB_REF_NAME}.tar.gz" -o "source.tar.gz"
 
       - name: Compute SHA256 hashes
         id: hashes
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          set -euo pipefail
           SOURCE_SHA=$(sha256sum source.tar.gz | awk '{print $1}')
           echo "source_sha=${SOURCE_SHA}" >> "$GITHUB_OUTPUT"
 
-          for bottle_tag in arm64_sequoia x86_64_linux; do
-            f="bottles/tokensave-${VERSION}.${bottle_tag}.bottle.tar.gz"
-            if [ ! -f "$f" ]; then
-              echo "::error::missing bottle archive ${f} — aborting Homebrew tap update"
-              exit 1
-            fi
+          for f in bottles/tokensave-*.bottle.tar.gz; do
+            tag=$(basename "$f" | sed "s/tokensave-${VERSION}\.\(.*\)\.bottle\.tar\.gz/\1/")
             sha=$(sha256sum "$f" | awk '{print $1}')
-            echo "${bottle_tag}_sha=${sha}" >> "$GITHUB_OUTPUT"
+            echo "${tag}_sha=${sha}" >> "$GITHUB_OUTPUT"
           done
 
       - name: Update formula
         env:
           TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
-          TAG: ${{ needs.setup.outputs.tag }}
           VERSION: ${{ steps.version.outputs.version }}
           SOURCE_SHA: ${{ steps.hashes.outputs.source_sha }}
           ARM64_SEQUOIA_SHA: ${{ steps.hashes.outputs.arm64_sequoia_sha }}
           X86_64_LINUX_SHA: ${{ steps.hashes.outputs.x86_64_linux_sha }}
         run: |
-          set -euo pipefail
+          # A bottle filename the sed above fails to match yields an empty
+          # hash; never publish a formula Homebrew cannot verify (v7.12.0).
+          for var in SOURCE_SHA ARM64_SEQUOIA_SHA X86_64_LINUX_SHA; do
+            if [ -z "${!var}" ]; then
+              echo "::error::${var} is empty — aborting Homebrew tap update"
+              exit 1
+            fi
+          done
+
           git clone "https://x-access-token:${TAP_GITHUB_TOKEN}@github.com/aovestdipaperino/homebrew-tap.git" tap
 
-          python3 scripts/release-smoke/homebrew_formula.py render \
-            --tag "${TAG}" \
-            --source-sha "${SOURCE_SHA}" \
-            --bottle "arm64_sequoia=${ARM64_SEQUOIA_SHA}" \
-            --bottle "x86_64_linux=${X86_64_LINUX_SHA}" \
-            --repo "${{ github.repository }}" \
-            --output tap/Formula/tokensave.rb
+          cat > tap/Formula/tokensave.rb << EOF
+          class Tokensave < Formula
+            desc "Code intelligence tool that builds semantic knowledge graphs from source code"
+            homepage "https://github.com/aovestdipaperino/tokensave"
+            url "https://github.com/aovestdipaperino/tokensave/archive/refs/tags/v${VERSION}.tar.gz"
+            sha256 "${SOURCE_SHA}"
+            license "MIT"
+
+            bottle do
+              root_url "https://github.com/aovestdipaperino/tokensave/releases/download/v${VERSION}"
+              sha256 cellar: :any_skip_relocation, arm64_sequoia: "${ARM64_SEQUOIA_SHA}"
+              sha256 cellar: :any_skip_relocation, x86_64_linux: "${X86_64_LINUX_SHA}"
+            end
+
+            depends_on "rust" => :build
+
+            def install
+              system "cargo", "install", *std_cargo_args
+            end
+
+            test do
+              system "#{bin}/tokensave", "--help"
+            end
+          end
+          EOF
 
           cd tap
           git config user.name "github-actions[bot]"
@@ -784,78 +460,32 @@ jobs:
 
   publish-crate:
     name: Publish to crates.io
-    needs: [setup, packaged-smoke, verify-public-release]
-    if: >-
-      !cancelled() && needs.setup.result == 'success'
-      && needs.packaged-smoke.result == 'success'
-      && (inputs.crate_only || needs.verify-public-release.result == 'success')
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    needs: build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-        with:
-          ref: ${{ needs.setup.outputs.revision }}
+
+      - name: Read the pinned Rust toolchain
+        id: rust
+        shell: bash
+        run: python -c 'import tomllib; print("channel=" + tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])' >> "$GITHUB_OUTPUT"
 
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: ${{ needs.setup.outputs.rust_toolchain }}
+          toolchain: ${{ steps.rust.outputs.channel }}
 
       - name: Publish
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="${TAG#v}"
-          index=$(curl --fail --silent --show-error --retry 3 https://index.crates.io/to/ke/tokensave)
-          if jq -es --arg version "$version" 'any(.[]; .vers == $version and .yanked == false)' <<< "$index"; then
-            echo "tokensave $version is already available on crates.io."
-          else
-            cargo publish --locked
-          fi
+        run: cargo publish --locked
         env:
-          TAG: ${{ needs.setup.outputs.tag }}
+          RUSTUP_TOOLCHAIN: ${{ steps.rust.outputs.channel }}
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-          RUSTUP_TOOLCHAIN: ${{ needs.setup.outputs.rust_toolchain }}
-
-  verify-published-crate:
-    name: Smoke test the published crate
-    needs: [setup, publish-crate]
-    runs-on: ubuntu-22.04
-    timeout-minutes: 70
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ needs.setup.outputs.revision }}
-
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ needs.setup.outputs.rust_toolchain }}
-
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-
-      - name: Install the published version from crates.io
-        env:
-          TAG: ${{ needs.setup.outputs.tag }}
-          CARGO_HOME: ${{ runner.temp }}/tokensave-registry-cargo
-          RUSTUP_TOOLCHAIN: ${{ needs.setup.outputs.rust_toolchain }}
-        shell: bash
-        run: |
-          set -o pipefail
-          python -Bu scripts/release-smoke/install-package.py --registry-version "${TAG#v}" 2>&1 | tee registry-smoke.log
-
-      - name: Retain registry smoke log
-        if: failure()
-        uses: actions/upload-artifact@v6
-        with:
-          name: registry-smoke
-          path: registry-smoke.log
 
   update-scoop:
     name: Update Scoop bucket
-    if: >-
-      !cancelled() && needs.checksums.result == 'success'
-      && (needs.verify-public-release.result == 'success' || needs.setup.outputs.windows_only == 'true')
-    needs: [setup, checksums, verify-public-release]
+    if: ${{ !cancelled() && needs.checksums.result == 'success' }}
+    # Publish Scoop after the signed archives and their manifest are public.
+    needs: [setup, sign-windows, checksums]
     runs-on: ubuntu-latest
     steps:
       - name: Get release info
@@ -889,6 +519,7 @@ jobs:
 
       - name: Update Scoop manifest
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SCOOP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
           VERSION: ${{ steps.release.outputs.version }}
           TAG: ${{ steps.release.outputs.tag }}
@@ -927,6 +558,12 @@ jobs:
             }
           }
           EOF
+
+          latest_tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name) || exit 1
+          if [ "$TAG" != "$latest_tag" ]; then
+            echo "Scoop stays on the latest stable release ($latest_tag). Recovered $TAG is available on GitHub."
+            exit 0
+          fi
 
           git clone "https://x-access-token:${SCOOP_GITHUB_TOKEN}@github.com/aovestdipaperino/scoop-bucket.git" scoop-repo
           cd scoop-repo

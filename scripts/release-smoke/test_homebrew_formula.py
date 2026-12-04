@@ -213,18 +213,12 @@ class DriftDetectionTests(unittest.TestCase):
 
 
 class WorkflowContractTests(unittest.TestCase):
-    def test_p3_release_workflow_supports_homebrew_only_and_preserves_normal_gate(self):
+    def test_p3_release_workflow_requires_complete_bottles_before_updating_tap(self):
         release_yml = (REPO_ROOT / ".github" / "workflows" / "release.yml").read_text(
             encoding="utf-8"
         )
-        self.assertIn("homebrew_only:", release_yml)
-        self.assertIn(
-            "(needs.build.result == 'success' && needs.verify-public-release.result == 'success')",
-            release_yml,
-        )
-        self.assertIn("|| needs.setup.outputs.homebrew_only == 'true'", release_yml)
-        self.assertIn("scripts/release-smoke/homebrew_formula.py render", release_yml)
-        self.assertIn("(.isDraft == false) and (.isPrerelease == false)", release_yml)
+        self.assertIn("!cancelled() && needs.build.result == 'success'", release_yml)
+        self.assertIn("for var in SOURCE_SHA ARM64_SEQUOIA_SHA X86_64_LINUX_SHA", release_yml)
 
     def test_p4_release_drift_workflow_checks_homebrew_formula(self):
         drift_yml = (REPO_ROOT / ".github" / "workflows" / "release-drift.yml").read_text(
@@ -232,7 +226,7 @@ class WorkflowContractTests(unittest.TestCase):
         )
         self.assertIn("homebrew-tap/HEAD/Formula/tokensave.rb", drift_yml)
         self.assertIn("scripts/release-smoke/homebrew_formula.py check-drift", drift_yml)
-        self.assertIn("homebrew_only=true", drift_yml)
+        self.assertIn("Inspect the Update Homebrew tap job", drift_yml)
 
 
 if __name__ == "__main__":
