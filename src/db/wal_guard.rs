@@ -1,6 +1,6 @@
 //! Refuses `-wal` sidecars whose page size disagrees with the database.
 //!
-//! libSQL 0.9.30 bundles `SQLite` 3.45.1. Before 3.54.0, `SQLite` leaves the
+//! libSQL 0.10.0 bundles `SQLite` 3.47.0. Before 3.54.0, `SQLite` leaves the
 //! tail of a page buffer uninitialized when it reads a WAL frame that is
 //! smaller than the pager's page size, so crafted database and `-wal` files
 //! can make ordinary queries return stale process memory (CVE-2026-119375,

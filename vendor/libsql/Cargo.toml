@@ -12,7 +12,7 @@
 [package]
 edition = "2021"
 name = "libsql"
-version = "0.9.30"
+version = "0.10.0"
 authors = ["the libSQL authors"]
 build = false
 autolib = false
@@ -24,6 +24,7 @@ description = "The libSQL database library"
 readme = "README.md"
 license = "MIT"
 repository = "https://github.com/tursodatabase/libsql"
+resolver = "3"
 
 [package.metadata.cargo-udeps.ignore]
 normal = ["hyper-rustls"]
@@ -207,16 +208,16 @@ features = ["webpki-roots"]
 optional = true
 
 [dependencies.libsql-hrana]
-version = "0.9.30"
+version = "0.10.0"
 optional = true
 
 [dependencies.libsql-sys]
-version = "0.9.30"
+version = "0.10.0"
 optional = true
 default-features = true
 
 [dependencies.libsql_replication]
-version = "0.9.30"
+version = "0.10.0"
 optional = true
 
 [dependencies.parking_lot]

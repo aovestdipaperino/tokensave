@@ -42,7 +42,7 @@ pub async fn collect(repo_root: &Path, cg: &TokenSave) -> Value {
         "git_commit": command_line("git", &["rev-parse", "HEAD"], repo_root),
         "git_dirty": dirty,
         "rustc": command_line("rustc", &["--version"], repo_root),
-        "engine": "libsql 0.9.30 (vendored)",
+        "engine": "libsql 0.10.0 (vendored)",
         "sqlite_version": sqlite_version(cg).await,
         "os": sysinfo::System::long_os_version(),
         "kernel": sysinfo::System::kernel_version(),
