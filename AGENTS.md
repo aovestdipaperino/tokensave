@@ -94,7 +94,7 @@ Record this rule identically in both branches' `AGENTS.md` files.
   latest release added to `PATH`. Retain the Cargo medium/lite variants and
   the documented release archive table.
 - On `beta`, preserve installation directly from the beta branch:
-  `cargo install --git https://github.com/aovestdipaperino/tokensave.git --branch beta --locked --force`.
+  `cargo install --git https://github.com/tokensave-dev/tokensave-cli.git --branch beta --locked --force`.
   Retain the alternative of cloning `beta` and running
   `cargo build --release --locked` with the pinned toolchain, then adding
   the resulting binary to `PATH`, plus the source-based medium/lite variants.
@@ -145,7 +145,7 @@ overwritten.
   from upstream `master`, belong in the installation guide.
 - When moving or replacing documentation, carry over any unique, current
   guidance, update incoming links and indexes, and remove the superseded page
-  in the same change. See [the language guide feedback](https://github.com/aovestdipaperino/tokensave/pull/1131#issuecomment-7230363454).
+  in the same change. See [the language guide feedback](https://github.com/tokensave-dev/tokensave-cli/pull/1131#issuecomment-7230363454).
 - New guide pages use uppercase, hyphenated file names, a single `# Title`
   (the wiki page is named after it), and an entry in both the `wiki-sidebar`
   list in `docs/guide/README.md` and the README documentation table.

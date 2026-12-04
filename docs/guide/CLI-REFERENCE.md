@@ -110,7 +110,7 @@ another directory needs `--rebase-root`. Each document is checked against the
 current sources, including a hash comparison when the SCIP index contains
 document text. Stale, unindexed or malformed documents are skipped and
 counted. See the
-[SCIP evaluation](https://github.com/aovestdipaperino/tokensave/blob/master/docs/scip/README.md)
+[SCIP evaluation](https://github.com/tokensave-dev/tokensave-cli/blob/master/docs/scip/README.md)
 for the format mapping, limits, and write-enabled fixture experiment.
 
 ## Dependency advisory reachability

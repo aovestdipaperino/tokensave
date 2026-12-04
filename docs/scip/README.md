@@ -1,7 +1,7 @@
 # SCIP interoperability evaluation
 
 Research and prototype for
-[#1100](https://github.com/aovestdipaperino/tokensave/issues/1100): can a
+[#1100](https://github.com/tokensave-dev/tokensave-cli/issues/1100): can a
 [SCIP](https://github.com/sourcegraph/scip) index from a compiler-backed
 indexer improve tokensave's symbol resolution without replacing tree-sitter or
 making external tools mandatory?
@@ -431,7 +431,7 @@ checked by hand were all real binding errors:
 
 ### After the resolver fixes (#1109)
 
-The fallbacks were restricted in [#1109](https://github.com/aovestdipaperino/tokensave/issues/1109)
+The fallbacks were restricted in [#1109](https://github.com/tokensave-dev/tokensave-cli/issues/1109)
 and measured again on 2026-11-25 on Windows x86-64 with a debug `lite`
 build, before and after the change. rust-analyzer was 1.88.0, run on
 disposable copies of the same crates.io sources. Windows rust-analyzer writes
@@ -541,7 +541,7 @@ Proceed with SCIP as an **optional verifier first, importer second**:
    self-binding of delegating wrappers (`self.map.clear()`), associated types
    (`V::Value`), and type names that collide with enum variants. On the fixture
    the gap is `Type::new()` and `module::fn()` calls left unresolved. These
-   are tree-sitter-side fixes tracked in [#1109](https://github.com/aovestdipaperino/tokensave/issues/1109).
+   are tree-sitter-side fixes tracked in [#1109](https://github.com/tokensave-dev/tokensave-cli/issues/1109).
    The first round raised precision to 0.856 and 0.915 without losing call
    recall; see [After the resolver fixes](#after-the-resolver-fixes-1109).
 3. **Only then add an opt-in import**, as described in

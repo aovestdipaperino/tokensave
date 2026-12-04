@@ -1,6 +1,6 @@
 # Security audit — `tokensave`
 
-- **Repo:** `aovestdipaperino/tokensave` (origin)
+- **Repo:** `tokensave-dev/tokensave-cli` (origin)
 - **Date:** 2026-10-03
 - **Auditor:** Qwen (via Plank)
 

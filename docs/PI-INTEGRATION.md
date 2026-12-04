@@ -7,7 +7,7 @@ contribute a retrieval preference to Pi's per-run structured prompt. This is a
 concrete integration improvement, not a reproduced explanation of the user's
 reported routing drift. Add a conditional `tokensave_retrieval` section on each
 run; preserve native tools and existing interception. No Pi core change is needed.
-The prompt-guidance change merged into master in [#806](https://github.com/aovestdipaperino/tokensave/pull/806) at `4aff0e4fd1566e5120ecbd9f437938a9e441e9c4`; release publication has not been verified.
+The prompt-guidance change merged into master in [#806](https://github.com/tokensave-dev/tokensave-cli/pull/806) at `4aff0e4fd1566e5120ecbd9f437938a9e441e9c4`; release publication has not been verified.
 
 ## Repository and discussion record
 
@@ -15,7 +15,7 @@ Inspected on 2026-10-26:
 
 | Item | State |
 | --- | --- |
-| Tokensave | `/home/andrea-tontini/repository/tokensave`, origin `git@github.com:aovestdipaperino/tokensave.git`, branch `feat/caveman-compatibility`, HEAD `3386487385adec22863abf2bafc4b862e972d6cb`, package and installed executable 7.16.0 |
+| Tokensave | `/home/andrea-tontini/repository/tokensave`, origin `git@github.com:tokensave-dev/tokensave-cli.git`, branch `feat/caveman-compatibility`, HEAD `3386487385adec22863abf2bafc4b862e972d6cb`, package and installed executable 7.16.0 |
 | Pi | `/home/andrea-tontini/repository/pi`, origin `git@github.com:atontini/pi.git`, branch `main`, HEAD `d5b3de22d0e24a3e9c38a9410d3329b099717283`, package 1.4.0; clean checkout, no executable on PATH or default `~/.pi` directory |
 | Initial local changes | Tokensave initially reported modified `CHANGELOG.md` and `Cargo.lock`; subsequent status/diff showed both clean before edits here. No reset, stash, checkout, or lockfile edit was performed. |
 | Instructions | Both repositories' root AGENTS.md and CONTRIBUTING.md inspected; no Pi files changed. |
@@ -24,8 +24,8 @@ Related implementation status and dependencies:
 
 | Work | Scope and actual status | Validation / remaining work |
 | --- | --- | --- |
-| [Tokensave #795](https://github.com/aovestdipaperino/tokensave/pull/795), Refs #792, #793, #794 | Merged into master at `7902709e97cddf9fed72802bb19c224482ba52a3`: direct exposure, rules overlay, guardrail/accounting extension, Pi accounting. Already in the inspected checkout. | PR records Rust tests and scratch CLI checks, but no live Pi session. This patch depends on its managed extension installer. |
-| [User report](https://github.com/aovestdipaperino/tokensave/pull/795#issuecomment-6404287271) | Anecdotal savings and return to grep/read; no model/version, task, or trace supplied. | No reproducible savings comparison or task-correctness evidence. |
+| [Tokensave #795](https://github.com/tokensave-dev/tokensave-cli/pull/795), Refs #792, #793, #794 | Merged into master at `7902709e97cddf9fed72802bb19c224482ba52a3`: direct exposure, rules overlay, guardrail/accounting extension, Pi accounting. Already in the inspected checkout. | PR records Rust tests and scratch CLI checks, but no live Pi session. This patch depends on its managed extension installer. |
+| [User report](https://github.com/tokensave-dev/tokensave-cli/pull/795#issuecomment-6404287271) | Anecdotal savings and return to grep/read; no model/version, task, or trace supplied. | No reproducible savings comparison or task-correctness evidence. |
 | [Pi #11410](https://github.com/earendil-works/pi/issues/11410) | Closed as not planned/untriaged; design question, no implementation. Pi's contribution gate auto-closes new contributors' issues; closure alone is not an API verdict. | No maintainer architectural recommendation established. |
 | [Mirror #1105](https://github.com/bramburn/pi/issues/1105) | Open investigation checklist; not an implemented fix. | No dependency on a fork/core change is justified. |
 | This patch | Tokensave-only conditional prompt section, focused tests and documentation; prepared on `fix/pi-retrieval-guidance` from master `78c83c2d596b8117c30daf4b188827b1682e956d`. Merge status is recorded in the associated PR. | Deterministic validation below; actual model routing and live adapter/compaction evaluation remain. |
@@ -269,12 +269,12 @@ in the follow-up section below; no release publication is inferred.
 
 | Issues / PRs | Scope and verified status | Validation / dependencies / remaining work |
 | --- | --- | --- |
-| [#792](https://github.com/aovestdipaperino/tokensave/issues/792), [#793](https://github.com/aovestdipaperino/tokensave/issues/793), [#794](https://github.com/aovestdipaperino/tokensave/issues/794) / [#795](https://github.com/aovestdipaperino/tokensave/pull/795) | Exposure, managed extension, accounting merged into master at [7902709](https://github.com/aovestdipaperino/tokensave/commit/7902709e97cddf9fed72802bb19c224482ba52a3). | Existing implementation retained; original PR validation is linked above. Open issue text claiming nothing merged is outdated. |
-| [#806](https://github.com/aovestdipaperino/tokensave/pull/806) | Structured prompt guidance merged into master at [4aff0e4](https://github.com/aovestdipaperino/tokensave/commit/4aff0e4fd1566e5120ecbd9f437938a9e441e9c4). | Deterministic guidance tests; real-model routing remains unmeasured. |
-| [#807](https://github.com/aovestdipaperino/tokensave/pull/807) | Offline lifecycle/compaction tests merged into master at [f82ce87](https://github.com/aovestdipaperino/tokensave/commit/f82ce87c73861f5e4c1f898965675c19da7d4a46). | Real Pi harness with faux provider; does not satisfy real-model evaluation. |
-| [#833](https://github.com/aovestdipaperino/tokensave/issues/833) | [PR #837](https://github.com/aovestdipaperino/tokensave/pull/837), merged into master at [954e94a](https://github.com/aovestdipaperino/tokensave/commit/954e94a0335a18f8d36e648a7f250fda036ea3ab): separate scope reporting, unknown-exposure rejection, override warnings, metadata-only index discovery and explicit runtime observation limits. | Regression fixtures cover conflicts, ancestor/global overrides and no-write index checks; existing fixtures cover healthy/missing/stale installs. No live-session inspection mechanism added; runtime remains unverified. |
-| [#832](https://github.com/aovestdipaperino/tokensave/issues/832) | Issue and PR #838 closed as not planned without merging. | Proposed runner/tests are excluded from #839; no real-model result was obtained. |
-| [#834](https://github.com/aovestdipaperino/tokensave/issues/834) | Conditional read interception not implemented. | Explicitly depends on #832 demonstrating unnecessary reads. Native reads remain available; implementing enforcement without evidence would violate the issue's prerequisite. |
+| [#792](https://github.com/tokensave-dev/tokensave-cli/issues/792), [#793](https://github.com/tokensave-dev/tokensave-cli/issues/793), [#794](https://github.com/tokensave-dev/tokensave-cli/issues/794) / [#795](https://github.com/tokensave-dev/tokensave-cli/pull/795) | Exposure, managed extension, accounting merged into master at [7902709](https://github.com/tokensave-dev/tokensave-cli/commit/7902709e97cddf9fed72802bb19c224482ba52a3). | Existing implementation retained; original PR validation is linked above. Open issue text claiming nothing merged is outdated. |
+| [#806](https://github.com/tokensave-dev/tokensave-cli/pull/806) | Structured prompt guidance merged into master at [4aff0e4](https://github.com/tokensave-dev/tokensave-cli/commit/4aff0e4fd1566e5120ecbd9f437938a9e441e9c4). | Deterministic guidance tests; real-model routing remains unmeasured. |
+| [#807](https://github.com/tokensave-dev/tokensave-cli/pull/807) | Offline lifecycle/compaction tests merged into master at [f82ce87](https://github.com/tokensave-dev/tokensave-cli/commit/f82ce87c73861f5e4c1f898965675c19da7d4a46). | Real Pi harness with faux provider; does not satisfy real-model evaluation. |
+| [#833](https://github.com/tokensave-dev/tokensave-cli/issues/833) | [PR #837](https://github.com/tokensave-dev/tokensave-cli/pull/837), merged into master at [954e94a](https://github.com/tokensave-dev/tokensave-cli/commit/954e94a0335a18f8d36e648a7f250fda036ea3ab): separate scope reporting, unknown-exposure rejection, override warnings, metadata-only index discovery and explicit runtime observation limits. | Regression fixtures cover conflicts, ancestor/global overrides and no-write index checks; existing fixtures cover healthy/missing/stale installs. No live-session inspection mechanism added; runtime remains unverified. |
+| [#832](https://github.com/tokensave-dev/tokensave-cli/issues/832) | Issue and PR #838 closed as not planned without merging. | Proposed runner/tests are excluded from #839; no real-model result was obtained. |
+| [#834](https://github.com/tokensave-dev/tokensave-cli/issues/834) | Conditional read interception not implemented. | Explicitly depends on #832 demonstrating unnecessary reads. Native reads remain available; implementing enforcement without evidence would violate the issue's prerequisite. |
 
 The separate Oh My Pi parity issue #822 concerns another integration and is not
 treated as a Pi implementation issue here.
@@ -312,9 +312,9 @@ historical planning notes above.
 
 | Work | Actual scope / status | Validation and remaining work |
 | --- | --- | --- |
-| [#833](https://github.com/aovestdipaperino/tokensave/issues/833) / [#837](https://github.com/aovestdipaperino/tokensave/pull/837) | Diagnostics merged into master at [954e94a](https://github.com/aovestdipaperino/tokensave/commit/954e94a0335a18f8d36e648a7f250fda036ea3ab); issue closed with maintainer permission | 34 Pi tests, formatting and Clippy passed; two documented workspace/environment failures; runtime observation remains unverified |
-| [#832](https://github.com/aovestdipaperino/tokensave/issues/832) / [#838](https://github.com/aovestdipaperino/tokensave/pull/838) | Issue closed as not planned; PR closed without merging | Proposed real-model runner and its tests are excluded from #839. No real-model result or delivery to master is claimed |
-| [#834](https://github.com/aovestdipaperino/tokensave/issues/834) / [#839](https://github.com/aovestdipaperino/tokensave/pull/839) | Standalone read-only evidence assessment prepared for master; no dependency on merging #838 | Ten assessment tests cover the fallback matrix, interface names, provenance and repeated evidence. Real-model evidence is absent, so the recorded decision is defer and interception stays disabled |
+| [#833](https://github.com/tokensave-dev/tokensave-cli/issues/833) / [#837](https://github.com/tokensave-dev/tokensave-cli/pull/837) | Diagnostics merged into master at [954e94a](https://github.com/tokensave-dev/tokensave-cli/commit/954e94a0335a18f8d36e648a7f250fda036ea3ab); issue closed with maintainer permission | 34 Pi tests, formatting and Clippy passed; two documented workspace/environment failures; runtime observation remains unverified |
+| [#832](https://github.com/tokensave-dev/tokensave-cli/issues/832) / [#838](https://github.com/tokensave-dev/tokensave-cli/pull/838) | Issue closed as not planned; PR closed without merging | Proposed real-model runner and its tests are excluded from #839. No real-model result or delivery to master is claimed |
+| [#834](https://github.com/tokensave-dev/tokensave-cli/issues/834) / [#839](https://github.com/tokensave-dev/tokensave-cli/pull/839) | Standalone read-only evidence assessment prepared for master; no dependency on merging #838 | Ten assessment tests cover the fallback matrix, interface names, provenance and repeated evidence. Real-model evidence is absent, so the recorded decision is defer and interception stays disabled |
 
 The [assessment protocol](../scripts/pi-eval/READ-ROUTING.md) documents the
 retained scope and input format; [validation](../scripts/pi-eval/VALIDATION.md)

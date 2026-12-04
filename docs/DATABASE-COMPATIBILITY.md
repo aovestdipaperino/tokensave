@@ -105,4 +105,4 @@ The global accounting API retains its optional/best-effort contract and prints
 a diagnostic before returning unavailable on an incompatible database.
 
 Refs #835. Implementation and validation status are tracked in
-[issue #835](https://github.com/aovestdipaperino/tokensave/issues/835).
+[issue #835](https://github.com/tokensave-dev/tokensave-cli/issues/835).

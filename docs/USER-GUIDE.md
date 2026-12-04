@@ -59,7 +59,7 @@ cargo install tokensave --no-default-features    # lite tier only
 
 **Prebuilt binaries:**
 
-Download from the [latest release](https://github.com/aovestdipaperino/tokensave/releases/latest) and place the binary somewhere on your `PATH`. Archives are available for macOS (Apple Silicon), Linux (x86_64 and ARM64), and Windows (x86_64).
+Download from the [latest release](https://github.com/tokensave-dev/tokensave-cli/releases/latest) and place the binary somewhere on your `PATH`. Archives are available for macOS (Apple Silicon), Linux (x86_64 and ARM64), and Windows (x86_64).
 
 ---
 
@@ -2013,7 +2013,7 @@ binary when you want the configured path to be durable.
 
 ### Getting help
 
-If you run into something not covered here, check the [GitHub repository](https://github.com/aovestdipaperino/tokensave) or open an issue.
+If you run into something not covered here, check the [GitHub repository](https://github.com/tokensave-dev/tokensave-cli) or open an issue.
 
 ## Database channel compatibility
 
@@ -2048,4 +2048,4 @@ and reproduction steps, see [the integration contract](graphify/README.md).
 Graphify writes `graph.html` beside its input JSON and uses external JavaScript
 assets, so keep each visualization in a dedicated disposable export directory.
 Document enrichment and production rollout remain conditional on the quality
-and resource assessment tracked in [#791](https://github.com/aovestdipaperino/tokensave/issues/791).
+and resource assessment tracked in [#791](https://github.com/tokensave-dev/tokensave-cli/issues/791).

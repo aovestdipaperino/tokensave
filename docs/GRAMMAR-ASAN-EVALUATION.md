@@ -1,6 +1,6 @@
 # Grammar ASan evaluation
 
-Tracking issue: [#958](https://github.com/aovestdipaperino/tokensave/issues/958).
+Tracking issue: [#958](https://github.com/tokensave-dev/tokensave-cli/issues/958).
 Reproduction and bounds: [runner guide](../scripts/grammar-asan/README.md).
 
 ## Scope
@@ -12,7 +12,7 @@ the same corpus. It does not run extraction, mutate a production index or use
 the production worker subprocesses.
 
 This direct-parser audit complements the extraction-path harness proposed in
-[PR #1005](https://github.com/aovestdipaperino/tokensave/pull/1005), which was open
+[PR #1005](https://github.com/tokensave-dev/tokensave-cli/pull/1005), which was open
 and had no Linux execution result when checked on 2026-11-14. It adds no CI
 workflow. Normal production builds, dependency versions, parser flags and
 worker containment are unchanged.

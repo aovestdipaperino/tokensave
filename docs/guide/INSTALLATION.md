@@ -12,14 +12,14 @@ Choose one installation method:
 | macOS (Homebrew) | `brew install aovestdipaperino/tap/tokensave` |
 | Windows (Scoop) | `scoop bucket add tokensave https://github.com/aovestdipaperino/scoop-bucket`<br>`scoop install tokensave` |
 
-You can also download a [prebuilt binary](https://github.com/aovestdipaperino/tokensave/releases/latest) and add it to your `PATH`.
+You can also download a [prebuilt binary](https://github.com/tokensave-dev/tokensave-cli/releases/latest) and add it to your `PATH`.
 
 ### Installing from upstream master
 
 To install the latest unreleased code directly from the upstream `master` branch instead of the published crates.io release:
 
 ```bash
-cargo install --git https://github.com/aovestdipaperino/tokensave.git --branch master --locked --force
+cargo install --git https://github.com/tokensave-dev/tokensave-cli.git --branch master --locked --force
 ```
 
 This builds the current `master` branch from source. It may include changes not yet published in a stable release and requires the Rust toolchain.
@@ -51,15 +51,15 @@ After installing, connect your agent with `tokensave install` (see
 
 ## Trying the beta
 
-The [beta branch](https://github.com/aovestdipaperino/tokensave/tree/beta) has new,
+The [beta branch](https://github.com/tokensave-dev/tokensave-cli/tree/beta) has new,
 improved queries, including optimized search ranking, graph analysis, and
-indexing cleanup. See the [beta changelog](https://github.com/aovestdipaperino/tokensave/blob/beta/CHANGELOG.md)
+indexing cleanup. See the [beta changelog](https://github.com/tokensave-dev/tokensave-cli/blob/beta/CHANGELOG.md)
 for details.
 
 Install it from source:
 
 ```bash
-cargo install --git https://github.com/aovestdipaperino/tokensave.git --branch beta --locked --force
+cargo install --git https://github.com/tokensave-dev/tokensave-cli.git --branch beta --locked --force
 ```
 
 For builds with isolated beta storage, follow the

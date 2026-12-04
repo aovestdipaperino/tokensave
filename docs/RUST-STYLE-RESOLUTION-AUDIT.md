@@ -1,8 +1,8 @@
 # Resolution style audit
 
-Refs [#912](https://github.com/aovestdipaperino/tokensave/issues/912).
+Refs [#912](https://github.com/tokensave-dev/tokensave-cli/issues/912).
 This manual-review pass is published and ready for review as
-[PR #1029](https://github.com/aovestdipaperino/tokensave/pull/1029), targeting
+[PR #1029](https://github.com/tokensave-dev/tokensave-cli/pull/1029), targeting
 `master` from `atontini:refactor/resolution-style-audit`, and remains unmerged.
 `beta` is excluded. The
 [consolidated audit record](https://github.com/atontini/tokensave/blob/refactor/context-style-audit/docs/RUST-STYLE-AUDIT.md)

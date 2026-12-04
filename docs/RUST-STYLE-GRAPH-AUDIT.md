@@ -1,9 +1,9 @@
 # Graph Rust style audit
 
-Module-scoped continuation of [#912](https://github.com/aovestdipaperino/tokensave/issues/912),
+Module-scoped continuation of [#912](https://github.com/tokensave-dev/tokensave-cli/issues/912),
 reviewed on 2026-11-16. Scope: the seven files under `src/graph/`, including
 inline tests. This candidate is published and ready for review as
-[PR #1028](https://github.com/aovestdipaperino/tokensave/pull/1028), targeting
+[PR #1028](https://github.com/tokensave-dev/tokensave-cli/pull/1028), targeting
 `master` from `atontini:refactor/graph-style-audit`, and remains unmerged;
 it does not establish repository-wide compliance.
 
@@ -38,7 +38,7 @@ claimed.
 
 ## Separate functional finding
 
-[Issue #1026](https://github.com/aovestdipaperino/tokensave/issues/1026) tracks
+[Issue #1026](https://github.com/tokensave-dev/tokensave-cli/issues/1026) tracks
 `acyclicity_score` counting a one-way bridge between two cyclic SCCs as a cyclic
 edge. The parent audit reproduced this with a direct pinned-Rust harness.
 That issue is pending and intentionally not fixed by this style candidate.

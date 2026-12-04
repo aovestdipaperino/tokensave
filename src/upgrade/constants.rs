@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 /// Upstream GitHub repository slug (`owner/name`).
-pub(super) const GITHUB_REPO: &str = "aovestdipaperino/tokensave";
+pub(super) const GITHUB_REPO: &str = "tokensave-dev/tokensave-cli";
 
 /// Default GitHub REST API base URL.
 pub(super) const GITHUB_API_BASE: &str = "https://api.github.com";
@@ -17,7 +17,7 @@ pub(super) const CRATES_IO_API_URL: &str = "https://crates.io/api/v1/crates/toke
 pub(super) const CRATES_IO_USER_AGENT: &str = concat!(
     "tokensave/",
     env!("CARGO_PKG_VERSION"),
-    " (+https://github.com/aovestdipaperino/tokensave)"
+    " (+https://github.com/tokensave-dev/tokensave-cli)"
 );
 
 /// Standard `User-Agent` header for GitHub release requests.

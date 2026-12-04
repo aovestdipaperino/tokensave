@@ -1,6 +1,6 @@
 # Database recovery
 
-Tracking: [issue #864](https://github.com/aovestdipaperino/tokensave/issues/864).
+Tracking: [issue #864](https://github.com/tokensave-dev/tokensave-cli/issues/864).
 This document describes the implementation candidate in PR #861 and its limits;
 it does not describe a published release.
 
@@ -64,7 +64,7 @@ failed-migration rebuild path retains its existing behavior.
 
 | Work | Status and dependencies | Validation and remaining work |
 | --- | --- | --- |
-| [PR #861](https://github.com/aovestdipaperino/tokensave/pull/861), refs #864 | Open, unmerged contract and runtime recovery candidate on upstream `test/crash-recovery-contract`, targeting `master`; checked 2026-10-29 | Linux lite recovery suite: 23 passed; default `cargo test --workspace --locked` passed (including 3,143 integration tests); broader contract coverage remains outstanding below |
+| [PR #861](https://github.com/tokensave-dev/tokensave-cli/pull/861), refs #864 | Open, unmerged contract and runtime recovery candidate on upstream `test/crash-recovery-contract`, targeting `master`; checked 2026-10-29 | Linux lite recovery suite: 23 passed; default `cargo test --workspace --locked` passed (including 3,143 integration tests); broader contract coverage remains outstanding below |
 
 `tests/corruption_test.rs` includes a subprocess that commits a row, leaves a
 second row uncommitted and exits without running destructors. Its parent

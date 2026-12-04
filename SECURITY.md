@@ -5,7 +5,7 @@
 If you discover a security vulnerability in tokensave, please report it responsibly:
 
 - **Email:** enzinol@gmail.com
-- **GitHub:** Open a [private security advisory](https://github.com/aovestdipaperino/tokensave/security/advisories/new)
+- **GitHub:** Open a [private security advisory](https://github.com/tokensave-dev/tokensave-cli/security/advisories/new)
 
 Please do **not** open a public issue for security vulnerabilities. We aim to acknowledge reports within 48 hours and provide a fix or mitigation plan within 7 days.
 
@@ -98,7 +98,7 @@ tokensave's own output while indexing and syncing, and `tokensave status` (inclu
 
 ### Self-update integrity
 
-`tokensave upgrade` downloads pre-built binaries from [GitHub Releases](https://github.com/aovestdipaperino/tokensave/releases). The upgrade process:
+`tokensave upgrade` downloads pre-built binaries from [GitHub Releases](https://github.com/tokensave-dev/tokensave-cli/releases). The upgrade process:
 
 - Downloads from the same release channel (stable/beta) currently installed
 - Replaces the running binary in place via `self-replace`

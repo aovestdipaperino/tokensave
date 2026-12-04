@@ -75,7 +75,7 @@ identifies the shared build directory and audit. Keep all referenced evaluation
 directories until inspection is complete and use only one evaluator per cache.
 
 This runner is manual and adds no CI workflow. The extraction-path harness in
-[PR #1005](https://github.com/aovestdipaperino/tokensave/pull/1005) tests TokenSave's
+[PR #1005](https://github.com/tokensave-dev/tokensave-cli/pull/1005) tests TokenSave's
 extractors and optional real corpora. This audit complements that scope by
 parsing raw bytes directly with every grammar, calibrating native ASan and
 checking the objects linked into its driver. Neither run substitutes for the

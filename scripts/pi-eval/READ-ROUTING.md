@@ -1,7 +1,7 @@
 # Conditional native-read routing assessment (Refs #834)
 
 **Current decision: defer enforcement.** The proposed real-model test runner in
-[PR #838](https://github.com/aovestdipaperino/tokensave/pull/838) and its issue #832
+[PR #838](https://github.com/tokensave-dev/tokensave-cli/pull/838) and its issue #832
 were closed as not planned without merging. That runner is excluded from this
 standalone assessment. No working model was discoverable in this environment. There are no real-model
 traces demonstrating repeated unnecessary indexed-source reads. Pi's native
