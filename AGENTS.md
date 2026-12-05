@@ -17,6 +17,13 @@ same pointer files on `master` and `beta`.
   repository. This rule applies to every fork. Use a work branch instead of
   working directly on `master`, unless the user explicitly requests a direct
   commit.
+- Push every modification to the user's fork, never to a branch in a
+  `tokensave-dev` repository. This includes new work, follow-up commits and
+  fixes to an existing pull request whose branch lives in `tokensave-dev`:
+  push the fix to a branch in the fork and open a pull request from there (or
+  a pull request against the original branch), instead of pushing to the
+  `tokensave-dev` branch. The only exception is an explicit request for a
+  direct upstream push, described below.
 - When the user explicitly requests a direct upstream push, push the intended
   commit to the requested branch in `tokensave-dev/tokensave`. Use a
   fast-forward push and skip the fork and pull request workflow.
@@ -44,6 +51,66 @@ same pointer files on `master` and `beta`.
   mixed tasks at the repository boundary.
 - Do not disclose non-public repository names, URLs, or internal tracking
   references in public issues, pull requests, comments, commits, or documentation.
+
+## Engine work belongs in tokensave-core
+
+The code intelligence engine moves to
+[tokensave-core](https://github.com/tokensave-dev/tokensave-core), which this
+CLI consumes as an exact crates.io dependency (#1312, PR #1318). Implement new
+features, bug fixes and regression tests for engine elements in
+tokensave-core, not in this repository. Engine elements are:
+
+- language extraction, extractors, tree-sitter grammars and vendored grammars;
+- cross-file reference resolution;
+- the database layer: connection, schema, migrations, channel compatibility,
+  WAL guard and query methods;
+- graph algorithms and queries, context assembly and ranking;
+- indexing, incremental sync, watch scoping and state-directory resolution;
+- grep annotation lookups and the Open Knowledge Format engine;
+- the `TokenSave` facade and the engine API and host contract.
+
+Rules:
+
+- Do not add, copy or patch engine logic here, even as a temporary
+  workaround. Fix it in tokensave-core and consume the fix through a new core
+  release. Use core's public API from this repository.
+- This repository owns the CLI commands, MCP server, transport, tool
+  definitions and handlers, agent integrations, git hooks, accounting,
+  upgrades, telemetry, packaging and releases. Engine changes that these
+  need start in tokensave-core.
+- For a change that crosses the boundary, land the core change with its
+  tests first, publish the core crate, then update the exact version and
+  lockfile here with the CLI integration tests. Open one pull request per
+  repository and link them to each other.
+- Track an issue that covers both repositories in this repository only. The
+  tokensave-cli issue is the single source of truth for the change's scope,
+  status, linked pull requests and summaries. Do not open a duplicate issue in
+  tokensave-core; reference this one from the core pull request as
+  `Refs tokensave-dev/tokensave-cli#N`. tokensave-core's `AGENTS.md` carries
+  the same rule.
+- Follow the fork workflow in both repositories. When it is unclear which
+  repository a change belongs to, ask the maintainer before implementing it.
+
+### Work on tokensave-core from its own checkout
+
+When a task moves to tokensave-core and TokenSave is installed, move the
+agent session to a local tokensave-core checkout before exploring or editing
+engine code, so TokenSave keeps serving the graph of the code being changed.
+The MCP server, hooks and freshness checks of a session started here cover
+this repository only, so engine code read from here comes from a stale or
+missing index.
+
+- Start or switch the session in the tokensave-core checkout (for example, a
+  new agent session opened in that directory, or the agent's own worktree or
+  project-switching feature). Clone the contributor's fork of tokensave-core
+  if no checkout exists.
+- If the checkout has no index yet, initialize it with `tokensave init` there
+  before relying on TokenSave tools.
+- If the session cannot move, pass the checkout's absolute path as
+  `graph_root` to the TokenSave tools instead, and say that the index of the
+  other project is not kept fresh by this session's hooks.
+- Return to this repository for the CLI side of a change that crosses the
+  boundary. tokensave-core's `AGENTS.md` carries the reverse rule.
 
 ## Keeping agent guidance current
 
@@ -305,6 +372,24 @@ contributor-facing version is in
   appropriate constants module, or record why an inline value is preferable.
   Check that constants modules stay compact and logically grouped.
 
+## Feature toggles belong in configuration
+
+Control a new feature or behavior that users can switch on or off with a
+setting in the user configuration (`~/.tokensave/config.toml`, read through
+`src/user_config.rs`), not with a new CLI option. Follow the existing
+settings such as `auto_init`, `caveman_compatibility` and
+`upgrade_prerelease`:
+
+- Give the setting a safe default, usually off for new or riskier behavior,
+  and document it in the matching settings table in
+  `docs/guide/CLI-REFERENCE.md` and in the guide page for the feature.
+- When a single run needs to change it (scripts, CI, tests), add a
+  `TOKENSAVE_`-prefixed environment variable that overrides the setting
+  through `config::env_bool_override`, and list it under "Setup and
+  environment" below.
+- Do not add a CLI flag as the only way to turn a feature on. Keep
+  existing flags unless a change deliberately removes them.
+
 ## Rust style guide (master only)
 
 TokenSave has adopted [Google's Rust Style Guide](https://google.github.io/styleguide/rustguide.html)
@@ -521,6 +606,7 @@ integration tests. See [the integration guide](docs/TOKENSAVE-CORE.md).
 - `TOKENSAVE_AUTO_TRACK` — per-run override of the `auto_track` config field (truthy values enable; `0`/`false`/`no`/`off`/empty disable).
 - `TOKENSAVE_HOOK_DEBUG` — makes the `post-checkout` hook and `branch add --if-enabled` explain skipped actions on stderr and in `.tokensave/hook-debug.log` (initialized projects only; restarts at 256 KiB). Off by default so hooks stay quiet.
 - `TOKENSAVE_CAVEMAN_COMPATIBILITY` — per-run override of the user-level `caveman_compatibility` setting (default off; same parsing as `TOKENSAVE_AUTO_TRACK`).
+- `TOKENSAVE_UPGRADE_PRERELEASE` — per-run override of the user-level `upgrade_prerelease` setting (#1319; default off; same parsing as `TOKENSAVE_AUTO_TRACK`). When on, `tokensave upgrade` installs a newer release candidate without asking.
 - `TOKENSAVE_AUTO_INIT` — per-run override of the user-level `auto_init` setting in `~/.tokensave/config.toml` (same parsing as `TOKENSAVE_AUTO_TRACK`).
 - `TOKENSAVE_MANAGE_PERMISSIONS` — per-run override of the user-level `manage_permissions` setting (#1067; same parsing). When off, every agent integration leaves its tool approvals (Claude `permissions.allow`, Codex `approval_mode`, Gemini/Qwen `trust`, Kiro `allowedTools`) alone; check `crate::agents::permissions_management_enabled` before writing or removing one.
 - `TOKENSAVE_USER_CONFIG_DIR` — optional absolute override for machine configuration files and locks, used by isolated release smoke runs. Set the agent home separately for isolated integration configuration.
@@ -540,5 +626,5 @@ integration tests. See [the integration guide](docs/TOKENSAVE-CORE.md).
 - **Multi-agent work assumes git worktrees.** tokensave detects nested worktrees and serves the correct branch graph; changes accumulate independently and reconcile via merge/rebase.
 - **`codegraph` is a git submodule** (`codegraph/`), not part of the crate.
 - **`test-transport` feature** adds test-only JSON-RPC transport hooks in `src/mcp/`.
-- **Release workflow** reads the Rust pin from the selected commit. Publishing a stable GitHub release triggers the build and distribution jobs. For Windows recovery, dispatch Release with the already-published stable tag. SignPath requires separate approval for x64 and ARM64. The workflow adds both archive checksums to the existing manifest and updates Scoop for the latest stable release. Beta installs from the `beta` branch.
+- **Release workflow** reads the Rust pin from the selected commit. Publishing a stable GitHub release triggers the build and distribution jobs. For Windows recovery, dispatch Release with the already-published stable tag. SignPath requires separate approval for x64 and ARM64. The workflow adds both archive checksums to the existing manifest and updates Scoop for the latest stable release. A GitHub prerelease with a matching SemVer prerelease tag (for example `v8.0.0-rc.1`) builds `tokensave-beta-<tag>-<platform>` release candidate archives, `SHA256SUMS` and a prerelease crate, but never updates Homebrew or Scoop (#1320); see [docs/RELEASE-SMOKE.md](docs/RELEASE-SMOKE.md#release-candidates). The `beta` branch still installs from source.
 - **Release preflight.** Run the separate [Packaged release smoke](docs/RELEASE-SMOKE.md) workflow before publishing. Release drift checks crates.io, GitHub releases and the Homebrew tap.

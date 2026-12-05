@@ -58,12 +58,14 @@ where
         config.previous_version.clone()
     };
     let upgrade_detected = previous_version != running;
-    let transition_needs_reinstall = upgrade_detected
-        && (crate::cloud::is_newer_minor_version(&previous_version, running)
-            || crate::cloud::is_newer_minor_version(running, &previous_version));
+    // Switching between a release candidate and a stable release counts as a
+    // minor transition, so 7.19.0 -> 8.0.0-rc.1 -> 8.0.0 reinstalls (#1319).
+    let transition_needs_reinstall =
+        upgrade_detected && crate::cloud::crosses_minor_or_channel(&previous_version, running);
     let external_upgrade_needs_reinstall = !upgrade_detected
         && (config.last_installed_version.is_empty()
-            || crate::cloud::is_newer_version(&config.last_installed_version, running));
+            || crate::cloud::compare_versions(&config.last_installed_version, running)
+                == Some(std::cmp::Ordering::Less));
     let needs_reinstall = transition_needs_reinstall || external_upgrade_needs_reinstall;
 
     if config.installed_agents.is_empty() || running.is_empty() || !needs_reinstall {
@@ -678,6 +680,53 @@ mod resync_tests {
         assert_eq!(calls, 0);
         assert!(outcome.changed);
         assert_eq!(config.previous_version, "7.4.2");
+    }
+
+    #[test]
+    fn release_candidate_transitions_reinstall() {
+        for (previous, running) in [
+            ("7.19.0", "8.0.0-rc.1"),
+            ("8.0.0-rc.3", "8.0.0"),
+            ("7.19.0", "8.0.0"),
+        ] {
+            let mut config = upgraded_config();
+            config.previous_version = previous.to_string();
+            let mut calls = 0;
+            let outcome = resync_installed_agents(
+                &mut config,
+                running,
+                |_| true,
+                |_| {
+                    calls += 1;
+                    true
+                },
+            );
+            assert!(outcome.ran, "{previous} -> {running} should reinstall");
+            assert!(calls > 0);
+            assert_eq!(config.previous_version, running);
+            assert_eq!(config.last_installed_version, running);
+        }
+    }
+
+    #[test]
+    fn release_candidate_to_next_candidate_does_not_reinstall() {
+        let mut config = upgraded_config();
+        config.last_installed_version = "8.0.0-rc.1".to_string();
+        config.previous_version = "8.0.0-rc.1".to_string();
+        let outcome = resync_installed_agents(&mut config, "8.0.0-rc.2", |_| true, |_| true);
+        assert!(!outcome.ran);
+        assert_eq!(config.previous_version, "8.0.0-rc.2");
+    }
+
+    #[test]
+    fn external_upgrade_from_release_candidate_reinstalls() {
+        // Installed by a package manager: no `previous_version` handoff.
+        let mut config = upgraded_config();
+        config.last_installed_version = "8.0.0-rc.4".to_string();
+        config.previous_version = "8.0.0".to_string();
+        let outcome = resync_installed_agents(&mut config, "8.0.0", |_| true, |_| true);
+        assert!(outcome.ran);
+        assert_eq!(config.last_installed_version, "8.0.0");
     }
 
     #[test]

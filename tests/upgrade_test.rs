@@ -48,16 +48,18 @@ fn cargo_upgrade_and_channel_switch_preserve_the_managed_executable() {
         let output = run(args);
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(output.status.success(), "{stderr}");
-        if tokensave::cloud::is_beta() {
+        if args.contains(&"--dry-run") {
+            // Prerelease builds use the same Cargo path; selection keeps them
+            // from downgrading and asks before any newer prerelease (#1319).
             assert!(
-                stderr.contains("Repeat the original cargo install command"),
+                stderr
+                    .contains("build a newer crates.io release and update this Cargo installation"),
                 "{stderr}"
             );
-        } else if args.contains(&"--dry-run") {
+            assert!(stderr.contains("Releases: stable only"), "{stderr}");
+        } else if tokensave::cloud::is_beta() {
             assert!(
-                stderr.contains(
-                    "build a newer stable crates.io release and update this Cargo installation"
-                ),
+                stderr.contains("Repeat the original cargo install command"),
                 "{stderr}"
             );
         } else {
@@ -93,6 +95,8 @@ mod crates_smoke {
     use std::time::{Duration, Instant};
 
     const NEXT: &str = "9999.1.0";
+    /// Mirrors `UPGRADE_PRERELEASE_ENV` in `src/upgrade/constants.rs`.
+    const PRERELEASE_ENV: &str = "TOKENSAVE_UPGRADE_PRERELEASE";
     const REGISTRY: &str = "registry+https://github.com/rust-lang/crates.io-index";
 
     #[cfg(windows)]
@@ -271,7 +275,8 @@ fn argument<'a>(args: &'a [String], key: &str) -> &'a str {
                 .env("RUSTC", tools.join(executable("rustc")))
                 .env("TOKENSAVE_UPGRADE_TEST_CRATES_URL", &url)
                 .env("TOKENSAVE_UPGRADE_SMOKE_VERSION", NEXT)
-                .env("NO_PROXY", "127.0.0.1");
+                .env("NO_PROXY", "127.0.0.1")
+                .env_remove(PRERELEASE_ENV);
             command
         };
 
@@ -281,6 +286,49 @@ fn argument<'a>(args: &'a [String], key: &str) -> &'a str {
             .expect("preview crates upgrade");
         assert_success(&preview);
         assert!(String::from_utf8_lossy(&preview.stderr).contains("Plan: build"));
+        assert!(
+            String::from_utf8_lossy(&preview.stderr).contains("Releases: stable only"),
+            "release candidates are off by default"
+        );
+
+        // `upgrade_prerelease = true` in the user config opts in, and the
+        // environment variable overrides it (#1319).
+        let config_dir = home.join(".tokensave");
+        fs::create_dir_all(&config_dir).expect("user config directory");
+        let config = config_dir.join("config.toml");
+        fs::write(&config, "upgrade_prerelease = true\n").expect("write user config");
+        let opted_in = |output: &Output| {
+            String::from_utf8_lossy(&output.stderr)
+                .contains("Releases: newest stable release or newer release candidate")
+        };
+        let configured = command()
+            .args(["upgrade", "--source", "crates", "--dry-run"])
+            .output()
+            .expect("preview with configured opt-in");
+        assert_success(&configured);
+        assert!(opted_in(&configured));
+        let overridden = command()
+            .args(["upgrade", "--source", "crates", "--dry-run"])
+            .env(PRERELEASE_ENV, "0")
+            .output()
+            .expect("preview with the opt-in overridden");
+        assert_success(&overridden);
+        assert!(!opted_in(&overridden));
+        fs::remove_file(&config).expect("remove user config");
+        // The opt-in is a configuration setting, not a CLI option.
+        let flag = command()
+            .args(["upgrade", "--prerelease", "--dry-run"])
+            .output()
+            .expect("run with the removed flag");
+        assert!(!flag.status.success(), "--prerelease is not a CLI option");
+        let from_env = command()
+            .args(["upgrade", "--source", "crates", "--dry-run"])
+            .env(PRERELEASE_ENV, "1")
+            .output()
+            .expect("preview with the environment opt-in");
+        assert_success(&from_env);
+        assert!(opted_in(&from_env));
+
         let github = command()
             .args(["upgrade", "--source", "github"])
             .output()
@@ -339,12 +387,21 @@ fn argument<'a>(args: &'a [String], key: &str) -> &'a str {
             drop(locked);
         }
         #[cfg(not(windows))]
-        assert_success(
-            &command()
+        {
+            // Without a terminal and without the opt-in, the newer
+            // prerelease in the registry is reported but never selected.
+            let upgrade = command()
                 .arg("upgrade")
                 .output()
-                .expect("automatic Cargo upgrade"),
-        );
+                .expect("automatic Cargo upgrade");
+            assert_success(&upgrade);
+            let stderr = String::from_utf8_lossy(&upgrade.stderr);
+            assert!(
+                stderr.contains("Release candidate v9999.3.0-beta.1 is available"),
+                "{stderr}"
+            );
+            assert!(!stderr.contains("[y/N]"), "{stderr}");
+        }
         server.join().expect("registry server");
 
         #[cfg(windows)]

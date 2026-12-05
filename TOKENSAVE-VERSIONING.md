@@ -8,7 +8,7 @@ Instead, each version component encodes **the maintenance the new binary must pe
 | --- | --- | --- | --- |
 | **Patch** (`x.y.Z`) | `7.2.0 → 7.2.1` | Nothing | Advances the recorded version marker; no reinstall, no reindex |
 | **Minor** (`x.Y.0`) | `7.2.0 → 7.3.0` | A reinstall (new harnesses, new tools, new hooks, new config) | Silently re-runs `install` for every registered agent integration |
-| **Major** (`X.0.0`) | `7.2.0 → 8.0.0` | A reinstall **and** a full resync | Global reinstall, plus a per-project forced reindex (`sync --force` equivalent) |
+| **Major** (`X.0.0`) | `7.2.0 → 8.0.0` | A reinstall, and a full resync only when the schema changed | Global reinstall; a per-project forced reindex (`sync --force` equivalent) runs only when the database schema version changed |
 
 ## Why diverge from SemVer
 
@@ -20,13 +20,13 @@ The cost is that the components stop meaning what SemVer readers expect. A relea
 
 Three version markers drive the behavior:
 
-- `previous_version` (machine-local state, `~/.tokensave/state.toml`) — set by `tokensave upgrade` / `tokensave channel` just before replacing the binary. On the next launch, a minor or major transition from it triggers the silent global reinstall (`agents::resync_installed_agents`, driven from `src/main.rs` startup maintenance). A patch transition just advances the marker.
-- `last_installed_version` (machine-local state) — the version that last ran `install`/`reinstall`. This is the fallback for **external upgrades** (`brew upgrade tokensave`, `cargo install tokensave`) that bypass `tokensave upgrade`: if the running binary is newer than this marker, the global reinstall runs regardless of bump size (a reinstall is cheap; guessing wrong is not).
+- `previous_version` (machine-local state, `~/.tokensave/state.toml`) — set by `tokensave upgrade` / `tokensave channel` just before replacing the binary. On the next launch, a minor or major transition from it, or a switch between a release candidate and a stable release (`7.19.0 → 8.0.0-rc.1`, `8.0.0-rc.3 → 8.0.0`), triggers the silent global reinstall (`agents::resync_installed_agents`, driven from `src/main.rs` startup maintenance). A patch transition just advances the marker.
+- `last_installed_version` (machine-local state) — the version that last ran `install`/`reinstall`. This is the fallback for **external upgrades** (`brew upgrade tokensave`, `cargo install tokensave`) that bypass `tokensave upgrade`: if the running binary is newer than this marker by SemVer precedence (a release outranks its release candidates), the global reinstall runs regardless of bump size (a reinstall is cheap; guessing wrong is not).
 
   Both markers advance once the resync has run, **even if some agents failed to install**. A config path that can't be written (an app that isn't installed, a read-only or managed location) fails identically on every attempt, so retrying it forever would re-run the resync on every single command instead of once per upgrade. The failures are reported once as a `warning: could not refresh tokensave config for: <agents>` line pointing at `tokensave install` for the underlying error.
-- `last_indexed_version` (per-project config) — the version that indexed the project. On the **first MCP tool call** in a project, the transition from it is classified by `bump_kind` (`src/cloud.rs`): a **major** bump spawns a background forced full reindex that never blocks the tool response, then records the running version. A project with no recorded version (created before this mechanism existed) is treated as major so it backfills.
+- `last_indexed_version` (per-project config) — the version that indexed the project. On the **first MCP tool call** in a project, `index_needs_rebuild` (`src/cloud.rs`) decides whether a background forced full reindex runs; it never blocks the tool response and records the running version on success. A project with no recorded version (created before this mechanism existed) is reindexed so it backfills. Otherwise the marker is only advanced: since #1319 a release-version bump, major included, does not reindex a project whose schema is current, so 7.x → 8.0.0 keeps existing indexes.
 
-Beta and stable are separate channels: transitions never cross them, and a cross-channel version pair classifies as "no action".
+Beta and stable are separate channels for update notices and `bump_kind`: a cross-channel version pair classifies as "no action" there. The agent reinstall above is the exception: a channel switch reinstalls.
 
 ## The database schema has its own version
 
@@ -38,6 +38,6 @@ Pick the component by the maintenance the update requires, not by feature size:
 
 - **Patch** — the new binary works with the existing agent config and existing project databases as-is. Bug fixes, performance work, output changes, even sizable features, as long as no harness/config/schema surface moved.
 - **Minor** — the update needs the agent integrations refreshed: new MCP tools, new hooks, new permissions, changed harness config. The silent reinstall handles it.
-- **Major** — the update needs project databases rebuilt from scratch: a schema change that a forward migration plus background reindex cannot absorb, one that breaks older binaries reading the new database, or one that alters the meaning of existing data.
+- **Major** — the update needs project databases rebuilt from scratch: a schema change that a forward migration plus background reindex cannot absorb, one that breaks older binaries reading the new database, or one that alters the meaning of existing data. The rebuild is triggered by the schema version, not by the major bump: bump `LATEST_VERSION` too, or existing projects keep their index (#1319).
 
 For any schema change (new table, column, index, trigger, or FTS surface): bump `LATEST_VERSION` by one and add a sequential entry to `run_migration` — that is the mechanism of record. Migrations only run forward; never renumber or edit a shipped migration — repair mistakes with a new version (the way schema v13 recreates the trait-dispatch cache some v12 databases were missing).

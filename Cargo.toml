@@ -1,6 +1,6 @@
 [package]
 name = "tokensave"
-version = "7.19.0"
+version = "7.19.1"
 edition = "2021"
 rust-version = "1.95.0"
 # Integration tests are declared explicitly below: see tests/integration.rs.
@@ -128,7 +128,7 @@ required-features = ["full"]
 [dependencies]
 # Keep release builds pinned to the reviewed engine crate. Language features
 # are forwarded from this crate; `clap` adds `ValueEnum` derives.
-tokensave-core = { version = "=0.1.1", default-features = false, features = ["clap"] }
+tokensave-core = { version = "=0.1.2", default-features = false, features = ["clap"] }
 # Only the local-file engine (`core`). libsql's default `replication`,
 # `remote`, `sync` and `tls` features pull in a hyper 0.14 / rustls 0.22 /
 # tonic network stack that tokensave never uses (it only calls

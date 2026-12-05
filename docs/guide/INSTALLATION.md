@@ -73,7 +73,7 @@ Run `tokensave upgrade --dry-run` to see the installation evidence and proposed 
 
 - `tokensave upgrade` prefers a GitHub binary for a standalone release. On stable, if the release binary is unavailable or its download fails with a recoverable error, TokenSave can build a newer stable release from crates.io. A default-feature crates.io installation uses Cargo directly and keeps its existing install root and Cargo records.
 - `tokensave upgrade --source github` uses GitHub only. The existing `--standalone` flag selects the standalone path.
-- `tokensave upgrade --source crates` selects crates.io on stable. TokenSave skips yanked versions and prereleases, and upgrades only to a newer version.
+- `tokensave upgrade --source crates` selects crates.io. TokenSave skips yanked versions, upgrades only to a newer version, and treats prereleases as described in [Release candidates](#release-candidates).
 
 TokenSave verifies the running standalone binary against its published release. A missing, invalid, or mismatched release checksum stops the upgrade. Locally compiled binaries do not carry the GitHub release signature. After building a standalone fallback, use Cargo or install a verified GitHub release manually for the next upgrade.
 
@@ -87,7 +87,24 @@ tokensave channel beta --standalone      # switch a verified standalone installa
 tokensave channel stable --standalone    # return a verified standalone installation to stable
 ```
 
-Standalone upgrades stay on their current channel. To change channels for a managed installation, use a channel supplied by its installer or install the requested channel separately.
+Apart from the [release candidate](#release-candidates) rules, where a prerelease installation moves to the matching stable release, standalone upgrades stay on their current channel. To change channels for a managed installation, use a channel supplied by its installer or install the requested channel separately.
+
+### Release candidates
+
+Stable releases are the default. `tokensave upgrade` never installs a release candidate (or any other prerelease) without your consent:
+
+- **Interactive runs** (a terminal on both stdin and stderr): when a release candidate is newer than both the running version and the latest stable release, `upgrade` shows the current version, the latest stable release and the candidate, and asks `Install the release candidate? [y/N]`. Only `y` or `yes` accepts. Pressing Enter or declining continues with the stable upgrade if one is available, and otherwise leaves the installation unchanged.
+- **Non-interactive runs** (scripts, CI, agents): `upgrade` selects stable releases only and never waits for an answer. It prints a note when a newer release candidate exists.
+- **`upgrade_prerelease = true`** in `~/.tokensave/config.toml` makes every `upgrade`, including non-interactive runs, install the newest release candidate without asking. No CLI flag opts into prereleases, `--kill` included. It is `false` by default. `TOKENSAVE_UPGRADE_PRERELEASE` overrides it for one run: `0`, `false`, `no`, `off` or empty turn it off, and any other value turns it on.
+
+```toml
+# ~/.tokensave/config.toml
+upgrade_prerelease = true
+```
+
+Versions are ordered by semantic-versioning precedence, so `8.0.0-rc.2 < 8.0.0-rc.10 < 8.0.0`. An installed release candidate moves to the matching stable release once it is published, without the opt-in or a prompt. A newer candidate still needs consent. `upgrade` never installs an older version: an `8.0.0-rc.2` installation is not moved back to `7.19.0`.
+
+The same rules apply to the GitHub and crates.io sources. On GitHub, release candidates are prereleases whose platform archives use the `tokensave-beta-v<version>-<platform>` naming and are listed in the release's `SHA256SUMS`. On crates.io, yanked prereleases are skipped. `--dry-run` reports which releases a run would consider.
 
 ### Homebrew tap recovery
 
@@ -138,9 +155,9 @@ tokensave version numbers look like SemVer but **do not follow it**: the compone
 | --- | --- | --- | --- |
 | **Patch** (`x.y.Z`) | `7.2.0 → 7.2.1` | Nothing | None — no reinstall, no reindex |
 | **Minor** (`x.Y.0`) | `7.2.0 → 7.3.0` | A reinstall (new harnesses, new tools, new config) | **Global reinstall** of every installed agent integration (refreshes permissions, hooks, and MCP config) |
-| **Major** (`X.0.0`) | `7.2.0 → 8.0.0` | A reinstall + full resync | Global reinstall **and** a per-project forced reindex (`sync -f` equivalent) |
+| **Major** (`X.0.0`) | `7.2.0 → 8.0.0` | A reinstall | Global reinstall; project indexes are kept unless the database schema changed |
 
-**Global reinstall.** On the first run of a new minor or major build, tokensave silently re-runs `install` for each agent it has registered, so the agent config always points at the current binary and exposes the current tool set. Patch bumps skip this — the running version marker is simply advanced.
+**Global reinstall.** On the first run of a new minor or major build, or after switching between a release candidate and a stable release, tokensave silently re-runs `install` for each agent it has registered, so the agent config always points at the current binary and exposes the current tool set. Patch bumps skip this — the running version marker is simply advanced.
 
 The reinstall is genuinely silent: the per-agent setup output you see from an explicit `tokensave install` is suppressed here, so it never appears in front of an ordinary `tokensave init` or `tokensave sync`. If an agent's config can't be refreshed — the app isn't installed, or its config lives somewhere read-only — you get one line naming the agents that failed:
 
@@ -151,7 +168,7 @@ warning: could not refresh tokensave config for: copilot.
 
 Run `tokensave install` to see the underlying error. The version markers advance either way, so a config path that can never be written is reported once per upgrade rather than retried on every subsequent command.
 
-**Per-project forced reindex (major only).** A major bump means project indexes must be rebuilt. tokensave does this lazily and per project: on the **first MCP tool call** in a project after a major upgrade, it spawns a background full reindex (equivalent to `tokensave sync --force`) that never blocks the tool response.
+**Per-project forced reindex (schema changes only).** Project indexes are rebuilt only when the new build uses a newer database schema, whatever the version bump, so upgrading from 7.x to 8.0.0 keeps existing indexes when the schema is compatible. tokensave does this lazily and per project: on the **first MCP tool call** in a project after such an upgrade, it spawns a background full reindex (equivalent to `tokensave sync --force`) that never blocks the tool response.
 
 **Brew / cargo fallback.** External upgrades that replace the binary outside of `tokensave upgrade` — `brew upgrade tokensave` or `cargo install tokensave` — are detected the same way: if the running version is newer than the last version that performed an install, the reinstall runs on the next launch just as it would after a self-upgrade.
 
