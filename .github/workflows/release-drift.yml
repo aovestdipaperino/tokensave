@@ -79,7 +79,7 @@ jobs:
             published=$(jq -r .publishedAt <<<"$release_json")
             age_hours=$(( ( $(date -u +%s) - $(date -u -d "$published" +%s) ) / 3600 ))
             if [ "$(jq -r .isPrerelease <<<"$release_json")" = "true" ]; then
-              problems+=("GitHub release $tag is marked as a prerelease, so release.yml skipped it and \`tokensave upgrade\` ignores it.")
+              problems+=("GitHub release $tag is marked as a prerelease, so release.yml built release candidate assets instead of stable ones and stable \`tokensave upgrade\` ignores it.")
               status=1
             fi
             if ! jq -e '.assets | map(.name) | index("SHA256SUMS")' <<<"$release_json" >/dev/null; then

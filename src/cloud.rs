@@ -296,8 +296,9 @@ struct GitHubAsset {
 }
 
 /// Returns the platform slug matching the CI release matrix. Must stay in
-/// sync with the `matrix.name` field in `.github/workflows/release.yml`
-/// and `release-beta.yml`.
+/// sync with the platform names in the "Select platforms" step of
+/// `.github/workflows/release.yml`: every slug returned here must be built for
+/// release candidates.
 pub(crate) fn current_platform() -> &'static str {
     if cfg!(target_os = "macos") && cfg!(target_arch = "aarch64") {
         "aarch64-macos"
@@ -315,11 +316,10 @@ pub(crate) fn current_platform() -> &'static str {
 }
 
 /// Archive naming convention per platform. Must stay in sync with the
-/// `tar czf` / `Compress-Archive` invocations in `.github/workflows/release.yml`
-/// and `release-beta.yml`:
+/// `asset_prefix` and archive steps in `.github/workflows/release.yml`:
 ///
-/// - Stable: `tokensave-v{version}-{platform}.{ext}`
-/// - Beta:   `tokensave-beta-v{version}-{platform}.{ext}`
+/// - Stable:            `tokensave-v{version}-{platform}.{ext}`
+/// - Release candidate: `tokensave-beta-v{version}-{platform}.{ext}`
 pub(crate) fn asset_name(version: &str, is_beta: bool) -> String {
     let prefix = if is_beta {
         "tokensave-beta"
