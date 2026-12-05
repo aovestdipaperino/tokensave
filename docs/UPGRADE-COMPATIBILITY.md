@@ -62,9 +62,10 @@ Audit for #1319, recorded on 2026-12-04. It describes how already-installed
 3. Publish release candidates only as GitHub prereleases (never marked
    latest), with `tokensave-beta-v<version>-<platform>.<ext>` archives listed
    in `SHA256SUMS`, and on crates.io only as SemVer prereleases. The release
-   workflow currently skips prereleases entirely, so RC binaries need a
-   workflow change that does not update Homebrew, Scoop or release-drift
-   state.
+   workflow builds these for a GitHub prerelease whose tag matches the
+   `Cargo.toml` prerelease version, and does not update Homebrew, Scoop or
+   release-drift state (#1320, see
+   [the release guide](RELEASE-SMOKE.md#release-candidates)).
 
 ## Conclusion: transitional 7.x release
 
@@ -119,8 +120,8 @@ Two pre-existing gaps limit specific installs regardless of 8.0.0:
 
 ## Open items
 
-- **RC build pipeline (#1320).** See requirement 3. Deferred to a follow-up so this
-  change stays limited to the updater; it needs a real prerelease to exercise.
+- **RC build pipeline (#1320).** Implemented in the release workflow (see
+  requirement 3), but not yet exercised by a real prerelease.
 - **End-to-end validation.** Real 7.x binaries upgrading to a staged 8.0.0
   through each distribution method on Linux, macOS and Windows; interrupted
   downloads, corrupt assets and rollback; MCP integrations and representative
