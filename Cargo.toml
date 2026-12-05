@@ -300,9 +300,12 @@ harness = false
 # `tests/vendored_libsql_test.rs` fails if the two drift apart.
 [patch.crates-io]
 libsql = { path = "vendor/libsql" }
-# TEMPORARY (#1258): `search_fallback` is not in a published core release yet.
-# Replace with the exact released version before merging.
-tokensave-core = { git = "https://github.com/atontini/tokensave-core.git", branch = "feat/search-fallback" }
+# TEMPORARY (#1258): `search_fallback` is merged into tokensave-core `main`
+# (tokensave-dev/tokensave-core#9) but not in a published release yet. This
+# pins the merge commit; replace it with the exact released version before
+# merging. Until then the packaged-crate smoke fails, because `cargo package`
+# strips this table and builds against crates.io.
+tokensave-core = { git = "https://github.com/tokensave-dev/tokensave-core.git", rev = "80de57bc441bb4801859767b98b35c92fd123149" }
 
 # Faster test compilation, reduced debuginfo bloat (216.7 MiB vs 395.3 MiB per test binary, -45%),
 # while preserving line tables for backtraces and panic locations.

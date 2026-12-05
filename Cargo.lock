@@ -3453,7 +3453,7 @@ dependencies = [
 [[package]]
 name = "tokensave-core"
 version = "0.1.0"
-source = "git+https://github.com/atontini/tokensave-core.git?branch=feat%2Fsearch-fallback#735df64c78d05d5846d230738ec33275b8bafd3d"
+source = "git+https://github.com/tokensave-dev/tokensave-core.git?rev=80de57bc441bb4801859767b98b35c92fd123149#80de57bc441bb4801859767b98b35c92fd123149"
 dependencies = [
  "bincode",
  "cc",
