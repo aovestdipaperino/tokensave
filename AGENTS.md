@@ -85,6 +85,27 @@ Rules:
 - Follow the fork workflow in both repositories. When it is unclear which
   repository a change belongs to, ask the maintainer before implementing it.
 
+### Work on tokensave-core from its own checkout
+
+When a task moves to tokensave-core and TokenSave is installed, move the
+agent session to a local tokensave-core checkout before exploring or editing
+engine code, so TokenSave keeps serving the graph of the code being changed.
+The MCP server, hooks and freshness checks of a session started here cover
+this repository only, so engine code read from here comes from a stale or
+missing index.
+
+- Start or switch the session in the tokensave-core checkout (for example, a
+  new agent session opened in that directory, or the agent's own worktree or
+  project-switching feature). Clone the contributor's fork of tokensave-core
+  if no checkout exists.
+- If the checkout has no index yet, initialize it with `tokensave init` there
+  before relying on TokenSave tools.
+- If the session cannot move, pass the checkout's absolute path as
+  `graph_root` to the TokenSave tools instead, and say that the index of the
+  other project is not kept fresh by this session's hooks.
+- Return to this repository for the CLI side of a change that crosses the
+  boundary. tokensave-core's `AGENTS.md` carries the reverse rule.
+
 ## Keeping agent guidance current
 
 Treat `AGENTS.md` on the original repository's `master` branch
