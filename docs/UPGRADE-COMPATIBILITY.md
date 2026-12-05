@@ -118,7 +118,7 @@ Two pre-existing gaps limit specific installs regardless of 8.0.0:
 
 ## Open items
 
-- **RC build pipeline.** See requirement 3. Deferred to a follow-up so this
+- **RC build pipeline (#1320).** See requirement 3. Deferred to a follow-up so this
   change stays limited to the updater; it needs a real prerelease to exercise.
 - **End-to-end validation.** Real 7.x binaries upgrading to a staged 8.0.0
   through each distribution method on Linux, macOS and Windows; interrupted
