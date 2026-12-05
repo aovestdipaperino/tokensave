@@ -7,16 +7,20 @@ on:
     inputs:
       tag:
         description: >-
-          Existing release tag to (re-)build and publish Windows assets for, e.g. v7.11.1.
-          Use this to recover a release whose SignPath approval timed out: it rebuilds the
-          Windows binaries and re-runs signing + the Scoop update against that release,
-          without touching the crate, the bottles or the Homebrew tap. Leave empty for a
-          plain build-only smoke run of the current branch.
+          Existing release tag to (re-)build and publish Windows assets for, e.g. v7.11.1
+          or v8.0.0-rc.1. Use this to recover a release whose SignPath approval timed out:
+          it rebuilds the Windows binaries and re-runs signing + the Scoop update (stable
+          only) against that release, without touching the crate, the bottles or the
+          Homebrew tap. Leave empty for a plain build-only smoke run of the current branch.
         required: false
         type: string
 
-# Prerelease tags are skipped. The beta channel installs from the `beta`
-# branch and publishes no release assets.
+# A published prerelease is a release candidate (#1320). It gets
+# `tokensave-beta-<tag>-<platform>` archives and SHA256SUMS, which
+# `tokensave upgrade` installs when release candidates are enabled, and a
+# SemVer-prerelease crate. It never updates Homebrew or Scoop, and GitHub
+# never marks a prerelease as latest. The `beta` branch itself still installs
+# from source and publishes no release assets.
 
 permissions:
   contents: write
@@ -28,7 +32,6 @@ env:
 jobs:
   setup:
     name: Resolve target tag
-    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
     runs-on: ubuntu-latest
     outputs:
       # The tag every downstream job builds and uploads against. On a release event this is
@@ -42,31 +45,57 @@ jobs:
       # 'true' for a Windows-recovery dispatch: skip the unix archives, bottles, Homebrew
       # and crates.io, all of which already succeeded on the original release run.
       windows_only: ${{ steps.resolve.outputs.windows_only }}
+      # 'true' for a release candidate (a GitHub prerelease with a SemVer
+      # prerelease tag such as v8.0.0-rc.1).
+      prerelease: ${{ steps.resolve.outputs.prerelease }}
+      # Archive name prefix: `tokensave` for stable, `tokensave-beta` for a
+      # release candidate. Must match `cloud::asset_name`.
+      asset_prefix: ${{ steps.platforms.outputs.asset_prefix }}
+      # Build matrix and Windows signing legs for this release kind.
+      build_matrix: ${{ steps.platforms.outputs.build_matrix }}
+      windows_legs: ${{ steps.platforms.outputs.windows_legs }}
     steps:
       - name: Resolve tag and mode
         id: resolve
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_TAG: ${{ inputs.tag }}
+          EVENT_PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
           set -euo pipefail
+          STABLE_TAG='^v[0-9]+[.][0-9]+[.][0-9]+$'
+          RC_TAG='^v[0-9]+[.][0-9]+[.][0-9]+-[0-9A-Za-z.-]+$'
           if [ "${GITHUB_EVENT_NAME}" = "release" ]; then
             TAG="${GITHUB_REF_NAME}"; PUBLISH=true; WINDOWS_ONLY=false
+            PRERELEASE="${EVENT_PRERELEASE}"
           elif [ -n "${INPUT_TAG}" ]; then
             TAG="${INPUT_TAG}"; PUBLISH=true; WINDOWS_ONLY=true
-            if [[ ! "$TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
-              echo "::error::Windows recovery requires a stable release tag."
+            if [[ ! "$TAG" =~ $STABLE_TAG && ! "$TAG" =~ $RC_TAG ]]; then
+              echo "::error::Windows recovery requires a stable or release candidate tag."
               exit 1
             fi
-            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease \
-              | jq -e '(.isDraft == false) and (.isPrerelease == false)' >/dev/null
+            release=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease)
+            jq -e '.isDraft == false' <<<"$release" >/dev/null
+            PRERELEASE=$(jq -r '.isPrerelease' <<<"$release")
           else
-            TAG="${GITHUB_REF_NAME}"; PUBLISH=false; WINDOWS_ONLY=false
+            TAG="${GITHUB_REF_NAME}"; PUBLISH=false; WINDOWS_ONLY=false; PRERELEASE=false
+          fi
+          # A release candidate must carry a SemVer prerelease tag, and a
+          # stable recovery a plain one: the asset prefix, the crate version and
+          # the channel `tokensave upgrade` reads all follow from it.
+          if [ "$PRERELEASE" = "true" ] && [[ ! "$TAG" =~ $RC_TAG ]]; then
+            echo "::error::Prerelease $TAG needs a SemVer prerelease tag such as v8.0.0-rc.1."
+            exit 1
+          fi
+          if [ "$WINDOWS_ONLY" = "true" ] && [ "$PRERELEASE" != "true" ] && [[ ! "$TAG" =~ $STABLE_TAG ]]; then
+            echo "::error::Stable release $TAG needs a plain vX.Y.Z tag."
+            exit 1
           fi
           {
             echo "tag=${TAG}"
             echo "publish=${PUBLISH}"
             echo "windows_only=${WINDOWS_ONLY}"
+            echo "prerelease=${PRERELEASE}"
           } >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v5
@@ -84,36 +113,61 @@ jobs:
           echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           python -c 'import tomllib; print("rust_toolchain=" + tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])' >> "$GITHUB_OUTPUT"
 
+      # The binary reports the crate version, and `tokensave upgrade` compares
+      # it with the tag, so a release candidate must be built from a commit
+      # whose Cargo.toml carries exactly that prerelease version.
+      - name: Check release candidate version
+        if: steps.resolve.outputs.prerelease == 'true'
+        env:
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          set -euo pipefail
+          CRATE=$(python -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+          if [ "v${CRATE}" != "${TAG}" ]; then
+            echo "::error::Cargo.toml version ${CRATE} does not match release candidate tag ${TAG}."
+            exit 1
+          fi
+
+      # Stable releases keep their platform set. Release candidates build the
+      # platforms `cloud::current_platform` can request (x86_64 macOS
+      # included) and leave out Homebrew bottles and the ARM64 Windows leg,
+      # which the updater does not select. Keep the names in sync with
+      # `cloud::current_platform` and `cloud::asset_name`.
+      - name: Select platforms
+        id: platforms
+        env:
+          PRERELEASE: ${{ steps.resolve.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          PLATFORMS='[
+            {"name": "aarch64-macos", "runner": "macos-latest", "target": "aarch64-apple-darwin", "bottle_tag": "arm64_sequoia", "archive": "tar.gz", "stable": true, "rc": true},
+            {"name": "x86_64-macos", "runner": "macos-15-intel", "target": "x86_64-apple-darwin", "archive": "tar.gz", "stable": false, "rc": true},
+            {"name": "x86_64-linux", "runner": "ubuntu-22.04", "target": "x86_64-unknown-linux-gnu", "bottle_tag": "x86_64_linux", "archive": "tar.gz", "stable": true, "rc": true},
+            {"name": "aarch64-linux", "runner": "ubuntu-22.04-arm", "target": "aarch64-unknown-linux-gnu", "archive": "tar.gz", "stable": true, "rc": true},
+            {"name": "x86_64-windows", "runner": "windows-latest", "target": "x86_64-pc-windows-msvc", "archive": "zip", "stable": true, "rc": true},
+            {"name": "aarch64-windows", "runner": "windows-11-arm", "target": "aarch64-pc-windows-msvc", "archive": "zip", "stable": true, "rc": false}
+          ]'
+          if [ "$PRERELEASE" = "true" ]; then
+            PREFIX=tokensave-beta
+            SELECTED=$(jq -c 'map(select(.rc) | del(.bottle_tag))' <<<"$PLATFORMS")
+          else
+            PREFIX=tokensave
+            SELECTED=$(jq -c 'map(select(.stable))' <<<"$PLATFORMS")
+          fi
+          {
+            echo "asset_prefix=${PREFIX}"
+            echo "build_matrix=$(jq -c '{include: map(del(.stable, .rc))}' <<<"$SELECTED")"
+            echo "windows_legs=$(jq -c 'map(select(.archive == "zip") | .name)' <<<"$SELECTED")"
+          } >> "$GITHUB_OUTPUT"
+
   build:
     name: Build ${{ matrix.name }}
     needs: setup
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - name: aarch64-macos
-            runner: macos-latest
-            target: aarch64-apple-darwin
-            bottle_tag: arm64_sequoia
-            archive: tar.gz
-          - name: x86_64-linux
-            runner: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            bottle_tag: x86_64_linux
-            archive: tar.gz
-          - name: aarch64-linux
-            runner: ubuntu-22.04-arm
-            target: aarch64-unknown-linux-gnu
-            archive: tar.gz
-          - name: x86_64-windows
-            runner: windows-latest
-            target: x86_64-pc-windows-msvc
-            archive: zip
-          - name: aarch64-windows
-            runner: windows-11-arm
-            target: aarch64-pc-windows-msvc
-            archive: zip
+      # Selected in the setup job: see "Select platforms".
+      matrix: ${{ fromJSON(needs.setup.outputs.build_matrix) }}
 
     steps:
       - uses: actions/checkout@v5
@@ -149,9 +203,10 @@ jobs:
         if: matrix.archive == 'tar.gz' && needs.setup.outputs.windows_only != 'true'
         env:
           TAG: ${{ needs.setup.outputs.tag }}
+          PREFIX: ${{ needs.setup.outputs.asset_prefix }}
         run: |
           cd target/${{ matrix.target }}/release
-          tar czf "../../../tokensave-${TAG}-${{ matrix.name }}.tar.gz" tokensave
+          tar czf "../../../${PREFIX}-${TAG}-${{ matrix.name }}.tar.gz" tokensave
           cd ../../..
 
       - name: Upload binary archive (unix)
@@ -159,8 +214,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.setup.outputs.tag }}
+          PREFIX: ${{ needs.setup.outputs.asset_prefix }}
         shell: bash
-        run: gh release upload "${TAG}" "tokensave-${TAG}-${{ matrix.name }}.${{ matrix.archive }}" --clobber
+        run: gh release upload "${TAG}" "${PREFIX}-${TAG}-${{ matrix.name }}.${{ matrix.archive }}" --clobber
 
       # Hash the exact bytes just uploaded, on the leg that produced them
       # (#525). Collected into SHA256SUMS by the checksums job, which
@@ -170,8 +226,9 @@ jobs:
         shell: bash
         env:
           TAG: ${{ needs.setup.outputs.tag }}
+          PREFIX: ${{ needs.setup.outputs.asset_prefix }}
         run: |
-          ASSET="tokensave-${TAG}-${{ matrix.name }}.${{ matrix.archive }}"
+          ASSET="${PREFIX}-${TAG}-${{ matrix.name }}.${{ matrix.archive }}"
           # macOS runners have no `sha256sum` (GNU coreutils); `shasum -a 256`
           # is the BSD equivalent and prints the same `hash  name` format.
           if command -v sha256sum >/dev/null 2>&1; then
@@ -250,8 +307,9 @@ jobs:
       # One signing request per Windows architecture. Independent so a slow
       # approval on one does not block the other; both must land for update-scoop.
       fail-fast: false
+      # Both architectures for stable; x86_64 only for a release candidate.
       matrix:
-        name: [x86_64-windows, aarch64-windows]
+        name: ${{ fromJSON(needs.setup.outputs.windows_legs) }}
     steps:
       - name: Download unsigned artifact id
         uses: actions/download-artifact@v7
@@ -283,24 +341,27 @@ jobs:
       - name: Package signed binary
         env:
           TAG: ${{ needs.setup.outputs.tag }}
+          PREFIX: ${{ needs.setup.outputs.asset_prefix }}
         run: |
           cd signed
-          zip "../tokensave-${TAG}-${{ matrix.name }}.zip" tokensave.exe
+          zip "../${PREFIX}-${TAG}-${{ matrix.name }}.zip" tokensave.exe
 
       - name: Upload signed binary archive
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.setup.outputs.tag }}
+          PREFIX: ${{ needs.setup.outputs.asset_prefix }}
         # This job has no checkout, so gh can't infer the repo from git context.
-        run: gh release upload "${TAG}" "tokensave-${TAG}-${{ matrix.name }}.zip" --clobber --repo "$GITHUB_REPOSITORY"
+        run: gh release upload "${TAG}" "${PREFIX}-${TAG}-${{ matrix.name }}.zip" --clobber --repo "$GITHUB_REPOSITORY"
 
       # Hashed after signing, not before: signing rewrites the .exe, so a hash
       # taken in the build job would never match what users download (#525).
       - name: Record archive SHA256 (windows)
         env:
           TAG: ${{ needs.setup.outputs.tag }}
+          PREFIX: ${{ needs.setup.outputs.asset_prefix }}
         run: |
-          ASSET="tokensave-${TAG}-${{ matrix.name }}.zip"
+          ASSET="${PREFIX}-${TAG}-${{ matrix.name }}.zip"
           sha256sum "$ASSET" > "${ASSET}.sha256"
 
       - name: Upload checksum artifact (windows)
@@ -474,7 +535,9 @@ jobs:
 
   publish-crate:
     name: Publish to crates.io
-    if: github.event_name == 'release' && !github.event.release.prerelease
+    # Release candidates publish their SemVer prerelease version (checked in
+    # the setup job), which `cargo install tokensave` never selects.
+    if: github.event_name == 'release'
     needs: [setup, build]
     runs-on: ubuntu-latest
     steps:
@@ -494,7 +557,8 @@ jobs:
 
   update-scoop:
     name: Update Scoop bucket
-    if: ${{ !cancelled() && needs.checksums.result == 'success' }}
+    # Scoop follows the latest stable release only.
+    if: ${{ !cancelled() && needs.checksums.result == 'success' && needs.setup.outputs.prerelease != 'true' }}
     # Publish Scoop after the signed archives and their manifest are public.
     needs: [setup, sign-windows, checksums]
     runs-on: ubuntu-latest
