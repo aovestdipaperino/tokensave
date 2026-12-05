@@ -7,8 +7,19 @@ and this project uses [maintenance-based versioning](TOKENSAVE-VERSIONING.md), n
 
 ## [Unreleased]
 
+### Changed
 
-## [7.19.0] - 2026-12-04
+- **The code intelligence engine is the separate `tokensave-core` crate (Refs #1312).** Extraction, resolution, the database, graph queries, context assembly and sync now come from [`tokensave-core`](https://crates.io/crates/tokensave-core), which this release pins to an exact version. The CLI keeps the commands, MCP server, agent integrations, hooks, upgrades and packaging. Existing indexes and settings are used as they are: the database schema is unchanged, so upgrading does not force a reindex.
+
+## [7.19.1] - 2026-12-05
+
+Republishes 7.19.0 under a new version so it can reach crates.io. A 7.19.0
+crate built from an earlier commit was published and yanked, and crates.io
+does not accept a version twice. 7.19.1 contains exactly the changes listed
+under 7.19.0; there are no new changes.
+
+
+## [7.19.0] - 2026-12-05
 
 This is the last release built from the single-crate layout. Later releases
 consume the code intelligence engine from the separate `tokensave-core` crate.
@@ -28,6 +39,8 @@ consume the code intelligence engine from the separate `tokensave-core` crate.
 - **Antigravity rules and hooks (Refs #1261, #1262).** `tokensave install --agent antigravity` (global and `--local`) writes managed steering rules (`~/.gemini/config/rules/tokensave.md` and `.agents/rules/tokensave.md`) and a `PreToolUse` `run_command` hook in `hooks.json`, with `doctor` and `uninstall` support and preservation of custom hooks. `hook-pre-tool-use-antigravity` and `hook-pre-tool-use` parse Antigravity's camelCase protojson `toolCall` payload and answer with `{"decision": "allow"|"deny", "reason": "..."}`. Contributed by @paonath.
 - **`tokensave discover` counts Bash code searches (Refs #1118).** Commands such as `grep -n "const NAME" src/app.js` or `rg -n "fn parse" src` are counted in a new **Bash grep** bucket, classified at ingest with the Claude Code search hook's rules; only the verdict is stored, never the command text. Uncounted searches are listed with their reason (`non_code_target`, `compound_command`, `mixed_with_other_tools` and others) in the text report and as `excluded_bash_searches` in `--json`. Bash turns ingested before this version stay uncounted.
 - **Codex startup timeout (Refs #587).** `tokensave install --agent codex` sets `startup_timeout_sec = 60` unless a timeout is already configured, so a first index build or schema migration no longer exceeds Codex's 10-second default and drops the TokenSave tools. `tokensave doctor --agent codex` checks `enabled`, that the command can be found, the startup timeout and `enabled_tools`/`disabled_tools`, and from an indexed project times one real `initialize` and `tools/list` against the timeout.
+- **Release candidate opt-in for `tokensave upgrade` (Refs #1319).** Stable releases stay the default. When a newer release candidate exists, an interactive `upgrade` shows the current, latest stable and candidate versions and asks before installing it (default No; declining continues with the stable upgrade). Non-interactive runs select stable releases only and never prompt. `upgrade_prerelease = true` in `~/.tokensave/config.toml` opts in explicitly, and `TOKENSAVE_UPGRADE_PRERELEASE` overrides it for one run; no CLI flag installs a release candidate. An installed release candidate moves to the matching stable release and is never downgraded to an older stable line. The GitHub and crates.io sources follow the same rules. See [Release candidates](docs/guide/INSTALLATION.md#release-candidates).
+- **Release candidate archives (Refs #1320).** Publishing a GitHub prerelease with a SemVer prerelease tag such as `v8.0.0-rc.1` now builds `tokensave-beta-<tag>-<platform>` archives for macOS (ARM64 and x86_64), Linux (x86_64 and ARM64) and x64 Windows, publishes their `SHA256SUMS`, and publishes the prerelease crate. Release candidates never update Homebrew or Scoop and are never marked latest. The workflow rejects a prerelease whose tag does not match the `Cargo.toml` version.
 
 ### Changed
 
@@ -42,6 +55,7 @@ consume the code intelligence engine from the separate `tokensave-core` crate.
 
 ### Fixed
 
+- **Cargo upgrade guidance uses the canonical repository (Refs #1313).** Installations from the old `aovestdipaperino/tokensave` Git source and from `tokensave-dev/tokensave-cli` are both recognized, and the upgrade instructions point to the canonical URL.
 - **C# extraction, metrics and resolution (Refs #1233, #1310).** Positional `record` parameters become public properties and record base lists are extracted; attributes are extracted on records, structs, interfaces, enums, properties, events and parameters; unannotated interface members are public. Complexity counts `foreach`, switch expression arms, `when` clauses and `fixed` statements, and C# now reports Halstead metrics and recognizes xUnit, NUnit and FluentAssertions assertions. `new T(...)` resolves to the constructor's type, namespace-only `using` directives bind only to namespaces, common BCL method names and private methods of unrelated types no longer act as receiver-name fallbacks, and `base.Method()` no longer reports recursion. Existing graphs keep their old C# nodes and edges until the files are re-indexed (`tokensave sync --force`). Contributed in part by @paonath.
 - **Published builds no longer close SQLite connections twice (Refs #367).** Builds installed from crates.io (`cargo install tokensave`) could crash on Windows with `STATUS_ACCESS_VIOLATION` (`0xC0000005`), for example at the end of `tokensave init`. TokenSave now requires libsql 0.10.0, which carries the upstream fix; the vendored copy previously used for it is dropped by `cargo package`, so it never reached published builds. The bundled SQLite moves from 3.45.1 to 3.47.0.
 - **User configuration stays in the agent home (Refs #1263).** Agent paths and `config.toml`/`state.toml` resolve through one home-directory lookup: a nonempty `HOME`, then `USERPROFILE`, then the platform default. An absolute `TOKENSAVE_USER_CONFIG_DIR` still takes precedence for machine configuration.
@@ -56,6 +70,9 @@ consume the code intelligence engine from the separate `tokensave-core` crate.
 - **`tokensave doctor --agent kilo` reads `kilo.json` (Refs #1259).** A registration in `~/.config/kilo/kilo.json`, which Kilo merges with `kilo.jsonc`, is recognized instead of reporting `kilo.jsonc not found`, and `tokensave uninstall` also removes the entry from `kilo.json`. Contributed by @Beehtrix.
 - **Antigravity MCP configuration paths (Refs #1261, #1284).** The global server is registered in `~/.gemini/config/mcp_config.json` (0-byte files included), `--local` registers it in `.agents/mcp_config.json`, obsolete TokenSave entries in `~/.gemini/antigravity/mcp_config.json` and `~/.gemini/antigravity-cli/plugins/tokensave.json` are migrated and removed, every Antigravity surface directory is detected, and configuration read errors are reported. Doctor labels its configuration checks, shows its notes for project-only installs, and directs users to verify live discovery and tool calls in the CLI or IDE.
 - **Codex PowerShell hook binds `Select-String`/`sls` like PowerShell (Refs #1289).** Abbreviated and colon-form parameters, positional `-Pattern`/`-Path`, quoted comma-separated path arrays and wildcard paths scoped to their directory prefix produce a scoped `tokensave_search` suggestion. Regex alternation, multiple patterns, `-Include`/`-Exclude`/`-NotMatch`, pipelines and unparsable commands stay native, and every decision is logged as a `grep_decision` debug event with its reason.
+- **Prerelease versions are ordered by semantic-versioning precedence (Refs #1319).** Numeric identifiers were compared as text, so `rc.10` ranked below `rc.2` and an update to it was never offered. GitHub prerelease discovery also took the first listed prerelease instead of the highest version.
+- **A major version bump no longer forces a full reindex when the database schema is compatible (Refs #1319).** The first MCP tool call reindexed every project whenever the recorded `last_indexed_version` was a major version behind, even with an unchanged schema, so upgrading from 7.x to 8.0.0 would have rebuilt every index. Reindexing is now driven only by the schema version, plus the existing backfill for projects with no recorded version. See [TOKENSAVE-VERSIONING.md](TOKENSAVE-VERSIONING.md).
+- **Switching between a release candidate and a stable release refreshes agent integrations (Refs #1319).** The silent reinstall compared versions only within one channel, so moving from 7.19.0 to 8.0.0-rc.1, or from a release candidate to 8.0.0, kept the previous integration config.
 
 ### Security
 
@@ -2574,3 +2591,4 @@ tokensave sync --force           # re-index to pick up new language extractors
 [7.18.0]: https://github.com/aovestdipaperino/tokensave/releases/tag/v7.18.0
 [7.18.1]: https://github.com/tokensave-dev/tokensave-cli/releases/tag/v7.18.1
 [7.19.0]: https://github.com/tokensave-dev/tokensave-cli/releases/tag/v7.19.0
+[7.19.1]: https://github.com/tokensave-dev/tokensave-cli/releases/tag/v7.19.1
