@@ -17,13 +17,6 @@ same pointer files on `master` and `beta`.
   repository. This rule applies to every fork. Use a work branch instead of
   working directly on `master`, unless the user explicitly requests a direct
   commit.
-- Push every modification to the user's fork, never to a branch in a
-  `tokensave-dev` repository. This includes new work, follow-up commits and
-  fixes to an existing pull request whose branch lives in `tokensave-dev`:
-  push the fix to a branch in the fork and open a pull request from there (or
-  a pull request against the original branch), instead of pushing to the
-  `tokensave-dev` branch. The only exception is an explicit request for a
-  direct upstream push, described below.
 - When the user explicitly requests a direct upstream push, push the intended
   commit to the requested branch in `tokensave-dev/tokensave`. Use a
   fast-forward push and skip the fork and pull request workflow.
