@@ -36,10 +36,12 @@ does not accept a version twice. 7.19.1 contains exactly the changes listed
 under 7.19.0; there are no new changes.
 
 
-## [7.19.0] - 2026-12-05
+## [7.19.0] - 2026-12-05 [YANKED]
 
-This is the last release built from the single-crate layout. Later releases
-consume the code intelligence engine from the separate `tokensave-core` crate.
+Withdrawn: the GitHub release was removed and the crate yanked. The same
+changes ship in [7.19.1], the last release built from the single-crate layout.
+Later releases consume the code intelligence engine from the separate
+`tokensave-core` crate.
 
 ### Added
 
@@ -2607,6 +2609,5 @@ tokensave sync --force           # re-index to pick up new language extractors
 [7.17.0]: https://github.com/aovestdipaperino/tokensave/releases/tag/v7.17.0
 [7.18.0]: https://github.com/aovestdipaperino/tokensave/releases/tag/v7.18.0
 [7.18.1]: https://github.com/tokensave-dev/tokensave-cli/releases/tag/v7.18.1
-[7.19.0]: https://github.com/tokensave-dev/tokensave-cli/releases/tag/v7.19.0
 [7.19.1]: https://github.com/tokensave-dev/tokensave-cli/releases/tag/v7.19.1
 [8.0.0-rc.1]: https://github.com/tokensave-dev/tokensave-cli/releases/tag/v8.0.0-rc.1
