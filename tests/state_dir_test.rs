@@ -16,6 +16,20 @@ struct Sandbox {
     work: PathBuf,
 }
 
+/// Subdirectory that prerelease builds add to every state directory. Mirrors
+/// `channel_subdir` in tokensave-core's `config.rs`, which is private.
+const PRERELEASE_STATE_SUBDIR: &str = "beta";
+
+/// `dir` as the running build's channel uses it: prerelease builds such as
+/// `8.0.0-rc.1` keep project state and the global database one level down.
+fn channel_dir(dir: &Path) -> PathBuf {
+    if tokensave::host::is_beta() {
+        dir.join(PRERELEASE_STATE_SUBDIR)
+    } else {
+        dir.to_path_buf()
+    }
+}
+
 fn sandbox() -> Sandbox {
     let tmp = TempDir::new().expect("temp dir");
     let home = tmp.path().join("home");
@@ -159,13 +173,17 @@ fn relocated_state_leaves_nothing_in_the_repository() {
 
     let dirs = project_dirs(&sb.base);
     assert_eq!(dirs.len(), 1, "{dirs:?}");
-    let dir = &dirs[0];
+    // origin.json belongs to the project directory; the index and its
+    // metadata live in the channel's subdirectory.
+    let project_dir = &dirs[0];
+    let dir = &channel_dir(project_dir);
     assert!(dir.join("tokensave.db").is_file());
     assert!(dir.join("config.json").is_file());
     assert!(dir.join("branch-meta.json").is_file());
-    let origin: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(dir.join("origin.json")).expect("origin.json"))
-            .expect("origin json");
+    let origin: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(project_dir.join("origin.json")).expect("origin.json"),
+    )
+    .expect("origin json");
     assert_eq!(
         origin["project_root"].as_str().map(PathBuf::from),
         Some(tokensave::state_dir::canonical_root(&root))
@@ -223,7 +241,9 @@ fn unset_keeps_the_in_repository_layout() {
     let root = repo(&sb, "app");
     let empty = Path::new("");
     init(&sb, Some(empty), &root);
-    assert!(root.join(".tokensave").join("tokensave.db").is_file());
+    assert!(channel_dir(&root.join(".tokensave"))
+        .join("tokensave.db")
+        .is_file());
     assert!(git_exclude(&root).contains(".tokensave/"));
     assert!(project_dirs(&sb.base).is_empty());
     assert!(!sb.home.join(".tokensave").join("state-bases.json").exists());
@@ -239,7 +259,9 @@ fn existing_in_repository_state_is_kept_after_a_base_is_configured() {
         tokensave(&sb, Some(&sb.base), &root, &["sync", &path]),
         "sync",
     );
-    assert!(root.join(".tokensave").join("tokensave.db").is_file());
+    assert!(channel_dir(&root.join(".tokensave"))
+        .join("tokensave.db")
+        .is_file());
     assert!(
         project_dirs(&sb.base).is_empty(),
         "the in-repository index stays in use, nothing is created under the base"
@@ -300,13 +322,13 @@ fn a_base_inside_the_home_state_directory_keeps_global_files_apart() {
     let root = repo(&sb, "global.db");
     init(&sb, Some(&base), &root);
     assert!(
-        base.join("global.db").is_file(),
+        channel_dir(&base).join("global.db").is_file(),
         "the global database is a file"
     );
     assert!(base.join("config.toml").is_file());
     let dirs = project_dirs(&base);
     assert_eq!(dirs.len(), 1);
-    assert!(dirs[0].join("tokensave.db").is_file());
+    assert!(channel_dir(&dirs[0]).join("tokensave.db").is_file());
 }
 
 #[test]
@@ -343,5 +365,5 @@ fn prune_deletes_only_state_whose_project_is_gone() {
         "state prune",
     );
     assert!(!gone_dir.exists());
-    assert!(kept_dir.join("tokensave.db").is_file());
+    assert!(channel_dir(&kept_dir).join("tokensave.db").is_file());
 }

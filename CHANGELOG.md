@@ -7,6 +7,23 @@ and this project uses [maintenance-based versioning](TOKENSAVE-VERSIONING.md), n
 
 ## [Unreleased]
 
+## [8.0.0-rc.1] - 2026-12-05
+
+First release candidate for 8.0.0, and the first release built on the
+separate [`tokensave-core`](https://crates.io/crates/tokensave-core) engine
+crate (0.1.2). It is published as a GitHub prerelease and as a crates.io
+prerelease; Homebrew and Scoop stay on 7.19.1. To install it, enable release
+candidates for `tokensave upgrade` (`upgrade_prerelease = true` or
+`TOKENSAVE_UPGRADE_PRERELEASE=1`, see the
+[installation guide](docs/guide/INSTALLATION.md#release-candidates)) or run
+`cargo install tokensave --version 8.0.0-rc.1`. As a prerelease build it keeps
+project and global state under `.tokensave/beta/`, so projects are indexed
+afresh there and 7.x indexes are left untouched.
+
+### Added
+
+- **Scoped native-search fallback with automatic recovery (Refs #1258).** When a `tokensave_search` query fails, is unsupported or finds nothing, the text result allows one native search for that query, and the grep hook lets that one search through instead of denying it again. Grants are one-shot, scoped to the project, query and agent session, and expire after 120 s; the next query returns to TokenSave. An existing index the hook cannot query no longer blocks searches, and repeated failures open a cooldown that recovers automatically (30 s, doubling to 10 min). `native_fallback` and `search_fallback` debug events record the decisions without query text.
+
 ### Changed
 
 - **The code intelligence engine is the separate `tokensave-core` crate (Refs #1312).** Extraction, resolution, the database, graph queries, context assembly and sync now come from [`tokensave-core`](https://crates.io/crates/tokensave-core), which this release pins to an exact version. The CLI keeps the commands, MCP server, agent integrations, hooks, upgrades and packaging. Existing indexes and settings are used as they are: the database schema is unchanged, so upgrading does not force a reindex.
@@ -19,10 +36,12 @@ does not accept a version twice. 7.19.1 contains exactly the changes listed
 under 7.19.0; there are no new changes.
 
 
-## [7.19.0] - 2026-12-05
+## [7.19.0] - 2026-12-05 [YANKED]
 
-This is the last release built from the single-crate layout. Later releases
-consume the code intelligence engine from the separate `tokensave-core` crate.
+Withdrawn: the GitHub release was removed and the crate yanked. The same
+changes ship in [7.19.1], the last release built from the single-crate layout.
+Later releases consume the code intelligence engine from the separate
+`tokensave-core` crate.
 
 ### Added
 
@@ -2590,5 +2609,5 @@ tokensave sync --force           # re-index to pick up new language extractors
 [7.17.0]: https://github.com/aovestdipaperino/tokensave/releases/tag/v7.17.0
 [7.18.0]: https://github.com/aovestdipaperino/tokensave/releases/tag/v7.18.0
 [7.18.1]: https://github.com/tokensave-dev/tokensave-cli/releases/tag/v7.18.1
-[7.19.0]: https://github.com/tokensave-dev/tokensave-cli/releases/tag/v7.19.0
 [7.19.1]: https://github.com/tokensave-dev/tokensave-cli/releases/tag/v7.19.1
+[8.0.0-rc.1]: https://github.com/tokensave-dev/tokensave-cli/releases/tag/v8.0.0-rc.1

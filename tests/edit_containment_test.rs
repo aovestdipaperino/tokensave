@@ -244,7 +244,7 @@ async fn git_and_state_directories_are_refused() {
     let git_dir = fx.project.join(".git");
     fs::create_dir_all(&git_dir).expect("create .git");
     fs::write(git_dir.join("config"), SECRET).expect("write .git/config");
-    let state_config = fx.project.join(".tokensave").join("config.json");
+    let state_config = tokensave::config::get_tokensave_dir(&fx.project).join("config.json");
     let state_before = fs::read_to_string(&state_config).expect("read state config");
 
     for path in [".git/config", ".GIT/config"] {

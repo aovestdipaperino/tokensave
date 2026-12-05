@@ -13,6 +13,15 @@ use std::process::{Command, Output, Stdio};
 use tempfile::TempDir;
 use tokensave::purge::{self, Category, ProjectTarget, PurgeRequest};
 
+/// Purge plans differ by channel: a stable build removes `~/.tokensave` and a
+/// project's `.tokensave/` but keeps their `beta/` subdirectories, while a
+/// prerelease build removes only its own `beta/` state. The tests that call
+/// this describe the stable plan, so a prerelease build of this crate (for
+/// example a release candidate) skips them.
+fn stable_build() -> bool {
+    !tokensave::host::is_beta()
+}
+
 fn touch(path: &Path, contents: &str) {
     fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
     fs::write(path, contents).expect("write");
@@ -80,6 +89,9 @@ fn names(paths: impl Iterator<Item = PathBuf>) -> Vec<String> {
 
 #[test]
 fn global_plan_removes_only_recognized_entries_and_keeps_history() {
+    if !stable_build() {
+        return;
+    }
     let home = populated_home();
     let plan = purge::plan(&global_request(home.path()));
 
@@ -115,6 +127,9 @@ fn global_plan_removes_only_recognized_entries_and_keeps_history() {
 
 #[test]
 fn include_history_and_all_projects_extend_the_global_plan() {
+    if !stable_build() {
+        return;
+    }
     let home = populated_home();
     let mut request = global_request(home.path());
     request.include_history = true;
@@ -146,6 +161,9 @@ fn planning_changes_nothing() {
 
 #[test]
 fn execution_deletes_the_plan_and_is_idempotent() {
+    if !stable_build() {
+        return;
+    }
     let home = populated_home();
     let g = home.path().join(".tokensave");
     let request = global_request(home.path());
@@ -172,6 +190,9 @@ fn execution_deletes_the_plan_and_is_idempotent() {
 
 #[test]
 fn an_emptied_global_directory_is_removed() {
+    if !stable_build() {
+        return;
+    }
     let home = TempDir::new().expect("home");
     touch(&home.path().join(".tokensave").join("config.toml"), "");
     let plan = purge::plan(&global_request(home.path()));
@@ -181,6 +202,9 @@ fn an_emptied_global_directory_is_removed() {
 
 #[test]
 fn a_missing_global_directory_is_reported_absent() {
+    if !stable_build() {
+        return;
+    }
     let home = TempDir::new().expect("home");
     let plan = purge::plan(&global_request(home.path()));
     assert!(plan.removals.is_empty());
@@ -214,6 +238,9 @@ fn project_request(home: &Path, root: &Path) -> PurgeRequest {
 
 #[test]
 fn project_purge_removes_the_index_and_keeps_source_and_beta() {
+    if !stable_build() {
+        return;
+    }
     let home = TempDir::new().expect("home");
     let project = indexed_project();
     let plan = purge::plan(&project_request(home.path(), project.path()));
@@ -236,6 +263,9 @@ fn project_purge_removes_the_index_and_keeps_source_and_beta() {
 
 #[test]
 fn a_state_directory_without_an_index_is_not_deleted() {
+    if !stable_build() {
+        return;
+    }
     let home = TempDir::new().expect("home");
     let project = TempDir::new().expect("project");
     touch(
@@ -322,6 +352,9 @@ fn a_linked_project_state_directory_is_not_followed() {
 
 #[test]
 fn a_linked_global_entry_is_not_followed() {
+    if !stable_build() {
+        return;
+    }
     let home = TempDir::new().expect("home");
     let outside = TempDir::new().expect("outside");
     touch(&outside.path().join("keep.json"), "{}");
@@ -402,6 +435,9 @@ fn cli_dry_run_lists_the_plan_and_changes_nothing() {
 
 #[test]
 fn cli_refuses_without_yes_when_stdin_is_not_a_terminal() {
+    if !stable_build() {
+        return;
+    }
     let home = populated_home();
     let before = tree(home.path());
     let out = purge_cli(home.path(), &[]);
@@ -412,6 +448,9 @@ fn cli_refuses_without_yes_when_stdin_is_not_a_terminal() {
 
 #[test]
 fn cli_yes_purges_a_project_and_a_rerun_is_a_no_op() {
+    if !stable_build() {
+        return;
+    }
     let home = TempDir::new().expect("home");
     let project = indexed_project();
     let project_arg = project.path().to_string_lossy().into_owned();
@@ -432,6 +471,9 @@ fn cli_yes_purges_a_project_and_a_rerun_is_a_no_op() {
 
 #[test]
 fn cli_yes_purges_global_state_and_keeps_history() {
+    if !stable_build() {
+        return;
+    }
     let home = populated_home();
     let out = purge_cli(home.path(), &["--yes"]);
     assert!(out.status.success(), "{out:?}");

@@ -11,6 +11,22 @@ use std::process::Command;
 use tokensave::agents::{expected_tool_perms, InstallContext, InstallScope};
 use tokensave::types::{ExtractionResult, NodeKind};
 
+/// Registers this package's version with tokensave-core before any test runs,
+/// as `main` does before its first engine call.
+///
+/// Without it the test process falls back to core's default host version, a
+/// stable release, while the `tokensave` binary under test reports the
+/// package version. On a prerelease such as `8.0.0-rc.1` the binary keeps its
+/// state under `.tokensave/beta/` and helpers like `config::get_tokensave_dir`
+/// would look in `.tokensave/`.
+// SAFETY: runs before `main`. The body only stores a `&'static str` in a
+// `OnceLock`: no I/O, environment access, allocation-dependent runtime state
+// or panics, so it does not rely on anything the Rust runtime sets up later.
+#[ctor::ctor(unsafe)]
+fn register_host_version() {
+    tokensave::host::set_version(env!("CARGO_PKG_VERSION"));
+}
+
 /// Names of all extracted nodes of the given kind, in extraction order.
 pub fn names_of(result: &ExtractionResult, kind: NodeKind) -> Vec<String> {
     result
