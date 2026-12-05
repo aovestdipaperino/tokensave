@@ -82,24 +82,15 @@ fn engine_paths_name_the_core_types() {
 }
 
 #[test]
-fn core_uses_a_compatible_cli_version_for_unregistered_hosts() {
-    use std::cmp::Ordering;
-    use tokensave_core::host::{parse_version, CORE_VERSION, DEFAULT_HOST_VERSION};
+fn test_processes_register_the_cli_version() {
+    use tokensave_core::host::CORE_VERSION;
 
-    // An unregistered host stamps a stable CLI release that is not newer
-    // than this one, never the core's own version.
-    assert!(matches!(
-        parse_version(DEFAULT_HOST_VERSION),
-        Some((_, _, _, None))
-    ));
-    assert_ne!(
-        tokensave::cloud::compare_versions(DEFAULT_HOST_VERSION, env!("CARGO_PKG_VERSION")),
-        Some(Ordering::Greater)
-    );
-    assert_ne!(DEFAULT_HOST_VERSION, CORE_VERSION);
-    // Test processes register this package's version, as `main` does
-    // (tests/common/mod.rs), so they share the binary's state layout.
+    // tests/common registers this package's version, as `main` does, so the
+    // library and the binary under test share one state layout. The core
+    // fallback for unregistered hosts is covered by
+    // tests/core_default_host_version_test.rs, which runs without it.
     assert_eq!(tokensave::host::version(), env!("CARGO_PKG_VERSION"));
+    assert_ne!(tokensave::host::version(), CORE_VERSION);
 }
 
 #[tokio::test]

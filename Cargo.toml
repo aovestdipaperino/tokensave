@@ -281,6 +281,11 @@ path = "tests/opencode_agent_test.rs"
 name = "tls_root_fallback_test"
 path = "tests/tls_root_fallback_test.rs"
 
+# must not load tests/common, which registers the CLI version
+[[test]]
+name = "core_default_host_version_test"
+path = "tests/core_default_host_version_test.rs"
+
 [[bench]]
 name = "language_detection"
 harness = false
