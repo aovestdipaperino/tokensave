@@ -80,8 +80,8 @@ fn debug_log_activation_precedence_and_cli_output() {
 fn project_config_enables_logging_and_lower_precedence_sources_are_overridden() {
     let dir = tempfile::tempdir().expect("isolated home and directory");
     let path = dir.path();
-    let state = path.join(".tokensave");
-    std::fs::create_dir(&state).expect("create project state");
+    let state = tokensave::config::get_tokensave_dir(path);
+    std::fs::create_dir_all(&state).expect("create project state");
     std::fs::write(
         state.join("config.json"),
         r#"{"version":2,"root_dir":"","exclude":[],"max_file_size":1048576,"extract_docstrings":true,"track_call_sites":true,"log_level":"debug"}"#,
@@ -114,8 +114,8 @@ fn project_config_enables_logging_and_lower_precedence_sources_are_overridden() 
 fn invalid_project_log_level_is_a_clear_configuration_error() {
     let dir = tempfile::tempdir().expect("isolated home and directory");
     let path = dir.path();
-    let state = path.join(".tokensave");
-    std::fs::create_dir(&state).expect("create project state");
+    let state = tokensave::config::get_tokensave_dir(path);
+    std::fs::create_dir_all(&state).expect("create project state");
     std::fs::write(state.join("config.json"), r#"{"log_level":"verbose"}"#)
         .expect("write project config");
 

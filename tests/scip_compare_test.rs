@@ -41,7 +41,7 @@ fn committed_index() -> PathBuf {
 }
 
 fn db_bytes(root: &Path) -> Vec<u8> {
-    std::fs::read(root.join(".tokensave").join("tokensave.db")).unwrap()
+    std::fs::read(tokensave::config::get_tokensave_dir(root).join("tokensave.db")).unwrap()
 }
 
 fn sample<'a>(report: &'a Value, category: &str) -> &'a [Value] {
@@ -145,7 +145,7 @@ async fn refuses_malformed_and_oversized_indexes() {
 #[tokio::test]
 async fn refuses_while_a_sync_holds_the_lock() {
     let p = project().await;
-    let lock_path = p.dir.path().join(".tokensave").join("sync.lock");
+    let lock_path = tokensave::config::get_tokensave_dir(p.dir.path()).join("sync.lock");
 
     // A running sync holds the lock: the comparison must not read a
     // partially committed graph.
