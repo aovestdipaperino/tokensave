@@ -7,6 +7,15 @@ and this project uses [maintenance-based versioning](TOKENSAVE-VERSIONING.md), n
 
 ## [Unreleased]
 
+## [8.0.0-rc.2] - 2026-12-05
+
+Second release candidate for 8.0.0, built on `tokensave-core` 0.1.3. Like
+8.0.0-rc.1 it is a GitHub and crates.io prerelease; Homebrew and Scoop stay on
+7.19.1. Install it with `tokensave upgrade` when release candidates are enabled
+(`upgrade_prerelease = true` or `TOKENSAVE_UPGRADE_PRERELEASE=1`) or with
+`cargo install tokensave --version 8.0.0-rc.2`. It uses the same
+`.tokensave/beta/` state as rc.1, so rc.1 indexes are kept.
+
 ### Changed
 
 - **tokensave-core 0.1.3 (Refs #1310).** Qualified names start with the file path once: `src/Shop.cs::Cart::Add` instead of `src/Shop.cs::src/Shop.cs::Cart::Add`. This affected about 40 languages, including Java, TypeScript, Python, C++, Kotlin and C#. Node IDs are unchanged, so no reindex is forced; files keep the old form until they are re-extracted. C# `record struct` declarations are stored as `struct` nodes instead of `record`, and a record whose base record takes constructor arguments (`record Order(int Id) : BaseOrder(Id)`) now gets its `extends` edge.
@@ -2618,4 +2627,5 @@ tokensave sync --force           # re-index to pick up new language extractors
 [7.18.0]: https://github.com/aovestdipaperino/tokensave/releases/tag/v7.18.0
 [7.18.1]: https://github.com/tokensave-dev/tokensave-cli/releases/tag/v7.18.1
 [7.19.1]: https://github.com/tokensave-dev/tokensave-cli/releases/tag/v7.19.1
+[8.0.0-rc.2]: https://github.com/tokensave-dev/tokensave-cli/releases/tag/v8.0.0-rc.2
 [8.0.0-rc.1]: https://github.com/tokensave-dev/tokensave-cli/releases/tag/v8.0.0-rc.1
