@@ -65,7 +65,7 @@ tokensave serve [--idle-timeout-secs N] [--watch]   # Start MCP server (N: exit 
 tokensave servers [--json]         # List running servers and the index each one holds
 tokensave monitor                  # Live TUI showing MCP calls across all projects
 tokensave memory [--clean]         # Per-instance RSS report for all tokensave processes
-tokensave upgrade [--source auto|github|crates] [--prerelease] [--dry-run] [--standalone] # Upgrade in place or show installer guidance; release candidates need --prerelease or an interactive yes
+tokensave upgrade [--source auto|github|crates] [--dry-run] [--standalone] # Upgrade in place or show installer guidance; release candidates need upgrade_prerelease or an interactive yes
 tokensave channel [stable|beta]    # Show or switch update channel
 tokensave doctor [--agent NAME] [--read-only]  # Check installation health
 tokensave clean                               # Select stale registrations for the current repository
@@ -210,6 +210,15 @@ See [Tool approvals](AGENT-INTEGRATIONS.md#tool-approvals) for what each agent g
 | `TOKENSAVE_CAVEMAN_COMPATIBILITY` | environment | Overrides `caveman_compatibility` for one run. `0`, `false`, `no`, `off` or empty turn it off; any other value turns it on. |
 
 `tokensave init` reports an installed Caveman skill and, while the setting is off, how to turn it on; it never changes the setting. See [Working alongside Caveman](AGENT-INTEGRATIONS.md#working-alongside-caveman).
+
+## Settings for release candidates
+
+| Setting | Where | Effect |
+|---|---|---|
+| `upgrade_prerelease` | `~/.tokensave/config.toml` | `false` (default): `tokensave upgrade` installs stable releases and asks before a newer release candidate in interactive runs only. `true`: every `upgrade`, including non-interactive runs, installs the newest release candidate without asking. |
+| `TOKENSAVE_UPGRADE_PRERELEASE` | environment | Overrides `upgrade_prerelease` for one run. `0`, `false`, `no`, `off` or empty turn it off; any other value turns it on. |
+
+See [Release candidates](INSTALLATION.md#release-candidates).
 
 ## Settings for the listed tools
 

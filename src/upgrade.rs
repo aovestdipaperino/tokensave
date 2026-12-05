@@ -858,9 +858,6 @@ pub struct UpgradeOptions {
     pub dry_run: bool,
     /// Release source selection.
     pub source: UpgradeSource,
-    /// Install a newer release candidate without asking (#1319). Without it,
-    /// interactive runs ask (default No) and other runs select stable only.
-    pub prerelease: bool,
 }
 
 /// Show installer-specific guidance or upgrade using the appropriate source.
@@ -888,7 +885,6 @@ pub fn run_upgrade_from(
         standalone,
         dry_run,
         source,
-        prerelease: false,
     })
 }
 
@@ -899,7 +895,6 @@ pub fn run_upgrade_with(options: UpgradeOptions) -> Result<String> {
         standalone,
         dry_run,
         source,
-        prerelease,
     } = options;
     let current = env!("CARGO_PKG_VERSION");
     let beta = cloud::is_beta();
@@ -929,7 +924,7 @@ pub fn run_upgrade_with(options: UpgradeOptions) -> Result<String> {
         return Ok(current.to_string());
     }
 
-    let policy = prerelease_policy(prerelease);
+    let policy = prerelease_policy(prerelease_configured());
     if dry_run {
         let plan = if cargo_root.is_some() {
             "build a newer crates.io release and update this Cargo installation"
@@ -983,6 +978,17 @@ pub fn run_upgrade_with(options: UpgradeOptions) -> Result<String> {
 /// Only an explicit opt-in installs one unattended. A run attached to a
 /// terminal on both stdin and stderr may ask; any other run is stable only
 /// and never blocks on a prompt.
+/// The effective `upgrade_prerelease` setting: `TOKENSAVE_UPGRADE_PRERELEASE`
+/// when set, otherwise `upgrade_prerelease` in `~/.tokensave/config.toml`,
+/// otherwise `false`. It is the only explicit opt-in: no CLI flag, generic
+/// confirmation flags included, installs release candidates (#1319).
+fn prerelease_configured() -> bool {
+    crate::config::env_bool_override(
+        constants::UPGRADE_PRERELEASE_ENV,
+        crate::user_config::upgrade_prerelease_setting(),
+    )
+}
+
 fn prerelease_policy(opt_in: bool) -> PrereleasePolicy {
     use std::io::IsTerminal;
     if opt_in {
@@ -997,13 +1003,15 @@ fn prerelease_policy(opt_in: bool) -> PrereleasePolicy {
 fn policy_description(policy: PrereleasePolicy) -> &'static str {
     match policy {
         PrereleasePolicy::OptIn => {
-            "newest stable release or newer release candidate (--prerelease)"
+            "newest stable release or newer release candidate \
+             (upgrade_prerelease)"
         }
         PrereleasePolicy::Ask => {
             "stable; ask before installing a newer release candidate (default No)"
         }
         PrereleasePolicy::StableOnly => {
-            "stable only (pass --prerelease to allow a release candidate)"
+            "stable only (set upgrade_prerelease = true in the user config \
+             to allow a release candidate)"
         }
     }
 }
@@ -1046,7 +1054,7 @@ fn choose(
             })
         {
             eprintln!(
-                "Release candidate v{skipped} is available; run `tokensave upgrade --prerelease` to install it."
+                "Release candidate v{skipped} is available; set `upgrade_prerelease = true` in ~/.tokensave/config.toml to install it."
             );
         }
     } else if policy == PrereleasePolicy::Ask && !matches!(selection, Selection::Candidate(_)) {

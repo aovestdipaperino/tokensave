@@ -9,7 +9,7 @@ and this project uses [maintenance-based versioning](TOKENSAVE-VERSIONING.md), n
 
 ### Added
 
-- **Release candidate opt-in for `tokensave upgrade` (Refs #1319).** Stable releases stay the default. When a newer release candidate exists, an interactive `upgrade` shows the current, latest stable and candidate versions and asks before installing it (default No; declining continues with the stable upgrade). Non-interactive runs select stable releases only and never prompt. `tokensave upgrade --prerelease` opts in explicitly. An installed release candidate moves to the matching stable release and is never downgraded to an older stable line. The GitHub and crates.io sources follow the same rules. See [Release candidates](docs/guide/INSTALLATION.md#release-candidates).
+- **Release candidate opt-in for `tokensave upgrade` (Refs #1319).** Stable releases stay the default. When a newer release candidate exists, an interactive `upgrade` shows the current, latest stable and candidate versions and asks before installing it (default No; declining continues with the stable upgrade). Non-interactive runs select stable releases only and never prompt. `upgrade_prerelease = true` in `~/.tokensave/config.toml` opts in explicitly, and `TOKENSAVE_UPGRADE_PRERELEASE` overrides it for one run; no CLI flag installs a release candidate. An installed release candidate moves to the matching stable release and is never downgraded to an older stable line. The GitHub and crates.io sources follow the same rules. See [Release candidates](docs/guide/INSTALLATION.md#release-candidates).
 
 ### Fixed
 

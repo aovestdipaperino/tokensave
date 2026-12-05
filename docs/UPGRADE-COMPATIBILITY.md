@@ -93,7 +93,8 @@ Two pre-existing gaps limit specific installs regardless of 8.0.0:
   notices but no longer orders `rc.10` below `rc.2`.
 - `src/upgrade/selection.rs` chooses between the newest stable release and
   the newest release candidate: stable by default, a candidate only with
-  `--prerelease` or an interactive yes (default No), stable only and no
+  the `upgrade_prerelease` user setting (or `TOKENSAVE_UPGRADE_PRERELEASE`)
+  or an interactive yes (default No), stable only and no
   prompt in non-interactive runs, never a downgrade. An RC installation moves
   to the matching stable release. GitHub and crates.io use the same policy;
   a GitHub candidate never falls back to crates.io.

@@ -165,6 +165,13 @@ pub struct UserConfig {
     #[serde(default)]
     pub caveman_compatibility: bool,
 
+    /// When true, `tokensave upgrade` installs a newer release candidate
+    /// without asking, including in non-interactive runs (#1319). Off by
+    /// default: stable releases stay the update channel.
+    /// `TOKENSAVE_UPGRADE_PRERELEASE` overrides it per run.
+    #[serde(default)]
+    pub upgrade_prerelease: bool,
+
     /// The tool areas that the MCP server never lists: any of `analysis`,
     /// `edit`, `git`, `memory` and `navigate`. Use it when another MCP server
     /// already supplies the tools of an area. The core toolset, the full
@@ -377,6 +384,7 @@ impl Default for UserConfig {
             claude_hooks: true,
             auto_init: true,
             caveman_compatibility: false,
+            upgrade_prerelease: false,
             disabled_tool_areas: Vec::new(),
             cpu_usage: None,
             state_dir: None,
@@ -415,6 +423,8 @@ pub(crate) struct ConfigFile {
     auto_init: bool,
     #[serde(default)]
     caveman_compatibility: bool,
+    #[serde(default)]
+    upgrade_prerelease: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     disabled_tool_areas: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -446,6 +456,7 @@ impl ConfigFile {
             claude_hooks: c.claude_hooks,
             auto_init: c.auto_init,
             caveman_compatibility: c.caveman_compatibility,
+            upgrade_prerelease: c.upgrade_prerelease,
             disabled_tool_areas: c.disabled_tool_areas.clone(),
             cpu_usage: c.cpu_usage,
             state_dir: c.state_dir.clone(),
@@ -985,6 +996,16 @@ pub fn caveman_compatibility_setting() -> bool {
         .is_some_and(|file| file.caveman_compatibility)
 }
 
+/// The `upgrade_prerelease` setting in `config.toml` (#1319), read without
+/// the side effects of [`UserConfig::load`]. A missing or unparseable file
+/// means the default, `false`.
+pub fn upgrade_prerelease_setting() -> bool {
+    config_path()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|contents| toml::from_str::<ConfigFile>(&contents).ok())
+        .is_some_and(|file| file.upgrade_prerelease)
+}
+
 /// The `disabled_tool_areas` setting in `config.toml`, read without the side
 /// effects of [`UserConfig::load`]. A missing or unparseable file means the
 /// default: no area is turned off.
@@ -1345,6 +1366,7 @@ impl UserConfig {
             || self.claude_hooks != base.claude_hooks
             || self.auto_init != base.auto_init
             || self.caveman_compatibility != base.caveman_compatibility
+            || self.upgrade_prerelease != base.upgrade_prerelease
             || self.disabled_tool_areas != base.disabled_tool_areas
             || self.cpu_usage != base.cpu_usage
             || self.state_dir != base.state_dir
@@ -1417,6 +1439,11 @@ impl UserConfig {
                 on_disk.caveman_compatibility
             } else {
                 self.caveman_compatibility
+            },
+            upgrade_prerelease: if self.upgrade_prerelease == base.upgrade_prerelease {
+                on_disk.upgrade_prerelease
+            } else {
+                self.upgrade_prerelease
             },
             disabled_tool_areas: if self.disabled_tool_areas == base.disabled_tool_areas {
                 on_disk.disabled_tool_areas
@@ -1606,6 +1633,7 @@ mod tests {
             claude_hooks: false,
             auto_init: false,
             caveman_compatibility: true,
+            upgrade_prerelease: true,
             disabled_tool_areas: vec!["memory".to_string()],
             cpu_usage: Some(crate::cpu::CpuUsage::Low),
             state_dir: Some("~/tokensave-state".to_string()),
@@ -1680,6 +1708,21 @@ mod tests {
         assert!(!auto_init_setting());
         let text = std::fs::read_to_string(config_path().unwrap()).unwrap();
         assert!(text.contains("auto_init = false"), "{text}");
+    }
+
+    #[test]
+    fn upgrade_prerelease_defaults_off_and_round_trips() {
+        let _home = test_home();
+        assert!(!upgrade_prerelease_setting(), "no config.toml means off");
+        assert!(!UserConfig::default().upgrade_prerelease);
+
+        assert!(sample_config().save());
+        assert!(UserConfig::load().upgrade_prerelease);
+        assert!(upgrade_prerelease_setting());
+        let text = std::fs::read_to_string(config_path().unwrap()).unwrap();
+        assert!(text.contains("upgrade_prerelease = true"), "{text}");
+        let state = std::fs::read_to_string(state_path().unwrap()).unwrap();
+        assert!(!state.contains("upgrade_prerelease"), "{state}");
     }
 
     #[test]

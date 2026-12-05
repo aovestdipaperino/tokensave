@@ -473,11 +473,6 @@ pub enum Commands {
         /// Kill other running tokensave processes without asking
         #[arg(long)]
         kill: bool,
-        /// Install a newer release candidate if one is available. Without
-        /// this flag, interactive runs ask first (default No) and
-        /// non-interactive runs install stable releases only
-        #[arg(long)]
-        prerelease: bool,
     },
     /// Show or switch the update channel (stable or beta)
     Channel {

@@ -95,9 +95,14 @@ Stable releases are the default. `tokensave upgrade` never installs a release ca
 
 - **Interactive runs** (a terminal on both stdin and stderr): when a release candidate is newer than both the running version and the latest stable release, `upgrade` shows the current version, the latest stable release and the candidate, and asks `Install the release candidate? [y/N]`. Only `y` or `yes` accepts. Pressing Enter or declining continues with the stable upgrade if one is available, and otherwise leaves the installation unchanged.
 - **Non-interactive runs** (scripts, CI, agents): `upgrade` selects stable releases only and never waits for an answer. It prints a note when a newer release candidate exists.
-- **`tokensave upgrade --prerelease`** installs the newest release candidate without asking. Neither `--kill` nor any other flag opts into prereleases.
+- **`upgrade_prerelease = true`** in `~/.tokensave/config.toml` makes every `upgrade`, including non-interactive runs, install the newest release candidate without asking. No CLI flag opts into prereleases, `--kill` included. It is `false` by default. `TOKENSAVE_UPGRADE_PRERELEASE` overrides it for one run: `0`, `false`, `no`, `off` or empty turn it off, and any other value turns it on.
 
-Versions are ordered by semantic-versioning precedence, so `8.0.0-rc.2 < 8.0.0-rc.10 < 8.0.0`. An installed release candidate moves to the matching stable release once it is published, without the flag or a prompt. A newer candidate still needs consent. `upgrade` never installs an older version: an `8.0.0-rc.2` installation is not moved back to `7.19.0`.
+```toml
+# ~/.tokensave/config.toml
+upgrade_prerelease = true
+```
+
+Versions are ordered by semantic-versioning precedence, so `8.0.0-rc.2 < 8.0.0-rc.10 < 8.0.0`. An installed release candidate moves to the matching stable release once it is published, without the opt-in or a prompt. A newer candidate still needs consent. `upgrade` never installs an older version: an `8.0.0-rc.2` installation is not moved back to `7.19.0`.
 
 The same rules apply to the GitHub and crates.io sources. On GitHub, release candidates are prereleases whose platform archives use the `tokensave-beta-v<version>-<platform>` naming and are listed in the release's `SHA256SUMS`. On crates.io, yanked prereleases are skipped. `--dry-run` reports which releases a run would consider.
 

@@ -1,7 +1,8 @@
 //! Release selection for `tokensave upgrade` (#1319).
 //!
 //! Stable releases are the default. A prerelease (release candidate) is only
-//! installed with consent: an explicit `--prerelease` opt-in, or a "yes" to the
+//! installed with consent: an explicit opt-in (`upgrade_prerelease`
+//! in the user config or `TOKENSAVE_UPGRADE_PRERELEASE`), or a "yes" to the
 //! interactive prompt, which defaults to No. Selection never downgrades: every
 //! choice must have strictly higher semver precedence than the running
 //! version, so an RC installation moves to the matching stable release once it
@@ -14,7 +15,7 @@ use crate::cloud::compare_versions;
 /// How a newer prerelease may be chosen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum PrereleasePolicy {
-    /// Explicit opt-in (`--prerelease`): install the newest candidate.
+    /// Explicit opt-in (`upgrade_prerelease`): install the newest candidate.
     OptIn,
     /// Interactive run without opt-in: ask, defaulting to No.
     Ask,
