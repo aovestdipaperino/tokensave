@@ -128,7 +128,7 @@ required-features = ["full"]
 [dependencies]
 # Keep release builds pinned to the reviewed engine crate. Language features
 # are forwarded from this crate; `clap` adds `ValueEnum` derives.
-tokensave-core = { version = "=0.1.0", default-features = false, features = ["clap"] }
+tokensave-core = { version = "=0.1.1", default-features = false, features = ["clap"] }
 # Only the local-file engine (`core`). libsql's default `replication`,
 # `remote`, `sync` and `tls` features pull in a hyper 0.14 / rustls 0.22 /
 # tonic network stack that tokensave never uses (it only calls
@@ -300,12 +300,6 @@ harness = false
 # `tests/vendored_libsql_test.rs` fails if the two drift apart.
 [patch.crates-io]
 libsql = { path = "vendor/libsql" }
-# TEMPORARY (#1258): `search_fallback` is merged into tokensave-core `main`
-# (tokensave-dev/tokensave-core#9) but not in a published release yet. This
-# pins the merge commit; replace it with the exact released version before
-# merging. Until then the packaged-crate smoke fails, because `cargo package`
-# strips this table and builds against crates.io.
-tokensave-core = { git = "https://github.com/tokensave-dev/tokensave-core.git", rev = "80de57bc441bb4801859767b98b35c92fd123149" }
 
 # Faster test compilation, reduced debuginfo bloat (216.7 MiB vs 395.3 MiB per test binary, -45%),
 # while preserving line tables for backtraces and panic locations.
