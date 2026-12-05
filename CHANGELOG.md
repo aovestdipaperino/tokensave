@@ -7,6 +7,13 @@ and this project uses [maintenance-based versioning](TOKENSAVE-VERSIONING.md), n
 
 ## [Unreleased]
 
+## [7.19.1] - 2026-12-05
+
+Republishes 7.19.0 under a new version so it can reach crates.io. A 7.19.0
+crate built from an earlier commit was published and yanked, and crates.io
+does not accept a version twice. 7.19.1 contains exactly the changes listed
+under 7.19.0; there are no new changes.
+
 
 ## [7.19.0] - 2026-12-05
 
@@ -2580,3 +2587,4 @@ tokensave sync --force           # re-index to pick up new language extractors
 [7.18.0]: https://github.com/aovestdipaperino/tokensave/releases/tag/v7.18.0
 [7.18.1]: https://github.com/tokensave-dev/tokensave-cli/releases/tag/v7.18.1
 [7.19.0]: https://github.com/tokensave-dev/tokensave-cli/releases/tag/v7.19.0
+[7.19.1]: https://github.com/tokensave-dev/tokensave-cli/releases/tag/v7.19.1
