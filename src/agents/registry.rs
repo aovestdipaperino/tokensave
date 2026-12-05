@@ -392,13 +392,14 @@ mod migrate_tests {
     fn prune_drops_only_agents_absent_from_the_machine() {
         let dir = tempfile::tempdir().unwrap();
         install_claude_marker(dir.path());
-        let mut config = crate::user_config::UserConfig {
-            installed_agents: vec![
+        let mut config = {
+            let mut config = crate::user_config::UserConfig::default();
+            config.installed_agents = vec![
                 "claude".to_string(),
                 "cursor".to_string(),
                 "not-an-agent".to_string(),
-            ],
-            ..Default::default()
+            ];
+            config
         };
 
         let dropped = prune_absent_installed_agents(dir.path(), &mut config);

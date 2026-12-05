@@ -54,63 +54,64 @@ default = ["full"]
 # Lite tier — always compiled, no feature flag needed:
 # Rust, Go, Java, Scala, TypeScript/JavaScript, Python, C, C++, Kotlin, C#,
 # Swift, Svelte, Astro, Vue
-lite = []
+lite = ["tokensave-core/lite"]
 
-medium = ["lang-dart", "lang-pascal", "lang-php", "lang-ruby", "lang-bash", "lang-protobuf", "lang-powershell", "lang-nix", "lang-vbnet"]
-full = ["medium", "lang-actionscript", "lang-lua", "lang-zig", "lang-objc", "lang-perl", "lang-batch", "lang-fortran", "lang-cobol", "lang-msbasic2", "lang-gwbasic", "lang-qbasic", "lang-dockerfile", "lang-glsl", "lang-wgsl", "lang-hlsl", "lang-metal", "lang-cuda", "lang-markdown", "lang-r", "lang-sql", "lang-julia", "lang-haskell", "lang-ocaml", "lang-clojure", "lang-erlang", "lang-elixir", "lang-fsharp", "lang-fstar", "lang-quint", "lang-toml", "lang-terraform", "lang-lean", "lang-gdscript", "lang-xaml", "lang-mcfunction", "lang-systemverilog", "lang-canvas", "lang-html", "lang-css", "lang-vhdl"]
+medium = ["tokensave-core/medium", "lang-dart", "lang-pascal", "lang-php", "lang-ruby", "lang-bash", "lang-protobuf", "lang-powershell", "lang-nix", "lang-vbnet"]
+full = ["tokensave-core/full", "medium", "lang-actionscript", "lang-lua", "lang-zig", "lang-objc", "lang-perl", "lang-batch", "lang-fortran", "lang-cobol", "lang-msbasic2", "lang-gwbasic", "lang-qbasic", "lang-dockerfile", "lang-glsl", "lang-wgsl", "lang-hlsl", "lang-metal", "lang-cuda", "lang-markdown", "lang-r", "lang-sql", "lang-julia", "lang-haskell", "lang-ocaml", "lang-clojure", "lang-erlang", "lang-elixir", "lang-fsharp", "lang-fstar", "lang-quint", "lang-toml", "lang-terraform", "lang-lean", "lang-gdscript", "lang-xaml", "lang-mcfunction", "lang-systemverilog", "lang-canvas", "lang-html", "lang-css", "lang-vhdl"]
 
-# Language features (grammars come from tokensave-large-treesitters unless noted).
-# ActionScript is vendored; Terraform uses the direct tree-sitter-hcl dependency.
-lang-actionscript = []
-lang-dart = []
-lang-pascal = []
-lang-php = []
-lang-ruby = [] # Ruby source, ERB and Slim templates share the Ruby grammar.
-lang-bash = []
-lang-protobuf = []
-lang-powershell = []
-lang-nix = []
-lang-vbnet = []
-lang-lua = []
-lang-zig = []
-lang-objc = []
-lang-perl = []
-lang-batch = []
-lang-fortran = []
-lang-cobol = []
-lang-msbasic2 = []
-lang-gwbasic = []
-lang-qbasic = []
-lang-dockerfile = []
-lang-glsl = []
-lang-wgsl = []
-lang-hlsl = ["dep:tree-sitter-hlsl"]
-lang-systemverilog = ["dep:tree-sitter-systemverilog"]
-lang-vhdl = ["dep:tree-sitter-vhdl"]
-lang-metal = []
-lang-cuda = []
-lang-markdown = []
+# Language features forward to tokensave-core, which owns the extractors and
+# compiles the vendored grammars. Terraform also enables the CLI's direct
+# tree-sitter-hcl dependency, used by `examples/grammar_asan.rs`.
+lang-actionscript = ["tokensave-core/lang-actionscript"]
+lang-dart = ["tokensave-core/lang-dart"]
+lang-pascal = ["tokensave-core/lang-pascal"]
+lang-php = ["tokensave-core/lang-php"]
+lang-ruby = ["tokensave-core/lang-ruby"] # Ruby source, ERB and Slim templates share the Ruby grammar.
+lang-bash = ["tokensave-core/lang-bash"]
+lang-protobuf = ["tokensave-core/lang-protobuf"]
+lang-powershell = ["tokensave-core/lang-powershell"]
+lang-nix = ["tokensave-core/lang-nix"]
+lang-vbnet = ["tokensave-core/lang-vbnet"]
+lang-lua = ["tokensave-core/lang-lua"]
+lang-zig = ["tokensave-core/lang-zig"]
+lang-objc = ["tokensave-core/lang-objc"]
+lang-perl = ["tokensave-core/lang-perl"]
+lang-batch = ["tokensave-core/lang-batch"]
+lang-fortran = ["tokensave-core/lang-fortran"]
+lang-cobol = ["tokensave-core/lang-cobol"]
+lang-msbasic2 = ["tokensave-core/lang-msbasic2"]
+lang-gwbasic = ["tokensave-core/lang-gwbasic"]
+lang-qbasic = ["tokensave-core/lang-qbasic"]
+lang-dockerfile = ["tokensave-core/lang-dockerfile"]
+lang-glsl = ["tokensave-core/lang-glsl"]
+lang-wgsl = ["tokensave-core/lang-wgsl"]
+lang-hlsl = ["tokensave-core/lang-hlsl"]
+lang-systemverilog = ["tokensave-core/lang-systemverilog"]
+lang-vhdl = ["tokensave-core/lang-vhdl"]
+lang-metal = ["tokensave-core/lang-metal"]
+lang-cuda = ["tokensave-core/lang-cuda"]
+lang-markdown = ["tokensave-core/lang-markdown"]
 # Obsidian Canvas: plain JSON, no tree-sitter grammar (#459).
-lang-canvas = []
-lang-r = []
-lang-sql = []
-lang-julia = []
-lang-haskell = []
-lang-ocaml = []
-lang-clojure = []
-lang-erlang = []
-lang-elixir = []
-lang-fsharp = []
-lang-fstar = []
-lang-quint = []
-lang-toml = []
-lang-terraform = ["dep:tree-sitter-hcl"]
-lang-html = [] # The grammar is also used by Vue in lite builds.
-lang-css = ["dep:tree-sitter-css"]
-lang-lean = []
-lang-gdscript = []
-lang-xaml = []
-lang-mcfunction = []
+lang-canvas = ["tokensave-core/lang-canvas"]
+lang-r = ["tokensave-core/lang-r"]
+lang-sql = ["tokensave-core/lang-sql"]
+lang-julia = ["tokensave-core/lang-julia"]
+lang-haskell = ["tokensave-core/lang-haskell"]
+lang-ocaml = ["tokensave-core/lang-ocaml"]
+lang-clojure = ["tokensave-core/lang-clojure"]
+lang-erlang = ["tokensave-core/lang-erlang"]
+lang-elixir = ["tokensave-core/lang-elixir"]
+lang-fsharp = ["tokensave-core/lang-fsharp"]
+lang-fstar = ["tokensave-core/lang-fstar"]
+lang-quint = ["tokensave-core/lang-quint"]
+lang-toml = ["tokensave-core/lang-toml"]
+lang-terraform = ["tokensave-core/lang-terraform", "dep:tree-sitter-hcl"]
+lang-html = ["tokensave-core/lang-html"] # The grammar is also used by Vue in lite builds.
+lang-css = ["tokensave-core/lang-css"]
+lang-lean = ["tokensave-core/lang-lean"]
+lang-gdscript = ["tokensave-core/lang-gdscript"]
+lang-xaml = ["tokensave-core/lang-xaml"]
+lang-mcfunction = ["tokensave-core/lang-mcfunction"]
 test-transport = []
 
 [lib]
@@ -125,13 +126,15 @@ name = "grammar_asan"
 required-features = ["full"]
 
 [dependencies]
+# Keep release builds pinned to the reviewed engine crate. Language features
+# are forwarded from this crate; `clap` adds `ValueEnum` derives.
+tokensave-core = { version = "=0.1.2", default-features = false, features = ["clap"] }
 # Only the local-file engine (`core`). libsql's default `replication`,
 # `remote`, `sync` and `tls` features pull in a hyper 0.14 / rustls 0.22 /
 # tonic network stack that tokensave never uses (it only calls
 # `Builder::new_local`) and that carries RustSec advisories (#960).
 libsql = { version = "0.10.0", default-features = false, features = ["core"] }
 tree-sitter = "0.26"
-tree-sitter-language = "0.1"
 tokensave-large-treesitters = "0.5.0"
 dekobon-tree-sitter-groovy = "0.2"
 clap = { version = "4.6", features = ["derive"] }
@@ -159,24 +162,16 @@ hex = "0.4"
 # predictable `/tmp/tokensave_upgrade_<pid>` path was followed through symlinks.
 tempfile = "3"
 rayon = "1"
-bincode = "1.3"
 getrandom = "0.2"
 memmap2 = "0.9"
 crossterm = "0.28"
 fs2 = "0.4"
 sysinfo = { version = "0.32", default-features = false, features = ["system"] }
-tree-sitter-hlsl = { version = "0.2.0", optional = true }
-tree-sitter-systemverilog = { version = "0.4", optional = true }
 tree-sitter-hcl = { version = "1.1", optional = true }
-tree-sitter-html = "0.23"
-tree-sitter-css = { version = "0.25", optional = true }
-tree-sitter-vhdl = { version = "1.4", optional = true }
 # Opt-in filesystem watcher for `serve` (#937). Off by default; nothing
 # constructs a watcher unless `filesystem_watch_enabled` or `serve --watch`
 # asks for one.
 notify = "8"
-roxmltree = { version = "0.21", default-features = false, features = ["std", "positions"] }
-sqlparser = { version = "0.62", default-features = false, features = ["std", "visitor"] }
 
 [target.'cfg(target_os = "freebsd")'.dependencies]
 kqueue = "1.2"
@@ -185,8 +180,6 @@ mio = { version = "1", features = ["os-ext"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
-# Its self-pipe falls back to write when a sandbox denies socket sends.
-signal-hook = "0.3"
 
 [target.'cfg(not(windows))'.dependencies]
 flate2 = "1"
@@ -201,7 +194,6 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Securit
 
 [build-dependencies]
 logo-art = "0.2"
-cc = "1"
 
 # Probe for the OS trust store before asking ureq to validate against it.
 # `rustls-platform-verifier` loads Linux/BSD roots through this same crate and

@@ -7,6 +7,10 @@ and this project uses [maintenance-based versioning](TOKENSAVE-VERSIONING.md), n
 
 ## [Unreleased]
 
+### Changed
+
+- **The code intelligence engine is the separate `tokensave-core` crate (Refs #1312).** Extraction, resolution, the database, graph queries, context assembly and sync now come from [`tokensave-core`](https://crates.io/crates/tokensave-core), which this release pins to an exact version. The CLI keeps the commands, MCP server, agent integrations, hooks, upgrades and packaging. Existing indexes and settings are used as they are: the database schema is unchanged, so upgrading does not force a reindex.
+
 ## [7.19.1] - 2026-12-05
 
 Republishes 7.19.0 under a new version so it can reach crates.io. A 7.19.0

@@ -4,9 +4,6 @@
 //! agent's tool approvals to the user; see
 //! [`permissions_management_enabled`](super::permissions_management_enabled).
 
-pub(super) const HOME_ENV: &str = "HOME";
-pub(super) const USERPROFILE_ENV: &str = "USERPROFILE";
-
 /// Key of the setting in `~/.tokensave/config.toml`. The serde field
 /// `UserConfig::manage_permissions` carries the same name.
 pub const MANAGE_PERMISSIONS_KEY: &str = "manage_permissions";

@@ -31,8 +31,8 @@ import threading
 import time
 from pathlib import Path
 
-DEFAULT_EDIT_FILE = "src/tokensave/staleness.rs"
-DEFAULT_EDIT_ANCHOR = "pub async fn find_stale_files(&self) -> Vec<String> {"
+DEFAULT_EDIT_FILE = "src/main.rs"
+DEFAULT_EDIT_ANCHOR = "async fn main() {"
 EDIT_MARKER = "_blaze_bench_edit"
 # Process names that belong to Blaze's daemon and helpers, which outlive the
 # command that started them and so are not counted by its rusage.

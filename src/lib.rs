@@ -15,73 +15,79 @@
 #![allow(clippy::similar_names)]
 #![allow(clippy::wildcard_imports)]
 
+// Engine modules live in tokensave-core and are re-exported under their
+// original paths, so `tokensave::db::…` and `crate::db::…` keep resolving to
+// the single engine implementation. `profile` is a local module that
+// re-exports the core profiler and adds the CLI-only export and sharing.
+pub use tokensave_core::host;
+
 pub mod accounting;
 pub mod agents;
 pub mod auto_init;
 pub mod bench;
-pub mod blame_engine;
-pub mod branch;
-pub mod branch_meta;
-pub mod cancel;
+pub use tokensave_core::blame_engine;
+pub use tokensave_core::branch;
+pub use tokensave_core::branch_meta;
+pub use tokensave_core::cancel;
 pub mod caveman;
 pub mod clean;
 pub mod cloud;
-pub mod config;
-pub mod context;
-pub mod cpu;
-pub mod db;
-pub mod db_integrity;
+pub use tokensave_core::config;
+pub use tokensave_core::context;
+pub use tokensave_core::cpu;
+pub use tokensave_core::db;
+pub use tokensave_core::db_integrity;
 #[doc(hidden)]
-pub mod debug_log;
-pub mod derive_table;
-pub mod diagnose;
-pub mod diagnostics;
+pub use tokensave_core::debug_log;
+pub use tokensave_core::derive_table;
+pub use tokensave_core::diagnose;
+pub use tokensave_core::diagnostics;
 pub mod display;
-pub mod docs;
+pub use tokensave_core::docs;
 pub mod doctor;
-pub mod dotnet;
-pub mod edge_audit;
-pub mod errors;
-pub mod extraction;
-pub mod extraction_worker;
-pub mod global_benchmark;
+pub use tokensave_core::dotnet;
+pub use tokensave_core::edge_audit;
+pub use tokensave_core::errors;
+pub use tokensave_core::extraction;
+pub use tokensave_core::extraction_worker;
+pub use tokensave_core::global_benchmark;
 pub mod global_db;
-pub mod go_import;
-pub mod graph;
-pub mod grep_annotate;
-pub mod hardware;
+pub use tokensave_core::go_import;
+pub use tokensave_core::graph;
+pub use tokensave_core::grep_annotate;
+pub use tokensave_core::hardware;
 pub mod hooks;
 pub mod index_scope;
-pub mod integrity;
-pub mod language_detection;
+pub use tokensave_core::integrity;
+pub use tokensave_core::language_detection;
 pub mod mcp;
-pub mod memory;
-pub mod memstats;
+pub use tokensave_core::memory;
+pub use tokensave_core::memstats;
 pub mod monitor;
 pub mod profile;
-pub mod project_manifest;
+pub use tokensave_core::project_manifest;
 pub mod purge;
-pub mod quality_diff;
-pub mod redundancy;
-pub mod resolution;
-pub mod runtime_telemetry;
-pub mod servers;
-pub mod state_dir;
-pub mod sync;
-pub mod text;
-pub mod tokensave;
-pub mod types;
+pub use tokensave_core::quality_diff;
+pub use tokensave_core::redundancy;
+pub use tokensave_core::resolution;
+pub use tokensave_core::runtime_telemetry;
+pub use tokensave_core::servers;
+pub use tokensave_core::state_dir;
+pub use tokensave_core::sync;
+pub use tokensave_core::text;
+pub use tokensave_core::tokensave;
+pub use tokensave_core::types;
 pub mod upgrade;
-pub mod user_config;
-pub mod worktree;
+pub use tokensave_core::user_config;
+pub use tokensave_core::worktree;
 
-pub mod verify;
+pub use tokensave_core::verify;
 pub mod vulnerability;
 
 /// Experimental Graphify file interchange.
-pub mod graphify;
+pub use tokensave_core::graphify;
 /// Experimental, read-only SCIP index comparison (#1100).
-pub mod scip;
+pub use tokensave_core::scip;
 
 /// Open Knowledge Format (OKF) bundle validation and export (#858).
-pub mod okf;
+pub use tokensave_core::okf;
