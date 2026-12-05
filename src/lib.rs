@@ -71,6 +71,7 @@ pub use tokensave_core::quality_diff;
 pub use tokensave_core::redundancy;
 pub use tokensave_core::resolution;
 pub use tokensave_core::runtime_telemetry;
+pub use tokensave_core::search_fallback;
 pub use tokensave_core::servers;
 pub use tokensave_core::state_dir;
 pub use tokensave_core::sync;

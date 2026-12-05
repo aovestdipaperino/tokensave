@@ -644,6 +644,7 @@ mod tests {
                 in_tokensave_project: true,
                 project_root: Some(root.clone()),
                 cwd: Some(root),
+                session_id: None,
                 ..HookEnv::default()
             };
             (tmp, env)

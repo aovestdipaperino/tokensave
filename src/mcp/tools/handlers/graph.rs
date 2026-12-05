@@ -75,13 +75,95 @@ async fn require_existing_node(
 }
 
 /// Handles `tokensave_search` tool calls.
+///
+/// Retries a transient failure within the fallback policy's bounds, and
+/// records the outcome so the grep hook lets one native search for the same
+/// query through when tokensave failed, could not run it or found nothing
+/// (#1258). The MCP server cannot see the agent's session, so the grant is
+/// scoped to this project and query.
 pub(super) async fn handle_search(
     cg: &TokenSave,
     args: Value,
     scope_prefix: Option<&str>,
     session: Option<&SessionState>,
 ) -> Result<ToolResult> {
-    search_one(cg, &args, scope_prefix, session, false).await
+    use crate::search_fallback::{RetryDecision, SearchFallback};
+
+    let Some(query) = args.get("query").and_then(Value::as_str).map(str::to_owned) else {
+        return search_one(cg, &args, scope_prefix, session, false).await;
+    };
+    let fallback = SearchFallback::new(crate::config::get_tokensave_dir(cg.project_root()));
+    let mut attempt = 1;
+    loop {
+        let mut result = search_one(cg, &args, scope_prefix, session, false).await;
+        let outcome = search_outcome(&result);
+        let now = std::time::SystemTime::now();
+        if let Ok(RetryDecision::Retry { delay }) = fallback.retry(outcome, attempt, now) {
+            attempt += 1;
+            tokio::time::sleep(delay).await;
+            continue;
+        }
+        crate::debug_log::event(
+            crate::debug_log::Level::Debug,
+            "search",
+            "fallback_outcome",
+            || json!({ "outcome": format!("{outcome:?}"), "attempts": attempt }),
+        );
+        match fallback.record(None, &query, outcome, now) {
+            Ok(recorded) if recorded.granted => {
+                let text_format = args
+                    .get("format")
+                    .and_then(Value::as_str)
+                    .is_none_or(|f| f == "text");
+                if let (Ok(output), true) = (&mut result, text_format) {
+                    append_fallback_note(output, outcome);
+                }
+            }
+            Ok(_) => {}
+            Err(error) => {
+                crate::debug_log::event(
+                    crate::debug_log::Level::Warn,
+                    "search",
+                    "fallback_state_error",
+                    || json!({ "kind": format!("{:?}", error.kind()) }),
+                );
+            }
+        }
+        return result;
+    }
+}
+
+/// Classify a search result for the native-search fallback policy.
+fn search_outcome(result: &Result<ToolResult>) -> crate::search_fallback::SearchOutcome {
+    use crate::search_fallback::SearchOutcome;
+    match result {
+        Ok(output) if output.touched_files.is_empty() => SearchOutcome::Empty,
+        Ok(_) => SearchOutcome::Hit,
+        // Bad arguments or a query the search engine cannot parse: a retry
+        // cannot change the answer.
+        Err(TokenSaveError::Config { .. } | TokenSaveError::Search { .. }) => {
+            SearchOutcome::Unsupported
+        }
+        Err(_) => SearchOutcome::TransientError,
+    }
+}
+
+/// Tell the agent the native search it now needs is allowed, and that the
+/// allowance covers this query only.
+fn append_fallback_note(output: &mut ToolResult, outcome: crate::search_fallback::SearchOutcome) {
+    use crate::search_fallback::SearchOutcome;
+    let why = match outcome {
+        SearchOutcome::Empty => "found no match for this query",
+        SearchOutcome::Unsupported => "cannot answer this query",
+        _ => "failed on this query",
+    };
+    if let Some(text) = output.value["content"][0]["text"].as_str() {
+        let note = format!(
+            "{text}\nfallback: tokensave {why}. One native grep/rg for this same query is \
+             allowed; use tokensave again for the next, unrelated search.\n"
+        );
+        output.value["content"][0]["text"] = json!(note);
+    }
 }
 
 pub(super) async fn handle_search_batch(

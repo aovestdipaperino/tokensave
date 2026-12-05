@@ -26,6 +26,7 @@ fn env_indexed() -> HookEnv {
         disable_grep_hook: false,
         project_root: None,
         cwd: None,
+        session_id: None,
     }
 }
 
@@ -35,6 +36,7 @@ fn env_not_indexed() -> HookEnv {
         disable_grep_hook: false,
         project_root: None,
         cwd: None,
+        session_id: None,
     }
 }
 

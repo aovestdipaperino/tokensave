@@ -122,6 +122,11 @@ pub struct HookEnv {
     /// the harness sits, so its own working directory answers a different
     /// question and is never the base. `None` falls back to `project_root`.
     pub cwd: Option<PathBuf>,
+
+    /// The agent session that issued the tool call, when the hook event
+    /// carries one (`session_id`). It scopes native-search fallback grants
+    /// recorded by this hook to that session (#1258).
+    pub session_id: Option<String>,
 }
 
 impl HookEnv {
@@ -143,6 +148,7 @@ impl HookEnv {
             disable_grep_hook,
             project_root,
             cwd: cwd.map(Path::to_path_buf),
+            session_id: None,
         }
     }
 
@@ -152,8 +158,12 @@ impl HookEnv {
     /// it survives the override, and an event without a usable `cwd` leaves the
     /// environment untouched.
     fn for_event(&self, event: &Value) -> Self {
+        let session_id = event_session_id(event).or_else(|| self.session_id.clone());
         let Some(cwd) = event_cwd(event) else {
-            return self.clone();
+            return Self {
+                session_id,
+                ..self.clone()
+            };
         };
         let project_root = crate::config::discover_project_root(&cwd);
         Self {
@@ -161,6 +171,7 @@ impl HookEnv {
             disable_grep_hook: self.disable_grep_hook,
             project_root,
             cwd: Some(cwd),
+            session_id,
         }
     }
 
@@ -576,17 +587,48 @@ fn build_block_message(reason: &str) -> String {
 ///
 /// Fails closed: an index that cannot be opened or queried keeps the
 /// pre-#686 deny, and so does a missing `project_root` (hermetic tests).
+/// A failure inside a project is recorded as a provider error (#1258), so
+/// the native-fallback check that follows lets this search through, and
+/// repeated failures open the cooldown instead of denying every search.
 fn is_symbol_indexed(env: &HookEnv, symbol: &str) -> bool {
-    probe_indexed_symbol(env, symbol).unwrap_or(true)
+    match probe_symbol(env, symbol) {
+        Ok(found) => found,
+        Err(failure) => {
+            record_probe_failure(env, symbol, failure);
+            true
+        }
+    }
 }
 
 /// A failed probe cannot establish that a symbol lookup is useful.
 fn probe_indexed_symbol(env: &HookEnv, symbol: &str) -> Option<bool> {
-    let root = env.project_root.as_deref()?;
+    probe_symbol(env, symbol).ok()
+}
+
+/// Why the index probe could not answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ProbeFailure {
+    /// No indexed project or no database: there is nothing to fall back from.
+    NoProject,
+    /// The database's WAL sidecar is incompatible; retrying will not help.
+    WalRefused,
+    /// The database could not be opened or queried.
+    Unavailable,
+}
+
+fn probe_symbol(env: &HookEnv, symbol: &str) -> Result<bool, ProbeFailure> {
+    let root = env.project_root.as_deref().ok_or(ProbeFailure::NoProject)?;
     let db_path = crate::config::get_tokensave_dir(root).join("tokensave.db");
+    // Project discovery requires the database, so without one (or with an
+    // empty placeholder that holds no index yet) there is no provider to
+    // report a failure for: keep the plain fail-closed deny.
+    if std::fs::metadata(&db_path).map_or(true, |meta| !meta.is_file() || meta.len() == 0) {
+        log_index_probe("index_missing");
+        return Err(ProbeFailure::NoProject);
+    }
     if crate::db::compatibility::check_wal_sidecar(&db_path).is_err() {
         log_index_probe("wal_refused");
-        return None;
+        return Err(ProbeFailure::WalRefused);
     }
     let sql = "SELECT 1 FROM nodes WHERE LOWER(name) = ? LIMIT 1";
     let name = symbol.to_lowercase();
@@ -617,7 +659,76 @@ fn probe_indexed_symbol(env: &HookEnv, symbol: &str) -> Option<bool> {
         Some(false) => "symbol_absent",
         None => "index_unavailable",
     });
-    ran
+    ran.ok_or(ProbeFailure::Unavailable)
+}
+
+/// Native-search fallback state of the hook's project (#1258).
+fn search_fallback(env: &HookEnv) -> Option<crate::search_fallback::SearchFallback> {
+    let root = env.project_root.as_deref()?;
+    Some(crate::search_fallback::SearchFallback::new(
+        crate::config::get_tokensave_dir(root),
+    ))
+}
+
+fn record_probe_failure(env: &HookEnv, symbol: &str, failure: ProbeFailure) {
+    use crate::search_fallback::SearchOutcome;
+    let outcome = match failure {
+        ProbeFailure::NoProject => return,
+        ProbeFailure::WalRefused => SearchOutcome::PersistentError,
+        ProbeFailure::Unavailable => SearchOutcome::TransientError,
+    };
+    let Some(fallback) = search_fallback(env) else {
+        return;
+    };
+    if let Err(error) = fallback.record(
+        env.session_id.as_deref(),
+        symbol,
+        outcome,
+        std::time::SystemTime::now(),
+    ) {
+        log_fallback_state_error("record", &error);
+    }
+}
+
+/// `true` when a native search for `symbol` is this operation's fallback: a
+/// tokensave query for it just failed, was unsupported or found nothing, or
+/// tokensave is cooling down after repeated failures. Consumes the one-shot
+/// grant, so the next search for the symbol is steered to tokensave again.
+/// State that cannot be read leaves the normal policy in force.
+fn native_fallback_allowed(env: &HookEnv, symbol: &str) -> bool {
+    use crate::search_fallback::NativeDecision;
+    let Some(fallback) = search_fallback(env) else {
+        return false;
+    };
+    match fallback.decide_native(
+        env.session_id.as_deref(),
+        symbol,
+        std::time::SystemTime::now(),
+    ) {
+        Ok(NativeDecision::AllowNative { reason, .. }) => {
+            crate::debug_log::event(
+                crate::debug_log::Level::Debug,
+                "hook",
+                "native_fallback",
+                || serde_json::json!({ "reason": reason.name() }),
+            );
+            true
+        }
+        Ok(NativeDecision::PreferTokensave { .. }) => false,
+        Err(error) => {
+            log_fallback_state_error("decide", &error);
+            false
+        }
+    }
+}
+
+fn log_fallback_state_error(operation: &'static str, error: &std::io::Error) {
+    crate::debug_log::event(
+        crate::debug_log::Level::Warn,
+        "hook",
+        "native_fallback_state_error",
+        || serde_json::json!({ "operation": operation, "kind": format!("{:?}", error.kind()) }),
+    );
 }
 
 fn log_index_probe(outcome: &'static str) {
@@ -708,7 +819,12 @@ fn check_grep_pattern<'a>(
     }
     let indexed = is_symbol_indexed(env, found.symbol);
     grep_check(tool, "symbol_indexed", indexed);
-    indexed.then_some(found)
+    if !indexed {
+        return None;
+    }
+    let fallback = native_fallback_allowed(env, found.symbol);
+    grep_check(tool, "no_native_fallback", !fallback);
+    (!fallback).then_some(found)
 }
 
 fn log_grep_decision(tool: &'static str, denied: bool) {
@@ -1017,7 +1133,7 @@ fn bash_search_advice(command: &str, env: &HookEnv) -> Option<String> {
     if target.is_dir() && !scope.is_empty() {
         scope.push(std::path::MAIN_SEPARATOR);
     }
-    if !probe_indexed_symbol(env, symbol)? {
+    if !probe_indexed_symbol(env, symbol)? || native_fallback_allowed(env, symbol) {
         return None;
     }
     let mut args = serde_json::json!({ "query": symbol, "graph_root": root });
@@ -3060,6 +3176,18 @@ fn kiro_event_cwd(event_json: &str) -> Option<PathBuf> {
 /// directory is accepted; anything else yields `None` and leaves the caller on
 /// the hook process's own directory. A relative or stale `cwd` would otherwise
 /// start the ancestor walk somewhere neither the agent nor the user meant.
+/// Session id of a hook event, capped so a hostile payload cannot bloat the
+/// fallback state file.
+fn event_session_id(event: &Value) -> Option<String> {
+    const MAX_SESSION_ID_LEN: usize = 128;
+    event
+        .get("session_id")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|id| !id.is_empty() && id.len() <= MAX_SESSION_ID_LEN)
+        .map(str::to_owned)
+}
+
 fn event_cwd(event: &Value) -> Option<PathBuf> {
     let path = Path::new(event.get("cwd").and_then(Value::as_str)?.trim());
     (path.is_absolute() && path.is_dir()).then(|| path.to_path_buf())

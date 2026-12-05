@@ -72,8 +72,18 @@ printf '%s\n' '{"tool_name":"Bash","tool_input":{"command":"rg KnownSymbol src/l
 Look for `grep_check`, `grep_classification`, `grep_index_probe`, and
 `grep_decision` events. Together they show the recognized grep program, code
 target eligibility, pattern shape, index lookup result, and final redirect
-decision. The index probe also identifies failures that trigger the hook's
-fail-closed policy.
+decision. The index probe also reports when the index cannot be queried.
+A missing or empty database keeps the hook's fail-closed deny. A database
+that exists but cannot be read counts as a provider error and takes the
+native-search fallback.
+
+`native_fallback` and `search_fallback` events show the native-search fallback
+(#1258). A `tokensave_search` that fails, cannot run or finds nothing lets one
+native search for the same query through. Three transient provider errors in a
+row, or one persistent error, start a cooldown during which native search is
+allowed for every query. After the cooldown, tokensave is tried again. The
+state is in `search-fallback.json` in the project state directory. Deleting it
+clears every grant and ends any cooldown.
 
 For Codex PowerShell commands, send a Codex event that names the shell:
 

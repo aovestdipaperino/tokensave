@@ -12,6 +12,7 @@ fn env_indexed() -> HookEnv {
         disable_grep_hook: false,
         project_root: None,
         cwd: None,
+        session_id: None,
     }
 }
 
@@ -21,6 +22,7 @@ fn env_not_indexed() -> HookEnv {
         disable_grep_hook: false,
         project_root: None,
         cwd: None,
+        session_id: None,
     }
 }
 
@@ -30,6 +32,7 @@ fn env_disabled() -> HookEnv {
         disable_grep_hook: true,
         project_root: None,
         cwd: None,
+        session_id: None,
     }
 }
 
@@ -54,6 +57,7 @@ fn env_rooted_at(root: &Path) -> HookEnv {
         disable_grep_hook: false,
         project_root: Some(root.to_path_buf()),
         cwd: None,
+        session_id: None,
     }
 }
 
@@ -1475,6 +1479,7 @@ fn test_bash_absolute_project_root_respects_opt_out() {
         disable_grep_hook: true,
         project_root: Some(root.clone()),
         cwd: None,
+        session_id: None,
     };
     assert!(
         evaluate_hook_decision_with_env(&input, &disabled).is_empty(),
@@ -1650,6 +1655,7 @@ fn test_droid_event_cwd_still_honors_the_opt_out() {
         disable_grep_hook: true,
         project_root: None,
         cwd: None,
+        session_id: None,
     };
     assert!(
         evaluate_droid_pre_tool_use_with_env(&input, &disabled_outside).is_none(),

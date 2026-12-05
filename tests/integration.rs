@@ -113,6 +113,7 @@ mod graph_federation_test;
 mod graph_test;
 mod grep_annotate_test;
 mod gwbasic_extraction_test;
+mod hook_1258_test;
 mod hook_451_test;
 mod hook_452_test;
 mod hook_475_test;

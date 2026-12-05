@@ -17,6 +17,7 @@ fn env_rooted_at(root: &Path) -> HookEnv {
         disable_grep_hook: false,
         project_root: Some(root.to_path_buf()),
         cwd: None,
+        session_id: None,
     }
 }
 
