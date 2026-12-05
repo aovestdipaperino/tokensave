@@ -7,6 +7,10 @@ and this project uses [maintenance-based versioning](TOKENSAVE-VERSIONING.md), n
 
 ## [Unreleased]
 
+### Fixed
+
+- **Codex answers each tool call once when the hook is registered twice (Refs #1179).** With TokenSave's `PreToolUse` hook in both the Codex home and a trusted project's `.codex/hooks.json`, Codex runs it twice per tool call. The first run now claims the call by `session_id` and `tool_use_id` and the second returns a neutral response, so the advice appears once and a one-shot native-search fallback grant is not spent by one run and then refused by the other. Claims are marker files in `codex-hook-claims/` in the project state directory, removed after 10 minutes; any error lets the run answer.
+
 ## [8.0.0-rc.1] - 2026-12-05
 
 First release candidate for 8.0.0, and the first release built on the

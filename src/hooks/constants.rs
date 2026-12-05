@@ -276,3 +276,19 @@ pub(super) const ANTIGRAVITY_DECISION_KEY: &str = "decision";
 pub(super) const ANTIGRAVITY_DECISION_ALLOW: &str = "allow";
 pub(super) const ANTIGRAVITY_DECISION_DENY: &str = "deny";
 pub(super) const ANTIGRAVITY_REASON_KEY: &str = "reason";
+
+/// Codex hook-event key naming the tool call a `PreToolUse` event belongs to.
+pub(super) const CODEX_TOOL_USE_ID_KEY: &str = "tool_use_id";
+/// Longest `tool_use_id` a claim accepts; longer ids are not deduplicated.
+pub(super) const CODEX_MAX_TOOL_USE_ID_LEN: usize = 256;
+/// Directory in the project state directory holding Codex tool-call claims
+/// (#1179).
+pub(super) const CODEX_CLAIMS_DIRNAME: &str = "codex-hook-claims";
+/// Hex digits of the SHA-256 digest used as a claim's file name.
+pub(super) const CODEX_CLAIM_NAME_HEX_LEN: usize = 32;
+/// Age after which a claim is removed. Hook processes for one call run within
+/// seconds of each other.
+pub(super) const CODEX_CLAIM_TTL: std::time::Duration = std::time::Duration::from_mins(10);
+/// Most claim-directory entries one hook call examines while removing expired
+/// claims.
+pub(super) const CODEX_CLAIM_SWEEP_LIMIT: usize = 64;
