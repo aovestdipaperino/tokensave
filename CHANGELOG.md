@@ -7,6 +7,18 @@ and this project uses [maintenance-based versioning](TOKENSAVE-VERSIONING.md), n
 
 ## [Unreleased]
 
+## [8.0.0] - 2026-12-05
+
+8.0.0 is the first release built on the separate
+[`tokensave-core`](https://crates.io/crates/tokensave-core) engine crate
+(0.1.2). As a major release it reinstalls agent integrations on upgrade. It
+does not force a reindex: the database schema is unchanged, and reindexing now
+depends only on the schema (#1319).
+
+### Added
+
+- **Scoped native-search fallback with automatic recovery (Refs #1258).** When a `tokensave_search` query fails, is unsupported or finds nothing, the text result allows one native search for that query, and the grep hook lets that one search through instead of denying it again. Grants are one-shot, scoped to the project, query and agent session, and expire after 120 s; the next query returns to TokenSave. An existing index the hook cannot query no longer blocks searches, and repeated failures open a cooldown that recovers automatically (30 s, doubling to 10 min). `native_fallback` and `search_fallback` debug events record the decisions without query text.
+
 ### Changed
 
 - **The code intelligence engine is the separate `tokensave-core` crate (Refs #1312).** Extraction, resolution, the database, graph queries, context assembly and sync now come from [`tokensave-core`](https://crates.io/crates/tokensave-core), which this release pins to an exact version. The CLI keeps the commands, MCP server, agent integrations, hooks, upgrades and packaging. Existing indexes and settings are used as they are: the database schema is unchanged, so upgrading does not force a reindex.
@@ -2592,3 +2604,4 @@ tokensave sync --force           # re-index to pick up new language extractors
 [7.18.1]: https://github.com/tokensave-dev/tokensave-cli/releases/tag/v7.18.1
 [7.19.0]: https://github.com/tokensave-dev/tokensave-cli/releases/tag/v7.19.0
 [7.19.1]: https://github.com/tokensave-dev/tokensave-cli/releases/tag/v7.19.1
+[8.0.0]: https://github.com/tokensave-dev/tokensave-cli/releases/tag/v8.0.0
