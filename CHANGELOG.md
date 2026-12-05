@@ -7,6 +7,10 @@ and this project uses [maintenance-based versioning](TOKENSAVE-VERSIONING.md), n
 
 ## [Unreleased]
 
+### Changed
+
+- **tokensave-core 0.1.3 (Refs #1310).** Qualified names start with the file path once: `src/Shop.cs::Cart::Add` instead of `src/Shop.cs::src/Shop.cs::Cart::Add`. This affected about 40 languages, including Java, TypeScript, Python, C++, Kotlin and C#. Node IDs are unchanged, so no reindex is forced; files keep the old form until they are re-extracted. C# `record struct` declarations are stored as `struct` nodes instead of `record`, and a record whose base record takes constructor arguments (`record Order(int Id) : BaseOrder(Id)`) now gets its `extends` edge.
+
 ### Fixed
 
 - **Codex answers each tool call once when the hook is registered twice (Refs #1179).** With TokenSave's `PreToolUse` hook in both the Codex home and a trusted project's `.codex/hooks.json`, Codex runs it twice per tool call. The first run now claims the call by `session_id` and `tool_use_id` and the second returns a neutral response, so the advice appears once and a one-shot native-search fallback grant is not spent by one run and then refused by the other. Claims are marker files in `codex-hook-claims/` in the project state directory, removed after 10 minutes; any error lets the run answer.

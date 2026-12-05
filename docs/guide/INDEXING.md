@@ -378,7 +378,9 @@ the project.
 
 ### C# extraction, file-based apps, and metrics
 
-The C# indexer extracts `record` base lists (`implements`/`extends`),
+The C# indexer stores `record struct` declarations as `struct` nodes and
+extracts `record` base lists (`implements`/`extends`), including a base record
+called with constructor arguments (`record Order(int Id) : BaseOrder(Id)`),
 positional `record` parameters as public `csharp_property` nodes, declaration
 and parameter attributes (`[Required]`, `[Range]`, `[Fact]`, etc.) across
 types and members, and defaults unannotated interface members to `public`

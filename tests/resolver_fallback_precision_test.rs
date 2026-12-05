@@ -301,9 +301,8 @@ const BAG_PY: &str = r"class Bag:
 
 #[tokio::test]
 async fn calls_on_another_value_skip_the_callers_own_type() {
-    // Python qualified names repeat the module path.
-    const APPEND: &str = "bag.py::bag.py::Bag::append";
-    const ADD: &str = "bag.py::bag.py::Bag::add";
+    const APPEND: &str = "bag.py::Bag::append";
+    const ADD: &str = "bag.py::Bag::add";
     let p = Project::new(&[("bag.py", BAG_PY.to_string())]).await;
     let edges = named_edges(&p).await;
 
