@@ -16,6 +16,9 @@ use crate::user_config::UserConfig;
 mod constants;
 mod crates_io;
 mod replace;
+mod selection;
+
+use selection::{Offer, PrereleasePolicy, Selection};
 
 use constants::{
     CRATES_IO_API_URL, DOWNLOAD_TIMEOUT, GITHUB_API_BASE, GITHUB_REPO, GITHUB_USER_AGENT,
@@ -473,20 +476,6 @@ fn extract_zip(data: &[u8], bin_name: &str, dest: &Path) -> Result<()> {
     })
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum UpgradeStatus<'a> {
-    AlreadyCurrent,
-    UpgradeAvailable(&'a str),
-}
-
-fn classify_upgrade<'a>(current: &str, latest: &'a str) -> UpgradeStatus<'a> {
-    if cloud::is_newer_version(current, latest) {
-        UpgradeStatus::UpgradeAvailable(latest)
-    } else {
-        UpgradeStatus::AlreadyCurrent
-    }
-}
-
 /// Atomically replace a binary at `target` by copying `src` to a temp file
 /// in the same directory, setting permissions, then renaming over `target`.
 /// Avoids `ETXTBSY` on Linux (rename swaps directory entries rather than
@@ -858,9 +847,25 @@ fn handle_running_processes(kill: bool) -> Result<()> {
     post_kill_outcome(requested, killed)
 }
 
+/// Options for one `tokensave upgrade` run.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct UpgradeOptions {
+    /// Kill other running tokensave processes without asking.
+    pub kill: bool,
+    /// Verify and upgrade a standalone binary downloaded from GitHub.
+    pub standalone: bool,
+    /// Show the proposed action without making changes.
+    pub dry_run: bool,
+    /// Release source selection.
+    pub source: UpgradeSource,
+}
+
 /// Show installer-specific guidance or upgrade using the appropriate source.
 pub fn run_upgrade(kill: bool) -> Result<String> {
-    run_upgrade_with_options(kill, false, false)
+    run_upgrade_with(UpgradeOptions {
+        kill,
+        ..UpgradeOptions::default()
+    })
 }
 
 /// Run or preview an upgrade using automatic source selection.
@@ -875,6 +880,22 @@ pub fn run_upgrade_from(
     dry_run: bool,
     source: UpgradeSource,
 ) -> Result<String> {
+    run_upgrade_with(UpgradeOptions {
+        kill,
+        standalone,
+        dry_run,
+        source,
+    })
+}
+
+/// Run or preview an upgrade with explicit options.
+pub fn run_upgrade_with(options: UpgradeOptions) -> Result<String> {
+    let UpgradeOptions {
+        kill,
+        standalone,
+        dry_run,
+        source,
+    } = options;
     let current = env!("CARGO_PKG_VERSION");
     let beta = cloud::is_beta();
     let installation = provenance::detect();
@@ -888,7 +909,7 @@ pub fn run_upgrade_from(
         eprintln!("  Executable: {}", path.display());
     }
 
-    let cargo_root = (!beta && !standalone && source != UpgradeSource::Github)
+    let cargo_root = (!standalone && source != UpgradeSource::Github)
         .then(|| provenance::cargo_crates_io_root(&installation, current))
         .flatten();
     let candidate = standalone_target(&installation);
@@ -902,23 +923,20 @@ pub fn run_upgrade_from(
         eprintln!("{guidance}");
         return Ok(current.to_string());
     }
-    if beta && source == UpgradeSource::Crates {
-        return Err(TokenSaveError::Update {
-            message: "crates.io upgrades are available on the stable channel only".into(),
-        });
-    }
 
+    let policy = prerelease_policy(prerelease_configured());
     if dry_run {
         let plan = if cargo_root.is_some() {
-            "build a newer stable crates.io release and update this Cargo installation"
+            "build a newer crates.io release and update this Cargo installation"
         } else if source == UpgradeSource::Crates {
-            "verify this standalone binary and build a newer stable crates.io release"
-        } else if beta || source == UpgradeSource::Github {
+            "verify this standalone binary and build a newer crates.io release"
+        } else if source == UpgradeSource::Github {
             "verify this standalone binary and install a newer GitHub release"
         } else {
             "verify this standalone binary, prefer GitHub, and use crates.io if the release binary is unavailable"
         };
         eprintln!("Plan: {plan}.");
+        eprintln!("Releases: {}.", policy_description(policy));
         return Ok(current.to_string());
     }
     if let Some(root) = cargo_root.as_deref() {
@@ -928,13 +946,21 @@ pub fn run_upgrade_from(
             .ok_or_else(|| TokenSaveError::Update {
                 message: "cannot locate the Cargo-managed executable".into(),
             })?;
-        return upgrade_from_crates(target, Some(root), None, current, None, kill);
+        return upgrade_from_crates(target, Some(root), None, current, None, kill, policy);
     }
 
     let target = candidate?;
     if source == UpgradeSource::Crates {
         let published = verify_current_release(target, current, beta)?;
-        return upgrade_from_crates(target, None, Some(published.path()), current, None, kill);
+        return upgrade_from_crates(
+            target,
+            None,
+            Some(published.path()),
+            current,
+            None,
+            kill,
+            policy,
+        );
     }
 
     upgrade_from_github(
@@ -942,8 +968,105 @@ pub fn run_upgrade_from(
         current,
         beta,
         kill,
-        source == UpgradeSource::Auto && !beta,
+        source == UpgradeSource::Auto,
+        policy,
     )
+}
+
+/// Chooses how a newer release candidate may be selected for this run.
+///
+/// Only an explicit opt-in installs one unattended. A run attached to a
+/// terminal on both stdin and stderr may ask; any other run is stable only
+/// and never blocks on a prompt.
+/// The effective `upgrade_prerelease` setting: `TOKENSAVE_UPGRADE_PRERELEASE`
+/// when set, otherwise `upgrade_prerelease` in `~/.tokensave/config.toml`,
+/// otherwise `false`. It is the only explicit opt-in: no CLI flag, generic
+/// confirmation flags included, installs release candidates (#1319).
+fn prerelease_configured() -> bool {
+    crate::config::env_bool_override(
+        constants::UPGRADE_PRERELEASE_ENV,
+        crate::user_config::upgrade_prerelease_setting(),
+    )
+}
+
+fn prerelease_policy(opt_in: bool) -> PrereleasePolicy {
+    use std::io::IsTerminal;
+    if opt_in {
+        PrereleasePolicy::OptIn
+    } else if std::io::stdin().is_terminal() && std::io::stderr().is_terminal() {
+        PrereleasePolicy::Ask
+    } else {
+        PrereleasePolicy::StableOnly
+    }
+}
+
+fn policy_description(policy: PrereleasePolicy) -> &'static str {
+    match policy {
+        PrereleasePolicy::OptIn => {
+            "newest stable release or newer release candidate \
+             (upgrade_prerelease)"
+        }
+        PrereleasePolicy::Ask => {
+            "stable; ask before installing a newer release candidate (default No)"
+        }
+        PrereleasePolicy::StableOnly => {
+            "stable only (set upgrade_prerelease = true in the user config \
+             to allow a release candidate)"
+        }
+    }
+}
+
+/// Shows the versions on offer and asks whether to install the candidate.
+///
+/// Reads one bounded line; an empty answer, end of input or a read error
+/// keeps the default of No.
+fn confirm_candidate(offer: &Offer<'_>) -> bool {
+    use std::io::{BufRead, Read, Write};
+    eprintln!("A release candidate is available:");
+    eprintln!("  Current version:       v{}", offer.current);
+    match offer.stable {
+        Some(stable) => eprintln!("  Latest stable release: v{stable}"),
+        None => eprintln!("  Latest stable release: unavailable"),
+    }
+    eprintln!("  Release candidate:     v{}", offer.candidate);
+    eprint!("Install the release candidate? [y/N] ");
+    let _ = std::io::stderr().flush();
+    let mut answer = String::new();
+    let read = std::io::stdin()
+        .lock()
+        .take(constants::MAX_PROMPT_ANSWER_BYTES)
+        .read_line(&mut answer);
+    read.is_ok() && selection::answer_is_yes(&answer)
+}
+
+/// Applies the release selection policy and explains a skipped candidate.
+fn choose(
+    current: &str,
+    stable: Option<&str>,
+    candidate: Option<&str>,
+    policy: PrereleasePolicy,
+) -> Selection {
+    let selection = selection::select(current, stable, candidate, policy, confirm_candidate);
+    if policy == PrereleasePolicy::StableOnly {
+        if let Selection::Candidate(skipped) =
+            selection::select(current, stable, candidate, PrereleasePolicy::OptIn, |_| {
+                false
+            })
+        {
+            eprintln!(
+                "Release candidate v{skipped} is available; set `upgrade_prerelease = true` in ~/.tokensave/config.toml to install it."
+            );
+        }
+    } else if policy == PrereleasePolicy::Ask && !matches!(selection, Selection::Candidate(_)) {
+        if let Selection::Candidate(_) =
+            selection::select(current, stable, candidate, PrereleasePolicy::OptIn, |_| {
+                false
+            })
+        {
+            eprintln!("Keeping the stable channel.");
+        }
+    }
+    selection
 }
 
 fn verify_current_release(target: &Path, current: &str, beta: bool) -> Result<StagedBinary> {
@@ -952,61 +1075,68 @@ fn verify_current_release(target: &Path, current: &str, beta: bool) -> Result<St
     Ok(published)
 }
 
-fn latest_github_version(beta: bool) -> cloud::VersionResult {
-    let base = format!("{}/repos/{GITHUB_REPO}/releases", github_api());
-    if beta {
-        cloud::try_fetch_latest_beta_version_from(&base)
-    } else {
-        cloud::try_fetch_latest_stable_version_from(&format!("{base}/latest"))
-    }
-}
-
 fn upgrade_from_github(
     target: &Path,
     current: &str,
     beta: bool,
     kill: bool,
     fallback: bool,
+    policy: PrereleasePolicy,
 ) -> Result<String> {
     use cloud::VersionCheckError;
-    let latest = match latest_github_version(beta) {
-        Ok(latest) => match classify_upgrade(current, &latest) {
-            UpgradeStatus::UpgradeAvailable(version) => version.to_string(),
-            UpgradeStatus::AlreadyCurrent if !fallback => return Ok(already_current(current)),
-            UpgradeStatus::AlreadyCurrent => {
-                return maybe_upgrade_newer_crate(target, current, kill)
-            }
-        },
-        Err(error) => {
-            let required = match &error {
-                VersionCheckError::NoAssetForPlatform { version, .. } => Some(version.as_str()),
-                VersionCheckError::NoRelease { .. } => None,
-                _ => return Err(check_error(&error)),
+    let releases = format!("{}/repos/{GITHUB_REPO}/releases", github_api());
+    let stable = cloud::try_fetch_latest_stable_version_from(&format!("{releases}/latest"));
+    // A failed candidate lookup must never block a stable upgrade.
+    let candidate = cloud::try_fetch_latest_beta_version_from(&releases).ok();
+    let (latest, prerelease) = match choose(
+        current,
+        stable.as_deref().ok(),
+        candidate.as_deref(),
+        policy,
+    ) {
+        Selection::Stable(version) => (version, false),
+        Selection::Candidate(version) => (version, true),
+        Selection::Current => {
+            return match stable {
+                Ok(_) if fallback => maybe_upgrade_newer_crate(target, current, beta, kill, policy),
+                Ok(_) => Ok(already_current(current)),
+                Err(error) => {
+                    let required = match &error {
+                        VersionCheckError::NoAssetForPlatform { version, .. } => {
+                            Some(version.as_str())
+                        }
+                        VersionCheckError::NoRelease { .. } => None,
+                        _ => return Err(check_error(&error)),
+                    };
+                    if !fallback {
+                        return Err(check_error(&error));
+                    }
+                    eprintln!("GitHub release binary unavailable: {error}");
+                    let published = verify_current_release(target, current, beta)?;
+                    upgrade_from_crates(
+                        target,
+                        None,
+                        Some(published.path()),
+                        current,
+                        required,
+                        kill,
+                        PrereleasePolicy::StableOnly,
+                    )
+                }
             };
-            if !fallback {
-                return Err(check_error(&error));
-            }
-            eprintln!("GitHub release binary unavailable: {error}");
-            let published = verify_current_release(target, current, beta)?;
-            return upgrade_from_crates(
-                target,
-                None,
-                Some(published.path()),
-                current,
-                required,
-                kill,
-            );
         }
     };
     let published = verify_current_release(target, current, beta)?;
-    match preflight_asset_check(&latest, beta).and_then(|asset| stage_release(&asset)) {
+    match preflight_asset_check(&latest, prerelease).and_then(|asset| stage_release(&asset)) {
         Ok(staged) => {
             handle_running_processes(kill)?;
             replace_verified_standalone(target, published.path(), staged.path())?;
             eprintln!("Successfully upgraded to v{latest}.");
             Ok(latest)
         }
-        Err(GitHubFailure::Unavailable(error)) if fallback => {
+        // A stable release missing its binary falls back to the same stable
+        // version on crates.io; a candidate never falls back to anything else.
+        Err(GitHubFailure::Unavailable(error)) if fallback && !prerelease => {
             eprintln!("GitHub release binary unavailable: {error}");
             upgrade_from_crates(
                 target,
@@ -1015,6 +1145,7 @@ fn upgrade_from_github(
                 current,
                 Some(&latest),
                 kill,
+                PrereleasePolicy::StableOnly,
             )
         }
         Err(error) => Err(error.into()),
@@ -1032,17 +1163,51 @@ fn already_current(current: &str) -> String {
     current.to_string()
 }
 
-fn maybe_upgrade_newer_crate(target: &Path, current: &str, kill: bool) -> Result<String> {
-    let latest = match crates_io::fetch_latest_crates_version(&crates_api()) {
-        Ok(latest) if cloud::is_newer_version(current, &latest.version) => latest,
-        Ok(_) => return Ok(already_current(current)),
+fn maybe_upgrade_newer_crate(
+    target: &Path,
+    current: &str,
+    beta: bool,
+    kill: bool,
+    policy: PrereleasePolicy,
+) -> Result<String> {
+    let choices = match crates_io::fetch_crates_choices(&crates_api()) {
+        Ok(choices) => choices,
         Err(error) => {
             eprintln!("GitHub has no newer release and crates.io could not be checked: {error}");
             return Ok(current.to_string());
         }
     };
-    let published = verify_current_release(target, current, false)?;
-    install_from_crates(target, None, Some(published.path()), current, &latest, kill)
+    let Some(release) = choose_crate(current, choices, policy) else {
+        return Ok(already_current(current));
+    };
+    let published = verify_current_release(target, current, beta)?;
+    install_from_crates(
+        target,
+        None,
+        Some(published.path()),
+        current,
+        &release,
+        kill,
+    )
+}
+
+/// Applies the selection policy to crates.io's stable and prerelease offers.
+fn choose_crate(
+    current: &str,
+    choices: crates_io::CrateChoices,
+    policy: PrereleasePolicy,
+) -> Option<crates_io::CrateRelease> {
+    let crates_io::CrateChoices { stable, candidate } = choices;
+    match choose(
+        current,
+        Some(&stable.version),
+        candidate.as_ref().map(|release| release.version.as_str()),
+        policy,
+    ) {
+        Selection::Current => None,
+        Selection::Stable(_) => Some(stable),
+        Selection::Candidate(_) => candidate,
+    }
 }
 
 fn upgrade_from_crates(
@@ -1052,22 +1217,23 @@ fn upgrade_from_crates(
     current: &str,
     required: Option<&str>,
     kill: bool,
+    policy: PrereleasePolicy,
 ) -> Result<String> {
-    let latest = crates_io::fetch_latest_crates_version(&crates_api())?;
+    let choices = crates_io::fetch_crates_choices(&crates_api())?;
     if let Some(required) =
-        required.filter(|required| cloud::is_newer_version(&latest.version, required))
+        required.filter(|required| selection::precedes(&choices.stable.version, required))
     {
         return Err(TokenSaveError::Update {
             message: format!(
                 "GitHub release v{required} is unavailable and crates.io only publishes up to v{}",
-                latest.version,
+                choices.stable.version,
             ),
         });
     }
-    if !cloud::is_newer_version(current, &latest.version) {
+    let Some(release) = choose_crate(current, choices, policy) else {
         return Ok(already_current(current));
-    }
-    install_from_crates(target, cargo_root, published, current, &latest, kill)
+    };
+    install_from_crates(target, cargo_root, published, current, &release, kill)
 }
 
 fn install_from_crates(
@@ -1204,6 +1370,57 @@ pub fn switch_channel_with_options(target_channel: &str, standalone: bool) -> Re
 )]
 mod tests {
     use super::*;
+
+    #[test]
+    fn crates_io_selects_newest_non_yanked_prerelease_by_precedence() {
+        let releases = r#"{"versions":[
+            {"num":"8.0.0-rc.11","yanked":true},
+            {"num":"8.0.0-rc.2","yanked":false},
+            {"num":"8.0.0-rc.10","yanked":false},
+            {"num":"8.0.0-rc.3+meta","yanked":false},
+            {"num":"08.0.0-rc.12","yanked":false},
+            {"num":"7.19.0","yanked":false}
+        ]}"#;
+        assert_eq!(
+            crates_io::select_latest_prerelease_crate_version(releases)
+                .unwrap()
+                .unwrap()
+                .version,
+            "8.0.0-rc.10"
+        );
+        assert!(crates_io::select_latest_prerelease_crate_version(
+            r#"{"versions":[{"num":"7.19.0","yanked":false}]}"#,
+        )
+        .unwrap()
+        .is_none());
+    }
+
+    #[test]
+    fn stable_only_crate_choice_skips_newer_candidate() {
+        let choices = || crates_io::CrateChoices {
+            stable: crates_io::CrateRelease {
+                version: "7.19.0".into(),
+                rust_version: None,
+            },
+            candidate: Some(crates_io::CrateRelease {
+                version: "8.0.0-rc.1".into(),
+                rust_version: None,
+            }),
+        };
+        assert!(choose_crate("7.19.0", choices(), PrereleasePolicy::StableOnly).is_none());
+        assert_eq!(
+            choose_crate("7.18.1", choices(), PrereleasePolicy::StableOnly)
+                .unwrap()
+                .version,
+            "7.19.0"
+        );
+        assert_eq!(
+            choose_crate("7.19.0", choices(), PrereleasePolicy::OptIn)
+                .unwrap()
+                .version,
+            "8.0.0-rc.1"
+        );
+    }
 
     #[test]
     fn crates_io_selects_only_the_newest_stable_non_yanked_version() {
@@ -1778,22 +1995,6 @@ ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  tokensave-v1.2
                 format!("tokensave-beta-v4.0.2-beta.1-{platform}.tar.gz")
             );
         }
-    }
-
-    #[test]
-    fn classify_upgrade_marks_equal_version_as_already_current() {
-        assert_eq!(
-            classify_upgrade("4.0.3", "4.0.3"),
-            UpgradeStatus::AlreadyCurrent
-        );
-    }
-
-    #[test]
-    fn classify_upgrade_marks_newer_version_as_upgrade_available() {
-        assert_eq!(
-            classify_upgrade("4.0.2", "4.0.3"),
-            UpgradeStatus::UpgradeAvailable("4.0.3")
-        );
     }
 
     #[test]

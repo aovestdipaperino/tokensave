@@ -296,8 +296,9 @@ struct GitHubAsset {
 }
 
 /// Returns the platform slug matching the CI release matrix. Must stay in
-/// sync with the `matrix.name` field in `.github/workflows/release.yml`
-/// and `release-beta.yml`.
+/// sync with the platform names in the "Select platforms" step of
+/// `.github/workflows/release.yml`: every slug returned here must be built for
+/// release candidates.
 pub(crate) fn current_platform() -> &'static str {
     if cfg!(target_os = "macos") && cfg!(target_arch = "aarch64") {
         "aarch64-macos"
@@ -315,11 +316,10 @@ pub(crate) fn current_platform() -> &'static str {
 }
 
 /// Archive naming convention per platform. Must stay in sync with the
-/// `tar czf` / `Compress-Archive` invocations in `.github/workflows/release.yml`
-/// and `release-beta.yml`:
+/// `asset_prefix` and archive steps in `.github/workflows/release.yml`:
 ///
-/// - Stable: `tokensave-v{version}-{platform}.{ext}`
-/// - Beta:   `tokensave-beta-v{version}-{platform}.{ext}`
+/// - Stable:            `tokensave-v{version}-{platform}.{ext}`
+/// - Release candidate: `tokensave-beta-v{version}-{platform}.{ext}`
 pub(crate) fn asset_name(version: &str, is_beta: bool) -> String {
     let prefix = if is_beta {
         "tokensave-beta"
@@ -534,23 +534,32 @@ fn select_stable(release: &GitHubRelease) -> VersionResult {
 
 /// Picks the newest prerelease whose current-platform asset is already up.
 ///
-/// GitHub returns the list newest-first, so the first match is the latest
-/// installable beta. A release whose CI is still uploading is skipped and
-/// picked up on a later check; if none of them is installable, the newest
-/// prerelease is the one worth naming in the error.
+/// GitHub orders the list by creation date, which need not match version
+/// precedence (an `rc.10` published after a hotfix `rc.2`, or a re-tagged
+/// release), so the installable prereleases are ranked by
+/// [`compare_versions`]. A release whose CI is still uploading is skipped and
+/// picked up on a later check; if none of them is installable, the first
+/// listed prerelease is the one worth naming in the error.
 fn select_beta(releases: Vec<GitHubRelease>) -> VersionResult {
-    let mut newest: Option<GitHubRelease> = None;
+    let mut listed: Option<GitHubRelease> = None;
+    let mut best: Option<String> = None;
     for release in releases.into_iter().filter(|r| r.prerelease) {
         if release_has_current_platform_asset(&release) {
-            return Ok(release.tag_name.trim_start_matches('v').to_string());
-        }
-        if newest.is_none() {
-            newest = Some(release);
+            let version = release.tag_name.trim_start_matches('v').to_string();
+            let newer = best.as_deref().is_none_or(|current| {
+                compare_versions(&version, current) == Some(std::cmp::Ordering::Greater)
+            });
+            if newer && parse_version(&version).is_some() {
+                best = Some(version);
+            }
+        } else if listed.is_none() {
+            listed = Some(release);
         }
     }
-    match newest {
-        Some(release) => Err(no_asset_error(&release)),
-        None => Err(VersionCheckError::NoRelease { channel: "beta" }),
+    match (best, listed) {
+        (Some(version), _) => Ok(version),
+        (None, Some(release)) => Err(no_asset_error(&release)),
+        (None, None) => Err(VersionCheckError::NoRelease { channel: "beta" }),
     }
 }
 
@@ -572,9 +581,153 @@ fn unreachable(error: impl std::fmt::Display) -> VersionCheckError {
     }
 }
 
-// Channel and version comparison moved to tokensave-core (the engine derives
-// the state layout from them); re-exported here under their original paths.
-pub use tokensave_core::host::{bump_kind, is_beta, is_newer_version, BumpKind};
+// Channel detection and bump classification moved to tokensave-core (the
+// engine derives the state layout from them); re-exported here under their
+// original paths. Update ordering below stays in the CLI, which owns upgrades.
+pub use tokensave_core::host::{bump_kind, is_beta, parse_version, BumpKind};
+
+/// Returns true when a project must be fully reindexed on the first MCP call.
+///
+/// Reindexing is schema-driven (#1319): it runs when the project database
+/// schema is older than this build's (`schema_outdated`), or when the project
+/// records no parseable `last_indexed_version` (created before the marker
+/// existed), so the latest columns are backfilled. A release-version bump,
+/// including a major one such as 7.x to 8.0.0, does not force a reindex when
+/// the schema is compatible.
+///
+/// # Examples
+///
+/// ```
+/// use tokensave::cloud::index_needs_rebuild;
+/// assert!(!index_needs_rebuild("7.19.0", false));
+/// assert!(index_needs_rebuild("7.19.0", true));
+/// assert!(index_needs_rebuild("", false));
+/// ```
+pub fn index_needs_rebuild(last_indexed_version: &str, schema_outdated: bool) -> bool {
+    schema_outdated || parse_version(last_indexed_version).is_none()
+}
+
+/// Returns true when moving from `from` to `to` changes the major or minor
+/// version, in either direction, or switches between a prerelease and a
+/// stable release.
+///
+/// Agent integrations are reinstalled on these transitions. Unlike
+/// [`is_newer_minor_version`], it crosses channels, so 7.19.0 to 8.0.0-rc.1
+/// and 8.0.0-rc.3 to 8.0.0 both qualify (#1319). Returns false when either
+/// version is malformed.
+///
+/// # Examples
+///
+/// ```
+/// use tokensave::cloud::crosses_minor_or_channel;
+/// assert!(crosses_minor_or_channel("7.19.0", "8.0.0-rc.1"));
+/// assert!(crosses_minor_or_channel("8.0.0-rc.3", "8.0.0"));
+/// assert!(!crosses_minor_or_channel("8.0.0-rc.1", "8.0.0-rc.2"));
+/// assert!(!crosses_minor_or_channel("7.19.0", "7.19.1"));
+/// ```
+pub fn crosses_minor_or_channel(from: &str, to: &str) -> bool {
+    match (parse_version(from), parse_version(to)) {
+        (Some((fm, fn_, _, fpre)), Some((tm, tn, _, tpre))) => {
+            (fm, fn_) != (tm, tn) || fpre.is_some() != tpre.is_some()
+        }
+        _ => false,
+    }
+}
+
+/// Returns true if `latest` is strictly newer than `current` using semver comparison.
+/// Handles pre-release suffixes (e.g. "2.5.0-beta.1") by stripping them for the
+/// base version comparison, then comparing pre-release tags by semver
+/// precedence (`rc.2 < rc.10`). Prerelease and stable versions never compare
+/// as newer than each other here; the updater uses [`compare_versions`].
+pub fn is_newer_version(current: &str, latest: &str) -> bool {
+    let parse = parse_version;
+
+    match (parse(current), parse(latest)) {
+        (Some((cm, cn, cp, cpre)), Some((lm, ln, lp, lpre))) => {
+            // Beta and stable are separate channels — never suggest cross-channel updates.
+            if cpre.is_some() != lpre.is_some() {
+                return false;
+            }
+            let c_base = (cm, cn, cp);
+            let l_base = (lm, ln, lp);
+            if l_base != c_base {
+                return l_base > c_base;
+            }
+            // Same base version, same channel
+            match (cpre, lpre) {
+                (Some(a), Some(b)) => compare_prerelease(b, a) == std::cmp::Ordering::Greater,
+                _ => false,
+            }
+        }
+        _ => false,
+    }
+}
+
+/// Compares two versions by semantic versioning 2.0.0 precedence, across channels.
+///
+/// Unlike [`is_newer_version`], a prerelease and a stable release are
+/// comparable: `8.0.0-rc.2 < 8.0.0 < 8.0.1-rc.1`. Prerelease identifiers are
+/// compared field by field, numerically when both are numeric, so
+/// `rc.2 < rc.10`. Build metadata (`+...`) is ignored. Returns `None` when
+/// either version is malformed.
+///
+/// # Examples
+///
+/// ```
+/// use std::cmp::Ordering;
+/// use tokensave::cloud::compare_versions;
+/// assert_eq!(compare_versions("8.0.0-rc.2", "8.0.0-rc.10"), Some(Ordering::Less));
+/// assert_eq!(compare_versions("8.0.0-rc.10", "8.0.0"), Some(Ordering::Less));
+/// assert_eq!(compare_versions("8.0.0", "7.19.0"), Some(Ordering::Greater));
+/// ```
+pub fn compare_versions(a: &str, b: &str) -> Option<std::cmp::Ordering> {
+    use std::cmp::Ordering;
+    let strip_build = |v: &str| v.split_once('+').map_or(v, |(core, _)| core).to_owned();
+    let (a, b) = (strip_build(a), strip_build(b));
+    let (am, an, ap, apre) = parse_version(&a)?;
+    let (bm, bn, bp, bpre) = parse_version(&b)?;
+    let base = (am, an, ap).cmp(&(bm, bn, bp));
+    if base != Ordering::Equal {
+        return Some(base);
+    }
+    Some(match (apre, bpre) {
+        (None, None) => Ordering::Equal,
+        // A prerelease has lower precedence than its release.
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (Some(x), Some(y)) => compare_prerelease(x, y),
+    })
+}
+
+/// Compares two prerelease strings by semver precedence (§11.4).
+fn compare_prerelease(lhs: &str, rhs: &str) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    let numeric = |field: &str| {
+        (!field.is_empty() && field.bytes().all(|byte| byte.is_ascii_digit()))
+            .then(|| field.parse::<u128>().ok())
+            .flatten()
+    };
+    let mut lhs_fields = lhs.split('.');
+    let mut rhs_fields = rhs.split('.');
+    loop {
+        let (lhs_field, rhs_field) = match (lhs_fields.next(), rhs_fields.next()) {
+            (None, None) => return Ordering::Equal,
+            (None, Some(_)) => return Ordering::Less,
+            (Some(_), None) => return Ordering::Greater,
+            (Some(lhs_field), Some(rhs_field)) => (lhs_field, rhs_field),
+        };
+        let order = match (numeric(lhs_field), numeric(rhs_field)) {
+            (Some(lhs_number), Some(rhs_number)) => lhs_number.cmp(&rhs_number),
+            // Numeric identifiers have lower precedence than alphanumeric ones.
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (None, None) => lhs_field.cmp(rhs_field),
+        };
+        if order != Ordering::Equal {
+            return order;
+        }
+    }
+}
 
 /// Returns true if `latest` is a newer version than `current` AND the
 /// difference is at least a minor version bump (patch-only bumps return false).
@@ -1000,6 +1153,59 @@ mod tests {
             release("v9.9.9-beta.1", true, &[&asset_name("9.9.9-beta.1", true)]),
         ];
         assert_eq!(select_beta(releases).unwrap(), "9.9.9-beta.1");
+    }
+
+    #[test]
+    fn beta_selection_ranks_release_candidates_by_precedence() {
+        // Listed by creation date: a late hotfix rc.2 must not hide rc.10.
+        let releases = vec![
+            release("v8.0.0-rc.2", true, &[&asset_name("8.0.0-rc.2", true)]),
+            release("v8.0.0-rc.10", true, &[&asset_name("8.0.0-rc.10", true)]),
+            release("v7.19.0", false, &[&asset_name("7.19.0", false)]),
+        ];
+        assert_eq!(select_beta(releases).unwrap(), "8.0.0-rc.10");
+    }
+
+    #[test]
+    fn version_precedence_follows_semver() {
+        use std::cmp::Ordering::{Equal, Greater, Less};
+        let ordered = [
+            "7.19.0",
+            "8.0.0-alpha",
+            "8.0.0-alpha.1",
+            "8.0.0-beta",
+            "8.0.0-rc.1",
+            "8.0.0-rc.2",
+            "8.0.0-rc.10",
+            "8.0.0",
+            "8.0.1-rc.1",
+            "8.0.1",
+        ];
+        for (index, lower) in ordered.iter().enumerate() {
+            for higher in &ordered[index + 1..] {
+                assert_eq!(
+                    compare_versions(lower, higher),
+                    Some(Less),
+                    "{lower} < {higher}"
+                );
+                assert_eq!(
+                    compare_versions(higher, lower),
+                    Some(Greater),
+                    "{higher} > {lower}"
+                );
+            }
+        }
+        assert_eq!(compare_versions("8.0.0+build.5", "8.0.0"), Some(Equal));
+        assert_eq!(compare_versions("8.0", "8.0.0"), None);
+    }
+
+    #[test]
+    fn same_channel_prerelease_numbers_compare_numerically() {
+        assert!(is_newer_version("8.0.0-rc.2", "8.0.0-rc.10"));
+        assert!(!is_newer_version("8.0.0-rc.10", "8.0.0-rc.2"));
+        // The passive notice keeps channels separate.
+        assert!(!is_newer_version("8.0.0-rc.2", "8.0.0"));
+        assert!(!is_newer_version("7.19.0", "8.0.0-rc.1"));
     }
 
     #[test]

@@ -526,6 +526,11 @@ These rules apply to every contributor, human or AI agent:
 - Do not execute `gh issue close` without explicit permission.
 - Do not include "Fixes #N" or "Closes #N" in PR descriptions.
 - Use "Refs #N" to link pull requests to issues without closing them.
+- Track an issue that covers both this repository and
+  [tokensave-core](https://github.com/tokensave-dev/tokensave-core) here only:
+  the tokensave-cli issue is the single source of truth. Link it from the core
+  pull request as `Refs tokensave-dev/tokensave-cli#N` instead of opening a
+  duplicate issue in tokensave-core.
 - Leave issue closure to the repository maintainer.
 
 ## Reporting Issues
