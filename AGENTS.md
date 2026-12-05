@@ -52,6 +52,39 @@ same pointer files on `master` and `beta`.
 - Do not disclose non-public repository names, URLs, or internal tracking
   references in public issues, pull requests, comments, commits, or documentation.
 
+## Engine work belongs in tokensave-core
+
+The code intelligence engine moves to
+[tokensave-core](https://github.com/tokensave-dev/tokensave-core), which this
+CLI consumes as an exact crates.io dependency (#1312, PR #1318). Implement new
+features, bug fixes and regression tests for engine elements in
+tokensave-core, not in this repository. Engine elements are:
+
+- language extraction, extractors, tree-sitter grammars and vendored grammars;
+- cross-file reference resolution;
+- the database layer: connection, schema, migrations, channel compatibility,
+  WAL guard and query methods;
+- graph algorithms and queries, context assembly and ranking;
+- indexing, incremental sync, watch scoping and state-directory resolution;
+- grep annotation lookups and the Open Knowledge Format engine;
+- the `TokenSave` facade and the engine API and host contract.
+
+Rules:
+
+- Do not add, copy or patch engine logic here, even as a temporary
+  workaround. Fix it in tokensave-core and consume the fix through a new core
+  release. Use core's public API from this repository.
+- This repository owns the CLI commands, MCP server, transport, tool
+  definitions and handlers, agent integrations, git hooks, accounting,
+  upgrades, telemetry, packaging and releases. Engine changes that these
+  need start in tokensave-core.
+- For a change that crosses the boundary, land the core change with its
+  tests first, publish the core crate, then update the exact version and
+  lockfile here with the CLI integration tests. Open one pull request per
+  repository and link them to each other.
+- Follow the fork workflow in both repositories. When it is unclear which
+  repository a change belongs to, ask the maintainer before implementing it.
+
 ## Keeping agent guidance current
 
 Treat `AGENTS.md` on the original repository's `master` branch
