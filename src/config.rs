@@ -313,7 +313,8 @@ pub fn env_bool_override(var: &str, config_value: bool) -> bool {
         | "TOKENSAVE_REPORT_SAVINGS"
         | "TOKENSAVE_AUTO_INIT"
         | "TOKENSAVE_AUTO_GC"
-        | "TOKENSAVE_CAVEMAN_COMPATIBILITY" => {
+        | "TOKENSAVE_CAVEMAN_COMPATIBILITY"
+        | "TOKENSAVE_UPGRADE_PRERELEASE" => {
             serde_json::json!({ "setting": var, "source": source, "value": value })
         }
         _ => serde_json::json!({ "setting": "other", "source": source }),

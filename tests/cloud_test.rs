@@ -243,3 +243,29 @@ fn is_beta_returns_bool() {
     // Just verify it returns a bool and doesn't panic
     let _ = tokensave::cloud::is_beta();
 }
+
+#[test]
+fn index_rebuild_is_schema_driven_not_version_driven() {
+    use tokensave::cloud::index_needs_rebuild;
+    // A major bump with a compatible schema keeps the index (#1319).
+    assert!(!index_needs_rebuild("7.19.0", false));
+    assert!(!index_needs_rebuild("6.4.4", false));
+    assert!(!index_needs_rebuild("8.0.0-rc.1", false));
+    // An outdated schema always rebuilds.
+    assert!(index_needs_rebuild("7.19.0", true));
+    // No recorded version: backfill.
+    assert!(index_needs_rebuild("", false));
+    assert!(index_needs_rebuild("garbage", false));
+}
+
+#[test]
+fn agent_resync_transitions_cross_channels() {
+    use tokensave::cloud::crosses_minor_or_channel;
+    assert!(crosses_minor_or_channel("7.19.0", "8.0.0"));
+    assert!(crosses_minor_or_channel("7.19.0", "8.0.0-rc.1"));
+    assert!(crosses_minor_or_channel("8.0.0-rc.10", "8.0.0"));
+    assert!(crosses_minor_or_channel("8.0.0", "7.19.0"));
+    assert!(!crosses_minor_or_channel("8.0.0-rc.2", "8.0.0-rc.10"));
+    assert!(!crosses_minor_or_channel("7.19.0", "7.19.1"));
+    assert!(!crosses_minor_or_channel("", "8.0.0"));
+}

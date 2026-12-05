@@ -1003,7 +1003,7 @@ impl TokenSave {
     /// Records the running version as the one that produced the current index.
     ///
     /// Without this, a project indexed by the CLI keeps `last_indexed_version`
-    /// empty, which `bump_kind` classifies as a major bump — so the MCP server
+    /// empty, which `cloud::index_needs_rebuild` treats as unrecorded — so the MCP server
     /// forces a full reindex on the first tool call of every session (#320).
     ///
     /// Best-effort: failing to persist the marker must not fail an index that

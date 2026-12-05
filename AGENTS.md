@@ -372,6 +372,24 @@ contributor-facing version is in
   appropriate constants module, or record why an inline value is preferable.
   Check that constants modules stay compact and logically grouped.
 
+## Feature toggles belong in configuration
+
+Control a new feature or behavior that users can switch on or off with a
+setting in the user configuration (`~/.tokensave/config.toml`, read through
+`src/user_config.rs`), not with a new CLI option. Follow the existing
+settings such as `auto_init`, `caveman_compatibility` and
+`upgrade_prerelease`:
+
+- Give the setting a safe default, usually off for new or riskier behavior,
+  and document it in the matching settings table in
+  `docs/guide/CLI-REFERENCE.md` and in the guide page for the feature.
+- When a single run needs to change it (scripts, CI, tests), add a
+  `TOKENSAVE_`-prefixed environment variable that overrides the setting
+  through `config::env_bool_override`, and list it under "Setup and
+  environment" below.
+- Do not add a CLI flag as the only way to turn a feature on. Keep
+  existing flags unless a change deliberately removes them.
+
 ## Rust style guide (master only)
 
 TokenSave has adopted [Google's Rust Style Guide](https://google.github.io/styleguide/rustguide.html)
@@ -581,6 +599,7 @@ Pipeline: source files → tree-sitter parse → language extractors → nodes/e
 - `TOKENSAVE_AUTO_TRACK` — per-run override of the `auto_track` config field (truthy values enable; `0`/`false`/`no`/`off`/empty disable).
 - `TOKENSAVE_HOOK_DEBUG` — makes the `post-checkout` hook and `branch add --if-enabled` explain skipped actions on stderr and in `.tokensave/hook-debug.log` (initialized projects only; restarts at 256 KiB). Off by default so hooks stay quiet.
 - `TOKENSAVE_CAVEMAN_COMPATIBILITY` — per-run override of the user-level `caveman_compatibility` setting (default off; same parsing as `TOKENSAVE_AUTO_TRACK`).
+- `TOKENSAVE_UPGRADE_PRERELEASE` — per-run override of the user-level `upgrade_prerelease` setting (#1319; default off; same parsing as `TOKENSAVE_AUTO_TRACK`). When on, `tokensave upgrade` installs a newer release candidate without asking.
 - `TOKENSAVE_AUTO_INIT` — per-run override of the user-level `auto_init` setting in `~/.tokensave/config.toml` (same parsing as `TOKENSAVE_AUTO_TRACK`).
 - `TOKENSAVE_MANAGE_PERMISSIONS` — per-run override of the user-level `manage_permissions` setting (#1067; same parsing). When off, every agent integration leaves its tool approvals (Claude `permissions.allow`, Codex `approval_mode`, Gemini/Qwen `trust`, Kiro `allowedTools`) alone; check `crate::agents::permissions_management_enabled` before writing or removing one.
 - `TOKENSAVE_USER_CONFIG_DIR` — optional absolute override for machine configuration files and locks, used by isolated release smoke runs. Set the agent home separately for isolated integration configuration.

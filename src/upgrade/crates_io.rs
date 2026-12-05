@@ -145,10 +145,56 @@ pub(super) fn select_latest_stable_crate_version(json: &str) -> Result<CrateRele
     })
 }
 
-/// Queries crates.io for the newest non-yanked stable version of `tokensave`.
-pub(super) fn fetch_latest_crates_version(api_url: &str) -> Result<CrateRelease> {
+/// Selects the newest non-yanked prerelease (for example `8.0.0-rc.2`), by
+/// semver precedence, from a crates.io crate payload. Build metadata and
+/// malformed versions are skipped. `None` when crates.io lists none.
+pub(super) fn select_latest_prerelease_crate_version(json: &str) -> Result<Option<CrateRelease>> {
+    let parsed: CratesIoResponse =
+        serde_json::from_str(json).map_err(|e| TokenSaveError::Update {
+            message: format!("failed to parse crates.io metadata: {e}"),
+        })?;
+    let mut best: Option<CrateVersionEntry> = None;
+    for entry in parsed.versions {
+        let Some((core, _)) = entry.num.split_once('-') else {
+            continue;
+        };
+        if entry.yanked || entry.num.contains('+') || parse_stable_semver(core).is_none() {
+            continue;
+        }
+        let newer = best.as_ref().is_none_or(|prev| {
+            cloud::compare_versions(&entry.num, &prev.num) == Some(std::cmp::Ordering::Greater)
+        });
+        if newer {
+            best = Some(entry);
+        }
+    }
+    Ok(best.map(|entry| CrateRelease {
+        version: entry.num,
+        rust_version: entry.rust_version,
+    }))
+}
+
+/// The newest stable and prerelease versions crates.io offers.
+pub(super) struct CrateChoices {
+    /// Newest non-yanked stable release.
+    pub stable: CrateRelease,
+    /// Newest non-yanked prerelease, newer or not.
+    pub candidate: Option<CrateRelease>,
+}
+
+/// Queries crates.io once for the newest stable and prerelease versions.
+pub(super) fn fetch_crates_choices(api_url: &str) -> Result<CrateChoices> {
+    let body = fetch_crates_metadata(api_url)?;
+    Ok(CrateChoices {
+        stable: select_latest_stable_crate_version(&body)?,
+        candidate: select_latest_prerelease_crate_version(&body)?,
+    })
+}
+
+/// Downloads the bounded crates.io metadata for `tokensave`.
+fn fetch_crates_metadata(api_url: &str) -> Result<String> {
     let agent = cloud::agent_with_timeout(METADATA_TIMEOUT);
-    let body = agent
+    agent
         .get(api_url)
         .header("User-Agent", CRATES_IO_USER_AGENT)
         .header("Accept", "application/json")
@@ -162,8 +208,7 @@ pub(super) fn fetch_latest_crates_version(api_url: &str) -> Result<CrateRelease>
         .read_to_string()
         .map_err(|e| TokenSaveError::Update {
             message: format!("failed to read crates.io response: {e}"),
-        })?;
-    select_latest_stable_crate_version(&body)
+        })
 }
 
 fn candidate_filenames(stem: &str) -> Vec<String> {
