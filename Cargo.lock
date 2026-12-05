@@ -3453,8 +3453,7 @@ dependencies = [
 [[package]]
 name = "tokensave-core"
 version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bdd497260300909d37e676c0ea2bcc180bd66e1e0d53d6f968a5421bcf7c2139"
+source = "git+https://github.com/atontini/tokensave-core.git?branch=feat%2Fsearch-fallback#735df64c78d05d5846d230738ec33275b8bafd3d"
 dependencies = [
  "bincode",
  "cc",
