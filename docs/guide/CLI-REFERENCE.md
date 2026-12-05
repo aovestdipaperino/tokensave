@@ -65,7 +65,7 @@ tokensave serve [--idle-timeout-secs N] [--watch]   # Start MCP server (N: exit 
 tokensave servers [--json]         # List running servers and the index each one holds
 tokensave monitor                  # Live TUI showing MCP calls across all projects
 tokensave memory [--clean]         # Per-instance RSS report for all tokensave processes
-tokensave upgrade [--source auto|github|crates] [--dry-run] [--standalone] # Upgrade in place or show installer guidance
+tokensave upgrade [--source auto|github|crates] [--prerelease] [--dry-run] [--standalone] # Upgrade in place or show installer guidance; release candidates need --prerelease or an interactive yes
 tokensave channel [stable|beta]    # Show or switch update channel
 tokensave doctor [--agent NAME] [--read-only]  # Check installation health
 tokensave clean                               # Select stale registrations for the current repository

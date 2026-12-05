@@ -48,16 +48,18 @@ fn cargo_upgrade_and_channel_switch_preserve_the_managed_executable() {
         let output = run(args);
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(output.status.success(), "{stderr}");
-        if tokensave::cloud::is_beta() {
+        if args.contains(&"--dry-run") {
+            // Prerelease builds use the same Cargo path; selection keeps them
+            // from downgrading and asks before any newer prerelease (#1319).
             assert!(
-                stderr.contains("Repeat the original cargo install command"),
+                stderr
+                    .contains("build a newer crates.io release and update this Cargo installation"),
                 "{stderr}"
             );
-        } else if args.contains(&"--dry-run") {
+            assert!(stderr.contains("Releases: stable only"), "{stderr}");
+        } else if tokensave::cloud::is_beta() {
             assert!(
-                stderr.contains(
-                    "build a newer stable crates.io release and update this Cargo installation"
-                ),
+                stderr.contains("Repeat the original cargo install command"),
                 "{stderr}"
             );
         } else {
@@ -339,12 +341,21 @@ fn argument<'a>(args: &'a [String], key: &str) -> &'a str {
             drop(locked);
         }
         #[cfg(not(windows))]
-        assert_success(
-            &command()
+        {
+            // Without a terminal and without `--prerelease`, the newer
+            // prerelease in the registry is reported but never selected.
+            let upgrade = command()
                 .arg("upgrade")
                 .output()
-                .expect("automatic Cargo upgrade"),
-        );
+                .expect("automatic Cargo upgrade");
+            assert_success(&upgrade);
+            let stderr = String::from_utf8_lossy(&upgrade.stderr);
+            assert!(
+                stderr.contains("Release candidate v9999.3.0-beta.1 is available"),
+                "{stderr}"
+            );
+            assert!(!stderr.contains("[y/N]"), "{stderr}");
+        }
         server.join().expect("registry server");
 
         #[cfg(windows)]

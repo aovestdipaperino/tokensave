@@ -454,9 +454,16 @@ async fn run(cli: Cli) -> tokensave::errors::Result<()> {
             standalone,
             dry_run,
             source,
+            prerelease,
         } => {
-            return tokensave::upgrade::run_upgrade_from(*kill, *standalone, *dry_run, *source)
-                .map(|_| ());
+            return tokensave::upgrade::run_upgrade_with(tokensave::upgrade::UpgradeOptions {
+                kill: *kill,
+                standalone: *standalone,
+                dry_run: *dry_run,
+                source: *source,
+                prerelease: *prerelease,
+            })
+            .map(|_| ());
         }
         Commands::Channel {
             channel,

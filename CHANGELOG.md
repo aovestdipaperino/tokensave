@@ -7,6 +7,15 @@ and this project uses [maintenance-based versioning](TOKENSAVE-VERSIONING.md), n
 
 ## [Unreleased]
 
+### Added
+
+- **Release candidate opt-in for `tokensave upgrade` (Refs #1319).** Stable releases stay the default. When a newer release candidate exists, an interactive `upgrade` shows the current, latest stable and candidate versions and asks before installing it (default No; declining continues with the stable upgrade). Non-interactive runs select stable releases only and never prompt. `tokensave upgrade --prerelease` opts in explicitly. An installed release candidate moves to the matching stable release and is never downgraded to an older stable line. The GitHub and crates.io sources follow the same rules. See [Release candidates](docs/guide/INSTALLATION.md#release-candidates).
+
+### Fixed
+
+- **Prerelease versions are ordered by semantic-versioning precedence (Refs #1319).** Numeric identifiers were compared as text, so `rc.10` ranked below `rc.2` and an update to it was never offered. GitHub prerelease discovery also took the first listed prerelease instead of the highest version.
+- **A major version bump no longer forces a full reindex when the database schema is compatible (Refs #1319).** The first MCP tool call reindexed every project whenever the recorded `last_indexed_version` was a major version behind, even with an unchanged schema, so upgrading from 7.x to 8.0.0 would have rebuilt every index. Reindexing is now driven only by the schema version, plus the existing backfill for projects with no recorded version. See [TOKENSAVE-VERSIONING.md](TOKENSAVE-VERSIONING.md).
+- **Switching between a release candidate and a stable release refreshes agent integrations (Refs #1319).** The silent reinstall compared versions only within one channel, so moving from 7.19.0 to 8.0.0-rc.1, or from a release candidate to 8.0.0, kept the previous integration config.
 
 ## [7.19.0] - 2026-12-04
 

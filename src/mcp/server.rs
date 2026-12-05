@@ -2021,13 +2021,13 @@ impl McpServer {
     }
 
     /// On the first `tools/call` of the session, force a per-project reindex if
-    /// a major version bump or a stale DB schema requires it.
+    /// a stale DB schema requires it.
     ///
-    /// "Needed" is true when the recorded `last_indexed_version` → running
-    /// transition classifies as [`crate::cloud::BumpKind::Major`] **or** the
-    /// project DB schema is older than this build's latest. An empty
-    /// `last_indexed_version` (pre-7.0 projects) is treated as needing a reindex
-    /// so the latest schema columns are backfilled.
+    /// "Needed" is decided by [`crate::cloud::index_needs_rebuild`]: the
+    /// project DB schema is older than this build's latest, or the project
+    /// records no parseable `last_indexed_version` (pre-7.0 projects), so the
+    /// latest schema columns are backfilled. A release-version bump alone,
+    /// major included, never forces a reindex (#1319).
     ///
     /// When needed, a forced full reindex runs in a detached background task so
     /// the triggering tool response is never blocked. On success the marker is
@@ -2074,13 +2074,14 @@ impl McpServer {
             }
         };
 
-        let bump = crate::cloud::bump_kind(&config.last_indexed_version, running);
-        let needs_reindex =
-            bump == crate::cloud::BumpKind::Major || cg.needs_schema_upgrade().await;
+        let needs_reindex = crate::cloud::index_needs_rebuild(
+            &config.last_indexed_version,
+            cg.needs_schema_upgrade().await,
+        );
 
         if needs_reindex {
             eprintln!(
-                "[tokensave] major upgrade or schema change detected \
+                "[tokensave] schema change or unrecorded index version detected \
                  (indexed by {:?}, running {running}) — forcing project reindex…",
                 config.last_indexed_version
             );

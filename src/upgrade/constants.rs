@@ -154,3 +154,6 @@ pub const TEST_LOCK_WAIT_MS_ENV: &str = "TOKENSAVE_UPGRADE_TEST_LOCK_WAIT_MS";
 /// Let the Windows integration test capture deferred worker errors.
 #[cfg(all(windows, feature = "test-transport"))]
 pub const TEST_WORKER_STDERR_ENV: &str = "TOKENSAVE_UPGRADE_TEST_WORKER_STDERR";
+
+/// Maximum bytes read for the interactive release-candidate prompt answer.
+pub(super) const MAX_PROMPT_ANSWER_BYTES: u64 = 256;
