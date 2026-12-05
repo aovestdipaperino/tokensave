@@ -751,9 +751,15 @@ mod tests {
                 assert!(git_branch_source(&source, branch));
                 assert!(!git_branch_source(&source, "other"));
             }
-            assert!(!git_branch_source(&format!("{repository}?tag=v7.18.1"), "master"));
+            assert!(!git_branch_source(
+                &format!("{repository}?tag=v7.18.1"),
+                "master"
+            ));
         }
-        assert!(!git_branch_source("git+https://github.com/other/tokensave.git?branch=master", "master"));
+        assert!(!git_branch_source(
+            "git+https://github.com/other/tokensave.git?branch=master",
+            "master"
+        ));
     }
 
     #[test]
