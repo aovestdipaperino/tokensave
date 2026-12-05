@@ -14,7 +14,7 @@ import homebrew_formula  # noqa: E402
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-RELEASE_VERSION = "7.19.0"
+RELEASE_VERSION = "7.19.1"
 RELEASE_TAG = f"v{RELEASE_VERSION}"
 PREVIOUS_RELEASE_VERSION = "7.18.1"
 PREVIOUS_RELEASE_TAG = f"v{PREVIOUS_RELEASE_VERSION}"
