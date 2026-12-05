@@ -83,14 +83,23 @@ fn engine_paths_name_the_core_types() {
 
 #[test]
 fn core_uses_a_compatible_cli_version_for_unregistered_hosts() {
-    use tokensave_core::host::{is_newer_version, CORE_VERSION, DEFAULT_HOST_VERSION};
+    use std::cmp::Ordering;
+    use tokensave_core::host::{parse_version, CORE_VERSION, DEFAULT_HOST_VERSION};
 
-    assert!(!is_newer_version(
-        env!("CARGO_PKG_VERSION"),
-        DEFAULT_HOST_VERSION
+    // An unregistered host stamps a stable CLI release that is not newer
+    // than this one, never the core's own version.
+    assert!(matches!(
+        parse_version(DEFAULT_HOST_VERSION),
+        Some((_, _, _, None))
     ));
-    assert_eq!(tokensave::host::version(), DEFAULT_HOST_VERSION);
-    assert_ne!(tokensave::host::version(), CORE_VERSION);
+    assert_ne!(
+        tokensave::cloud::compare_versions(DEFAULT_HOST_VERSION, env!("CARGO_PKG_VERSION")),
+        Some(Ordering::Greater)
+    );
+    assert_ne!(DEFAULT_HOST_VERSION, CORE_VERSION);
+    // Test processes register this package's version, as `main` does
+    // (tests/common/mod.rs), so they share the binary's state layout.
+    assert_eq!(tokensave::host::version(), env!("CARGO_PKG_VERSION"));
 }
 
 #[tokio::test]
