@@ -45,5 +45,8 @@ Core 0.1.0 includes the port of the C#/.NET 11 fixes from
 [CLI PR #1311](https://github.com/tokensave-dev/tokensave-cli/pull/1311).
 Core 0.1.2 adds the `upgrade_prerelease` user setting read by `tokensave upgrade`
 (#1319) and orders prerelease versions by semver precedence.
+Core 0.1.3 ([Core PR #13](https://github.com/tokensave-dev/tokensave-core/pull/13))
+stops repeating the file path in qualified names and stores C# `record struct`
+declarations as structs (#1310).
 The CLI integration is tracked in
 [issue #1312](https://github.com/tokensave-dev/tokensave-cli/issues/1312).
