@@ -7,13 +7,18 @@ and this project uses [maintenance-based versioning](TOKENSAVE-VERSIONING.md), n
 
 ## [Unreleased]
 
-## [8.0.0] - 2026-12-05
+## [8.0.0-rc.1] - 2026-12-05
 
-8.0.0 is the first release built on the separate
-[`tokensave-core`](https://crates.io/crates/tokensave-core) engine crate
-(0.1.2). As a major release it reinstalls agent integrations on upgrade. It
-does not force a reindex: the database schema is unchanged, and reindexing now
-depends only on the schema (#1319).
+First release candidate for 8.0.0, and the first release built on the
+separate [`tokensave-core`](https://crates.io/crates/tokensave-core) engine
+crate (0.1.2). It is published as a GitHub prerelease and as a crates.io
+prerelease; Homebrew and Scoop stay on 7.19.1. To install it, enable release
+candidates for `tokensave upgrade` (`upgrade_prerelease = true` or
+`TOKENSAVE_UPGRADE_PRERELEASE=1`, see the
+[installation guide](docs/guide/INSTALLATION.md#release-candidates)) or run
+`cargo install tokensave --version 8.0.0-rc.1`. As a prerelease build it keeps
+project and global state under `.tokensave/beta/`, so projects are indexed
+afresh there and 7.x indexes are left untouched.
 
 ### Added
 
@@ -2604,4 +2609,4 @@ tokensave sync --force           # re-index to pick up new language extractors
 [7.18.1]: https://github.com/tokensave-dev/tokensave-cli/releases/tag/v7.18.1
 [7.19.0]: https://github.com/tokensave-dev/tokensave-cli/releases/tag/v7.19.0
 [7.19.1]: https://github.com/tokensave-dev/tokensave-cli/releases/tag/v7.19.1
-[8.0.0]: https://github.com/tokensave-dev/tokensave-cli/releases/tag/v8.0.0
+[8.0.0-rc.1]: https://github.com/tokensave-dev/tokensave-cli/releases/tag/v8.0.0-rc.1

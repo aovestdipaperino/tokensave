@@ -15,7 +15,7 @@ import release_assets as gate
 
 
 REPO = "owner/repo"
-TAG = "v8.0.0"
+TAG = "v7.19.1"
 PREVIOUS_TAG = "v7.18.1"
 PLATFORM = "x86_64-linux"
 ARCHIVE = f"tokensave-{TAG}-{PLATFORM}.tar.gz"
