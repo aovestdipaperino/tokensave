@@ -311,6 +311,79 @@ mod probe {
     }
 }
 
+/// A fresh `tool_use_id`. Codex gives every tool call its own id, and the hook
+/// answers each id once per session (#1179).
+fn next_call_id() -> String {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    format!("test-call-{}", NEXT.fetch_add(1, Ordering::Relaxed))
+}
+
+/// Runs the Codex hook on `event` from `dir` and returns its parsed output.
+fn run_codex_hook(dir: &std::path::Path, event: &serde_json::Value) -> serde_json::Value {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let mut hook = Command::new(env!("CARGO_BIN_EXE_tokensave"))
+        .arg("hook-pre-tool-use-codex")
+        .current_dir(dir)
+        .env_remove("TOKENSAVE_DISABLE_GREP_HOOK")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("start hook");
+    write!(hook.stdin.take().expect("hook stdin"), "{event}").expect("send event");
+    let output = hook.wait_with_output().expect("read hook output");
+    assert!(output.status.success(), "{output:?}");
+    serde_json::from_slice(&output.stdout).expect("hook JSON")
+}
+
+/// #1179: with TokenSave's hook registered for both the user and the project,
+/// Codex runs it twice for one tool call. Only the first run answers; the
+/// second returns the neutral response, so the advice appears once.
+#[tokio::test]
+async fn a_codex_tool_call_is_answered_by_one_hook_process() {
+    let project = TempDir::new().expect("project");
+    let src = project.path().join("src");
+    std::fs::create_dir_all(&src).expect("source dir");
+    std::fs::write(src.join("lib.rs"), "pub fn handle_request() {}").expect("source");
+    let _index = tokensave::tokensave::TokenSave::init(project.path())
+        .await
+        .expect("index");
+    // A PowerShell search for an indexed symbol, which the hook advises on
+    // on every platform when the event names the shell (#1289).
+    let event = |call_id: &str| {
+        serde_json::json!({
+            "session_id": "test-session",
+            "cwd": project.path(),
+            "hook_event_name": "PreToolUse",
+            "tool_name": "shell_command",
+            "tool_use_id": call_id,
+            "tool_input": {
+                "command": r"Select-String -Path 'src\*.rs' -Pattern handle_request",
+                "shell": "pwsh"
+            }
+        })
+    };
+    let advice = |output: &serde_json::Value| {
+        output["hookSpecificOutput"]
+            .as_object()
+            .is_some_and(|decision| decision.len() > 1)
+    };
+
+    let call = event("call-1");
+    let first = run_codex_hook(project.path(), &call);
+    assert!(advice(&first), "{first}");
+    let second = run_codex_hook(project.path(), &call);
+    assert_eq!(
+        second,
+        serde_json::json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse" } })
+    );
+    // The next tool call is answered again.
+    let next = run_codex_hook(project.path(), &event("call-2"));
+    assert!(advice(&next), "{next}");
+}
+
 #[cfg(windows)]
 #[tokio::test]
 async fn codex_bash_events_advise_on_standalone_and_compound_powershell_searches() {
@@ -332,7 +405,7 @@ async fn codex_bash_events_advise_on_standalone_and_compound_powershell_searches
             "cwd": project.path(),
             "hook_event_name": "PreToolUse",
             "tool_name": "Bash",
-            "tool_use_id": "test-call",
+            "tool_use_id": next_call_id(),
             "tool_input": { "command": command }
         });
         let mut hook = Command::new(env!("CARGO_BIN_EXE_tokensave"))
@@ -381,7 +454,7 @@ async fn codex_pwsh_events_scope_wildcard_arrays_and_explain_native_searches() {
             "cwd": project.path(),
             "hook_event_name": "PreToolUse",
             "tool_name": "shell_command",
-            "tool_use_id": "test-call",
+            "tool_use_id": next_call_id(),
             "tool_input": { "command": command, "shell": shell }
         });
         let mut hook = Command::new(env!("CARGO_BIN_EXE_tokensave"))

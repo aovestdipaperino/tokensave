@@ -14,6 +14,7 @@ use serde_json::Value;
 
 use crate::extraction::{LanguageExtractor, TypeScriptExtractor};
 
+mod codex_claim;
 mod constants;
 mod powershell;
 
@@ -323,6 +324,13 @@ fn build_antigravity_deny_message(reason: &str) -> String {
 /// emits Codex's strict `hookSpecificOutput` response shape.
 pub fn hook_pre_tool_use_codex() {
     let raw = read_stdin_to_string();
+    if codex_call_claimed_elsewhere(&raw) {
+        println!(
+            "{}",
+            serde_json::json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse" } })
+        );
+        return;
+    }
     let decision = if raw.trim().is_empty() {
         evaluate_hook_decision(&std::env::var("TOOL_INPUT").unwrap_or_default())
     } else {
@@ -360,6 +368,34 @@ pub fn hook_pre_tool_use_codex() {
         output["additionalContext"] = context.clone();
     }
     println!("{}", serde_json::json!({ "hookSpecificOutput": output }));
+}
+
+/// `true` when another TokenSave hook process already answers this Codex tool
+/// call, because the hook is registered in both the user and the project
+/// configuration (#1179). Only indexed projects are claimed: elsewhere the
+/// hook passes every call through and there is nothing to repeat.
+fn codex_call_claimed_elsewhere(raw: &str) -> bool {
+    let Ok(event) = serde_json::from_str::<Value>(raw) else {
+        return false;
+    };
+    let env = HookEnv::from_runtime().for_event(&event);
+    let Some(root) = env.project_root.as_deref() else {
+        return false;
+    };
+    let claim = codex_claim::claim_tool_call(
+        &event,
+        env.session_id.as_deref(),
+        &crate::config::get_tokensave_dir(root),
+        std::time::SystemTime::now(),
+    );
+    let duplicate = claim == codex_claim::Claim::Duplicate;
+    crate::debug_log::event(
+        crate::debug_log::Level::Debug,
+        "hook",
+        "codex_call_claim",
+        || serde_json::json!({ "duplicate": duplicate }),
+    );
+    duplicate
 }
 
 /// Parse Claude Code's `PreToolUse` stdin JSON and return the decision string.

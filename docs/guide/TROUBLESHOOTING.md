@@ -85,6 +85,11 @@ allowed for every query. After the cooldown, tokensave is tried again. The
 state is in `search-fallback.json` in the project state directory. Deleting it
 clears every grant and ends any cooldown.
 
+A `codex_call_claim` event with `"duplicate": true` means another TokenSave
+hook process already answered the same Codex tool call, because the hook is
+registered both for the user and for the project. That run returns a neutral
+response.
+
 For Codex PowerShell commands, send a Codex event that names the shell:
 
 ```bash

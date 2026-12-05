@@ -170,6 +170,15 @@ trust and enablement state in `/hooks`.
 
 The Codex pre-tool hook parses PowerShell commands in-process when the shell is identified as Windows PowerShell or pwsh. On Windows it also checks shell commands that omit the shell name. A standalone `Select-String` or `sls` that searches for one identifier in existing paths inside the indexed project can get advisory context identifying the search's UTF-8 byte range, including when it is a separate statement in a compound command. The hook binds arguments as PowerShell does: named parameters in any case, unambiguous abbreviations (`-Patt`), aliases (`-LP`, `-PSPath`), the colon form (`-Path:'src'`), and positional `-Pattern` then `-Path`. A quoted comma-separated path list such as `-Path 'src\*.rs', 'src\**\*.rs'` is supported. Each wildcard path is scoped to the directory before its first wildcard, and the scopes become the suggestion's `path_include`. `-CaseSensitive`, `-SimpleMatch`, `-AllMatches`, `-List`, `-Quiet`, `-Raw`, `-NoEmphasis`, `-Context`, `-Encoding` and `-ErrorAction` keep the suggestion. These searches receive no PowerShell advice and run natively: regex patterns such as `'a|b'`, several patterns, `-Include`, `-Exclude`, `-NotMatch`, `-InputObject`, pipelines, conditional chains, nested groups, dynamic arguments, paths that do not exist or lie outside the project, and commands that the bundled PowerShell grammar cannot parse, including unquoted comma-separated paths such as `src\*.rs, src\**\*.rs`. `TOKENSAVE_DISABLE_GREP_HOOK=1` turns the advice off. The hook leaves execution and permissions to the host. To see why a command got no advice, follow [Debug diagnostics](TROUBLESHOOTING.md#debug-diagnostics).
 
+Codex runs every matching hook, so a TokenSave hook registered both in the
+Codex home directory and in a trusted project's `.codex/hooks.json` runs twice
+for one tool call. Only the first run answers; the other returns a neutral
+response, so the advice appears once and a native-search fallback grant is
+not spent twice. The runs recognize each other by the event's `session_id`
+and `tool_use_id` through small marker files in the project state directory
+(`codex-hook-claims/`), which are removed after 10 minutes.
+`tokensave install --agent codex --local` does not write a project hook.
+
 Uninstall removes the TokenSave entry and preserves other hooks.
 
 ## What install writes for Claude Code
