@@ -82,6 +82,12 @@ Rules:
   tests first, publish the core crate, then update the exact version and
   lockfile here with the CLI integration tests. Open one pull request per
   repository and link them to each other.
+- Track an issue that covers both repositories in this repository only. The
+  tokensave-cli issue is the single source of truth for the change's scope,
+  status, linked pull requests and summaries. Do not open a duplicate issue in
+  tokensave-core; reference this one from the core pull request as
+  `Refs tokensave-dev/tokensave-cli#N`. tokensave-core's `AGENTS.md` carries
+  the same rule.
 - Follow the fork workflow in both repositories. When it is unclear which
   repository a change belongs to, ask the maintainer before implementing it.
 
