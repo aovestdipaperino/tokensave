@@ -1,0 +1,42 @@
+name: Mirror releases
+
+# Keeps this repository's releases identical to tokensave-dev/tokensave-cli,
+# so tokensave 7.0.0-7.18.1 installs (which query this repository name) keep
+# finding updates and their own archives.
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Mirror only this tag (empty = all stable releases)
+        required: false
+        type: string
+  workflow_call:
+    inputs:
+      tag:
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Mirror
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DST: ${{ github.repository }}
+          ONLY_TAG: ${{ inputs.tag }}
+        run: scripts/mirror-releases.sh

@@ -1,0 +1,222 @@
+name: Sign Windows release
+
+# Temporary signing relay. SignPath's "tokensave" project is bound to this
+# repository name and cannot be re-pointed at tokensave-dev/tokensave-cli, so
+# this workflow builds tokensave.exe from a tokensave-cli release tag, submits
+# it to SignPath, and publishes the signed zips (and merged SHA256SUMS) back to
+# that tokensave-cli release. Run it once per release:
+#
+#   gh workflow run sign.yml -R aovestdipaperino/tokensave -f tag=v7.19.1
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: tokensave-cli release tag to sign, e.g. v7.19.1 or v8.0.0-rc.6
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: sign-${{ inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  SOURCE_REPO: tokensave-dev/tokensave-cli
+
+jobs:
+  setup:
+    name: Resolve release
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      prerelease: ${{ steps.resolve.outputs.prerelease }}
+      prefix: ${{ steps.resolve.outputs.prefix }}
+      build_matrix: ${{ steps.resolve.outputs.build_matrix }}
+      legs: ${{ steps.resolve.outputs.legs }}
+      revision: ${{ steps.source.outputs.revision }}
+      rust_toolchain: ${{ steps.source.outputs.rust_toolchain }}
+    steps:
+      - name: Resolve tag and release kind
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]]; then
+            echo "::error::'$TAG' is not a stable or release candidate tag."; exit 1
+          fi
+          PRERELEASE=$(gh api "repos/${SOURCE_REPO}/releases/tags/${TAG}" --jq .prerelease)
+          # Same platform selection as tokensave-cli's release.yml: release
+          # candidates ship x86_64 Windows only, with the tokensave-beta prefix.
+          ALL='[
+            {"name": "x86_64-windows", "runner": "windows-latest", "target": "x86_64-pc-windows-msvc", "rc": true},
+            {"name": "aarch64-windows", "runner": "windows-11-arm", "target": "aarch64-pc-windows-msvc", "rc": false}
+          ]'
+          if [ "$PRERELEASE" = true ]; then
+            PREFIX=tokensave-beta; SELECTED=$(jq -c 'map(select(.rc))' <<<"$ALL")
+          else
+            PREFIX=tokensave; SELECTED=$(jq -c '.' <<<"$ALL")
+          fi
+          {
+            echo "tag=${TAG}"
+            echo "prerelease=${PRERELEASE}"
+            echo "prefix=${PREFIX}"
+            echo "build_matrix=$(jq -c '{include: map(del(.rc))}' <<<"$SELECTED")"
+            echo "legs=$(jq -c 'map(.name)' <<<"$SELECTED")"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ env.SOURCE_REPO }}
+          ref: refs/tags/${{ steps.resolve.outputs.tag }}
+          persist-credentials: false
+
+      - name: Read the source revision and pinned Rust toolchain
+        id: source
+        run: |
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          python3 -c 'import tomllib; print("rust_toolchain=" + tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])' >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: setup
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.setup.outputs.build_matrix) }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ env.SOURCE_REPO }}
+          ref: ${{ needs.setup.outputs.revision }}
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ needs.setup.outputs.rust_toolchain }}
+          targets: ${{ matrix.target }}
+
+      - name: Build release binary
+        env:
+          RUSTUP_TOOLCHAIN: ${{ needs.setup.outputs.rust_toolchain }}
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      # upload-artifact wraps the single file in a ZIP whose root holds
+      # tokensave.exe, matching .signpath/artifact-configuration.xml.
+      - name: Upload unsigned binary for signing
+        id: upload-unsigned
+        uses: actions/upload-artifact@v6
+        with:
+          name: tokensave-windows-unsigned-${{ matrix.name }}
+          path: target/${{ matrix.target }}/release/tokensave.exe
+          if-no-files-found: error
+
+      - name: Record unsigned artifact id
+        shell: bash
+        run: echo "${{ steps.upload-unsigned.outputs.artifact-id }}" > unsigned-artifact-id.txt
+
+      - name: Upload artifact id for signing job
+        uses: actions/upload-artifact@v6
+        with:
+          name: windows-unsigned-artifact-id-${{ matrix.name }}
+          path: unsigned-artifact-id.txt
+          if-no-files-found: error
+
+  sign:
+    name: Sign (${{ matrix.name }})
+    needs: [setup, build]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        name: ${{ fromJSON(needs.setup.outputs.legs) }}
+    steps:
+      - name: Download unsigned artifact id
+        uses: actions/download-artifact@v7
+        with:
+          name: windows-unsigned-artifact-id-${{ matrix.name }}
+
+      - name: Read unsigned artifact id
+        id: meta
+        run: echo "artifact-id=$(cat unsigned-artifact-id.txt)" >> "$GITHUB_OUTPUT"
+
+      - name: Submit signing request to SignPath (waits for manual approval)
+        uses: signpath/github-action-submit-signing-request@v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: tokensave
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ steps.meta.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+
+      - name: Package signed binary
+        env:
+          TAG: ${{ needs.setup.outputs.tag }}
+          PREFIX: ${{ needs.setup.outputs.prefix }}
+        run: |
+          set -euo pipefail
+          mkdir out
+          (cd signed && zip -X "../out/${PREFIX}-${TAG}-${{ matrix.name }}.zip" tokensave.exe)
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: signed-${{ matrix.name }}
+          path: out/*.zip
+          if-no-files-found: error
+
+  publish:
+    name: Publish to tokensave-cli release
+    needs: [setup, sign]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: signed-*
+          merge-multiple: true
+          path: out
+
+      - name: Upload signed archives and merge SHA256SUMS
+        env:
+          GH_TOKEN: ${{ secrets.TOKENSAVE_CLI_TOKEN }}
+          TAG: ${{ needs.setup.outputs.tag }}
+        run: |
+          set -euo pipefail
+          cd out
+          zips=(*-windows.zip)
+          ls -l "${zips[@]}"
+          gh release upload "$TAG" -R "$SOURCE_REPO" "${zips[@]}" --clobber
+          # Hash after signing (signing rewrites the exe). Merge into the
+          # existing SHA256SUMS rather than replacing it: `tokensave upgrade`
+          # fails closed on a missing entry.
+          gh release download "$TAG" -R "$SOURCE_REPO" -p SHA256SUMS -O SHA256SUMS.old 2>/dev/null || : > SHA256SUMS.old
+          { grep -v -F -f <(printf '  %s\n' "${zips[@]}") SHA256SUMS.old || true
+            sha256sum "${zips[@]}"; } | sort -k2 > SHA256SUMS
+          cat SHA256SUMS
+          gh release upload "$TAG" -R "$SOURCE_REPO" SHA256SUMS --clobber
+
+      - name: Verify published bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.setup.outputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir verify && cd verify
+          gh release download "$TAG" -R "$SOURCE_REPO" -p SHA256SUMS -p '*-windows.zip'
+          grep -- '-windows.zip$' SHA256SUMS | sha256sum -c -
+
+  mirror:
+    name: Mirror the updated release
+    needs: [setup, publish]
+    if: needs.setup.outputs.prerelease != 'true'
+    uses: ./.github/workflows/mirror.yml
+    with:
+      tag: ${{ needs.setup.outputs.tag }}
